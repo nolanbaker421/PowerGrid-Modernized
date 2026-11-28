@@ -84,6 +84,31 @@ public final class FixtureDesign {
         return d;
     }
 
+    /**
+     * A can light: a slim downlight on the ceiling, a white trim ring three pixels deep round a
+     * glowing lens, the lamp up inside the ring pointing into the ceiling where it is never seen.
+     * The ring is wide enough to hide the canopy plate, which is painted to match.
+     */
+    public static FixtureDesign canLight() {
+        var d = new FixtureDesign();
+        d.name = "Can Light";
+        d.canopy = 0xF2F2EE;
+        d.parts.add(new FixturePart(FixturePart.Kind.CYLINDER, 17, 29, 17, 14, 3, 14, Direction.UP, 0xF2F2EE, FixturePart.Material.METAL));
+        d.parts.add(new FixturePart(FixturePart.Kind.CYLINDER, 18, 28, 18, 12, 1, 12, Direction.UP, 0xFFF4D8, FixturePart.Material.GLOW));
+        d.parts.add(new FixturePart(FixturePart.Kind.SOCKET, 22, 31, 22, 4, 1, 4, Direction.UP, 0x3A3C40, FixturePart.Material.MATTE));
+        return d;
+    }
+
+    /** A puck light: the canopy plate, painted white, is the puck's square base, with a small round glowing lens under it and the lamp hidden inside. */
+    public static FixtureDesign puckLight() {
+        var d = new FixtureDesign();
+        d.name = "Puck Light";
+        d.canopy = 0xF2F2EE;
+        d.parts.add(new FixturePart(FixturePart.Kind.CYLINDER, 21, 28, 21, 6, 1, 6, Direction.UP, 0xFFF4D8, FixturePart.Material.GLOW));
+        d.parts.add(new FixturePart(FixturePart.Kind.SOCKET, 23, 31, 23, 2, 1, 2, Direction.UP, 0x3A3C40, FixturePart.Material.MATTE));
+        return d;
+    }
+
     /** A lit sign on a wall: a dark cabinet standing off the wall with glowing, backlit lettering on its face. */
     public static FixtureDesign sign() {
         var d = new FixtureDesign();

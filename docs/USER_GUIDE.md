@@ -1146,7 +1146,8 @@ physics in Power Grid's bulb model. On a 120 V circuit it barely glows; on 480 i
 
 #### The fixture designer
 
-The **Fixture Designer** makes your own lamps: pendants, chandeliers, sconces, table lamps.
+The **Fixture Designer** makes your own lamps: pendants, chandeliers, sconces, table lamps,
+can lights and puck lights.
 Sneak-right-click it and a design opens: a list of parts on the left, the fixture turning in the
 middle, the selected part's numbers on the right. In the middle, drag a part to move it across
 the view (Shift-drag moves it in and out), drag empty space to turn the view, scroll to zoom;
@@ -1167,7 +1168,8 @@ is backlit by a hidden lamp holder of its own: the fixture takes one bulb for it
 socket, the bulb is never seen, and with the glow material the lettering lights while the lamp
 is on; a backlit lamp lights nothing but its lettering, so a sign with no open socket gives the
 room no light. That is how a business sign is made: a dark cabinet box standing off the wall and glowing
-text on its face, nothing else. The **Sconce**, **Lamp** and **Sign**
+text on its face, nothing else. The **Sconce**, **Lamp**, **Sign**, **Can** (a slim white
+downlight, its lamp hidden up in the trim) and **Puck** (a small square-based disc light)
 buttons under the part list start a design over from one of those. **Files** at the top right
 saves the design under a name on your own computer (`powergrid_modernized/fixtures/` in the game
 folder) and loads one back, in any world or on any server, the way PLC programs are kept; Copy

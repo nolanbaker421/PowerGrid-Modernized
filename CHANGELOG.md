@@ -4,6 +4,13 @@ Every release of PowerGrid: Modernized, newest first. Versions follow the jar na
 `powergrid-modernized-mc1.21.1-<version>.jar`. The user guide in `docs/USER_GUIDE.md` describes
 each feature in full; this file says what changed and when.
 
+## 0.108.2 — 2026-11-28
+
+### Added
+- Two fixture designer presets: **Can**, a slim white downlight with a glowing lens in a trim
+  ring that hides the canopy plate, and **Puck**, a small disc light on the plate painted white.
+  Both keep their lamp inside, pointing into the ceiling, so only the lens shows.
+
 ## 0.108.1 — 2026-11-27
 
 ### Added

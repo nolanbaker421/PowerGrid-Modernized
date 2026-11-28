@@ -97,9 +97,11 @@ public class FixtureDesignerScreen extends Screen {
         addRenderableWidget(Button.builder(Component.literal("▲"), b -> move(-1)).bounds(bx + 72, by + 44, 16, 13).build());
         addRenderableWidget(Button.builder(Component.literal("▼"), b -> move(1)).bounds(bx + 90, by + 44, 16, 13).build());
         // Fresh starts: each replaces the whole design.
-        addRenderableWidget(Button.builder(Component.literal("Sconce"), b -> replace(FixtureDesign.sconce())).bounds(fieldsX, panelY + 220, 48, 13).build());
-        addRenderableWidget(Button.builder(Component.literal("Lamp"), b -> replace(FixtureDesign.tableLamp())).bounds(fieldsX + 50, panelY + 220, 48, 13).build());
-        addRenderableWidget(Button.builder(Component.literal("Sign"), b -> replace(FixtureDesign.sign())).bounds(fieldsX + 100, panelY + 220, 48, 13).build());
+        addRenderableWidget(Button.builder(Component.literal("Sconce"), b -> replace(FixtureDesign.sconce())).bounds(fieldsX, panelY + 220, 38, 13).build());
+        addRenderableWidget(Button.builder(Component.literal("Lamp"), b -> replace(FixtureDesign.tableLamp())).bounds(fieldsX + 39, panelY + 220, 30, 13).build());
+        addRenderableWidget(Button.builder(Component.literal("Sign"), b -> replace(FixtureDesign.sign())).bounds(fieldsX + 70, panelY + 220, 28, 13).build());
+        addRenderableWidget(Button.builder(Component.literal("Can"), b -> replace(FixtureDesign.canLight())).bounds(fieldsX + 99, panelY + 220, 24, 13).build());
+        addRenderableWidget(Button.builder(Component.literal("Puck"), b -> replace(FixtureDesign.puckLight())).bounds(fieldsX + 124, panelY + 220, 28, 13).build());
         // Saved designs on this computer, and the clipboard.
         addRenderableWidget(Button.builder(Component.translatable("powergrid.gui.fixture.files"), b -> Minecraft.getInstance().setScreen(FileScreen.fixtures(this)))
                 .bounds(panelX + PANEL_W - 52, panelY + 4, 44, 13).build());
