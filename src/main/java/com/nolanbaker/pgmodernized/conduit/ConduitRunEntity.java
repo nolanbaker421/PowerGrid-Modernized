@@ -300,12 +300,7 @@ public class ConduitRunEntity extends BlockWireEntity implements BodyRider {
         nbt.putBoolean("Nipple", nipple);
         nbt.putBoolean("Direct", direct);
         nbt.putBoolean("Concealed", concealed);
-        if(flexLegs > 0) {
-            nbt.putInt("FlexLegs", flexLegs);
-            nbt.putInt("FlexItems", flexItems);
-            if(flexItem != null)
-                nbt.putString("FlexItem", net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(flexItem).toString());
-        }
+        nbt.putBoolean("Whipped", whipped);
         nbt.put("Diagonals", getEntityData().get(DIAGONALS).copy());
     }
 
@@ -316,9 +311,7 @@ public class ConduitRunEntity extends BlockWireEntity implements BodyRider {
         nipple = nbt.getBoolean("Nipple");
         direct = nbt.getBoolean("Direct");
         concealed = nbt.getBoolean("Concealed");
-        flexLegs = nbt.getInt("FlexLegs");
-        flexItems = nbt.getInt("FlexItems");
-        flexItem = nbt.contains("FlexItem") ? net.minecraft.core.registries.BuiltInRegistries.ITEM.get(net.minecraft.resources.ResourceLocation.parse(nbt.getString("FlexItem"))) : null;
+        whipped = nbt.getBoolean("Whipped");
         if(nbt.contains("Diagonals"))
             getEntityData().set(DIAGONALS, nbt.getCompound("Diagonals"));
         if(getColor() == 0)
@@ -783,8 +776,11 @@ public class ConduitRunEntity extends BlockWireEntity implements BodyRider {
         if(!level().isClientSide) {
             for(var conductor : conductors())
                 conductor.kill();
-            if(flexItems > 0 && flexItem != null)
-                spawnAtLocation(new ItemStack(flexItem, flexItems));
+            if(whipped) {
+                // The whip hanging from this run's end goes with it.
+                for(var whip : level().getEntitiesOfClass(FlexConduitEntity.class, getBoundingBox().inflate(20), w -> w.whipRun() == this))
+                    whip.kill();
+            }
         }
         if(nipple) {
             discard(); // nothing to hand back: the box laid it
@@ -793,26 +789,21 @@ public class ConduitRunEntity extends BlockWireEntity implements BodyRider {
         super.kill();
     }
 
-    // ------------------------------------------------------------------ the flexible tail
+    // ------------------------------------------------------------------ closed by a whip
 
-    /** Trailing legs that are a flexible whip from the rigid run's end to its last knockout, drawn sagging, never bent; and the flex they cost. */
-    private int flexLegs, flexItems;
-    @Nullable
-    private net.minecraft.world.item.Item flexItem;
+    /**
+     * Closed by a flexible whip hanging from its end to its last knockout: the legs stop short of
+     * the knockout and stay as laid, the whip entity spans the rest, and the run's second endpoint
+     * is the knockout, so wire pulls through run and whip as one.
+     */
+    private boolean whipped;
 
-    public int flexLegs() {
-        return flexLegs;
+    public boolean isWhipped() {
+        return whipped;
     }
 
-    /** Whether leg {@code index} is part of the whip. */
-    public boolean isFlexLeg(int index) {
-        return flexLegs > 0 && index >= segments.size() - flexLegs;
-    }
-
-    public void setFlexTail(int legs, int items, net.minecraft.world.item.Item item) {
-        flexLegs = legs;
-        flexItems = items;
-        flexItem = item;
+    public void setWhipped(boolean whipped) {
+        this.whipped = whipped;
     }
 
     // ------------------------------------------------------------------ interaction

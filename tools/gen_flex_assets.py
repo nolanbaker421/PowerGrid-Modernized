@@ -1,5 +1,5 @@
-"""Assets for the 1" flexible conduit: a coil icon, its item model, Power Grid wire type and recipe.
-Run from anywhere: python tools/gen_flex_assets.py"""
+"""Assets for the flexible conduits, 1/2", 3/4" and 1": a coil icon each with the size's band colour, item
+models, Power Grid wire types and recipes. Run from anywhere: python tools/gen_flex_assets.py"""
 import os
 import sys
 
@@ -8,9 +8,11 @@ from gen_breaker_panel_assets import ASSETS, DATA, MOD, canvas, fill, shade, wri
 from gen_conduit_assets import shaped
 
 FLEX = "conduit_flex_one"
+# Size id, band colour and tube thickness, mirroring ConduitSize.
+SIZES = (("half", (0xF2, 0xF2, 0xF2), 0.09), ("three_quarter", (0xE8, 0xC8, 0x00), 0.125), ("one", (0xD0, 0x30, 0x30), 0.16))
 
 
-def icon():
+def icon(name="conduit_flex_one", band=None):
     grey = (0x8a, 0x8e, 0x92)
     img = canvas(16, 16)
     # A coiled whip: a ring with ribs.
@@ -22,29 +24,34 @@ def icon():
             if 0 <= x + dx < 16 and 0 <= y + dy < 16:
                 fill(img, x + dx, y + dy, x + dx + 1, y + dy + 1, shade(grey, 0.75 if (x + y) % 2 else 1.0))
     fill(img, 7, 7, 9, 9, shade(grey, 0.5))
-    write_png(os.path.join(ASSETS, "textures", "item", FLEX + ".png"), img)
-    dump(os.path.join(ASSETS, "models", "item", FLEX + ".json"),
-         {"parent": "minecraft:item/generated", "textures": {"layer0": "%s:item/%s" % (MOD, FLEX)}})
+    if band is not None:
+        fill(img, 2, 7, 4, 9, band)          # the size's band, as on the rigid sticks
+        fill(img, 12, 7, 14, 9, band)
+    write_png(os.path.join(ASSETS, "textures", "item", name + ".png"), img)
+    dump(os.path.join(ASSETS, "models", "item", name + ".json"),
+         {"parent": "minecraft:item/generated", "textures": {"layer0": "%s:item/%s" % (MOD, name)}})
 
 
-def wire_type():
-    dump(os.path.join(DATA, "powergrid", "wire_types", FLEX + ".json"), {
+def wire_type(name="conduit_flex_one", thickness=0.16):
+    dump(os.path.join(DATA, "powergrid", "wire_types", name + ".json"), {
         "colorable": True, "cord": False, "horizontalCoefficient": 1.0, "insulated": True,
         "itemsPerMeter": 1.0, "maximumCurrent": 1.0, "maximumLength": 16.0,
         "resistancePerItem": 0.001, "texture": "%s:textures/special/conduit.png" % MOD,
-        "thermalMass": 1.0, "verticalCoefficient": 1.0, "wireThickness": 0.16,
+        "thermalMass": 1.0, "verticalCoefficient": 1.0, "wireThickness": thickness,
     })
 
 
-def recipe():
-    shaped(FLEX, ["SCS"], {"S": {"item": "minecraft:string"}, "C": {"item": "%s:conduit_one" % MOD}}, 2,
-           {"items": "%s:conduit_one" % MOD})
+def recipe(name="conduit_flex_one", size="one"):
+    shaped(name, ["SCS"], {"S": {"item": "minecraft:string"}, "C": {"item": "%s:conduit_%s" % (MOD, size)}}, 2,
+           {"items": "%s:conduit_%s" % (MOD, size)})
 
 
 def main():
-    icon()
-    wire_type()
-    recipe()
+    for size, band, thickness in SIZES:
+        name = "conduit_flex_" + size
+        icon(name, band)
+        wire_type(name, thickness)
+        recipe(name, size)
     print("flexible conduit assets written")
 
 

@@ -4,6 +4,18 @@ Every release of PowerGrid: Modernized, newest first. Versions follow the jar na
 `powergrid-modernized-mc1.21.1-<version>.jar`. The user guide in `docs/USER_GUIDE.md` describes
 each feature in full; this file says what changed and when.
 
+## 0.109.1 — 2026-11-28
+
+### Added
+- Flexible conduit in 1/2" and 3/4" as well as 1", each from a conduit of its size between two
+  string. A whip on a run's end must be the run's size.
+
+### Changed
+- The whip on the end of a rigid run is its own entity again, hung from the run's open end to the
+  knockout. The rigid run is not extended or altered: its legs stay as laid, its outline and the
+  bender see only them, and it is closed on the knockout through the whip so wire pulls through
+  both as one. Cutters or wire on the whip work the run; the whip goes when the run does.
+
 ## 0.109.0 — 2026-11-28
 
 ### Added

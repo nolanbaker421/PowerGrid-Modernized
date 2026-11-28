@@ -444,20 +444,22 @@ breaker panel: back on the wall you click, or facing you on a floor or ceiling.
 
 ### Flexible Conduit
 
-A 1" whip that hangs from one knockout straight to another instead of following blocks, for the
-places a rigid run cannot go: a crane boom's pivot, a drawbridge, a ship against a dock. Its two
-ends may be on different physics bodies or one on the ground, and it follows both wherever they
-move; it is never routed, extended or merged. Click one knockout, then the other, up to 16
-blocks apart. Wire is pulled through it like any run, up to a 1" run's capacity, and the pulled
-wires connect across however the two ends move. Recipe: a 1" conduit between two string, for
-two.
+A whip, in 1/2", 3/4" and 1", that hangs from one knockout straight to another instead of
+following blocks, for the places a rigid run cannot go: a crane boom's pivot, a drawbridge, a
+ship against a dock. Its two ends may be on different physics bodies or one on the ground, and
+it follows both wherever they move; it is never routed, extended or merged. Click one knockout,
+then the other, up to 16 blocks apart. Wire is pulled through it like any run, up to its size's
+capacity, and the pulled wires connect across however the two ends move. Recipe: a conduit of
+the size between two string, for two.
 
-**A whip on the end of a run.** The vibration break before a motor: click the open end of a 1"
-rigid run with flexible conduit, then the motor's knockout (or the knockout first and the run's
-end second), and a whip hangs from the run's end to the knockout, sagging, closing the run. Run
-and whip are one run after that: wire pulls through both in one go, and the whip is drawn as flex
-while the bender bends, cuts and shifts only the rigid legs before it. Breaking the run gives the
-flex back with the conduit. A run takes one whip, at its end, and the whip must be the run's size.
+**A whip on the end of a run.** The vibration break before a motor: click the open end of a
+rigid run with flexible conduit of the same size, then the motor's knockout (or the knockout
+first and the run's end second), and a whip hangs from the run's end to the knockout, sagging.
+The rigid run is not touched: its legs stay exactly as laid and the bender works them as ever,
+while the run is closed on the knockout through the whip, so wire pulls through both in one go
+and the whip's wire is the run's. Cutters or wire on the whip work the run. Breaking the run, or
+cutting it, takes the whip down with it and gives the flex back. A run takes one whip, at its
+end.
 
 ## 4. Breaker panels
 

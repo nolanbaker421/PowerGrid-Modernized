@@ -37,10 +37,39 @@ public class FlexConduitEntity extends ConduitRunEntity {
 
     private Vec3 end1 = Vec3.ZERO, end2 = Vec3.ZERO;
     private boolean placed;
+    /** For a whip from a run's end: the knockout it hangs to, which the run itself closes on; the whip only reaches it. */
+    @Nullable
+    private BlockWireEndpoint whipHub;
 
     public FlexConduitEntity(EntityType<?> type, Level level) {
         super(type, level);
         ride().disable();
+    }
+
+    /**
+     * A whip from the open end of a rigid run to a knockout. The run closes on the knockout and
+     * owns the wire; the whip hangs between them, registered on the run's end so it goes when the
+     * run goes, and only remembers the knockout for where to hang to.
+     */
+    public static FlexConduitEntity createWhip(Level level, org.patryk3211.powergrid.electricity.wire.BlockWireEntityEndpoint runEnd, BlockWireEndpoint hub, ItemStack item) {
+        var entity = new FlexConduitEntity(ModEntities.FLEX_CONDUIT.get(), level);
+        entity.setItem(item.getItem(), item.getCount());
+        entity.setColor(DEFAULT_COLOR);
+        entity.whipHub = hub;
+        entity.setEndpoint1(runEnd);
+        entity.refreshEnds();
+        entity.setYRot(0);
+        entity.setXRot(0);
+        entity.setOldPosAndRot();
+        entity.reapplyPosition();
+        return entity;
+    }
+
+    /** The rigid run this whip hangs from, or null for a whip between two knockouts. */
+    @Nullable
+    public ConduitRunEntity whipRun() {
+        return getEndpoint1() instanceof org.patryk3211.powergrid.electricity.wire.BlockWireEntityEndpoint e
+                && e.getEntity(level()) instanceof ConduitRunEntity run && !(run instanceof FlexConduitEntity) ? run : null;
     }
 
     public static FlexConduitEntity create(Level level, BlockWireEndpoint a, BlockWireEndpoint b, ItemStack item) {
@@ -59,14 +88,16 @@ public class FlexConduitEntity extends ConduitRunEntity {
 
     // ---- the two ends ----
 
-    /** World position of a hub terminal, wherever its body holds it now. */
+    /** World position of a hub terminal, or of a run's end, wherever its body holds it now. */
     private Vec3 endPos(@Nullable IWireEndpoint endpoint) {
-        if(endpoint instanceof BlockWireEndpoint hub) {
-            var p = IElectric.getTerminalPos(level(), hub.getPos(), hub.getTerminal());
-            if(p != null) {
-                var world = SableCompanion.INSTANCE.projectOutOfSubLevel(level(), p);
-                return world != null ? world : p;
-            }
+        Vec3 p = null;
+        if(endpoint instanceof BlockWireEndpoint hub)
+            p = IElectric.getTerminalPos(level(), hub.getPos(), hub.getTerminal());
+        else if(endpoint instanceof org.patryk3211.powergrid.electricity.wire.BlockWireEntityEndpoint end && end.getEntity(level()) != null)
+            p = end.getExactPosition(level());
+        if(p != null) {
+            var world = SableCompanion.INSTANCE.projectOutOfSubLevel(level(), p);
+            return world != null ? world : p;
         }
         return position();
     }
@@ -74,7 +105,7 @@ public class FlexConduitEntity extends ConduitRunEntity {
     /** Looks both ends up again; moves the entity and its boxes when either has moved. */
     public void refreshEnds() {
         var a = endPos(getEndpoint1());
-        var b = endPos(getEndpoint2());
+        var b = endPos(getEndpoint2() != null ? getEndpoint2() : whipHub);
         boolean moved = !placed || a.distanceToSqr(end1) > 1e-6 || b.distanceToSqr(end2) > 1e-6;
         end1 = a;
         end2 = b;
@@ -148,6 +179,25 @@ public class FlexConduitEntity extends ConduitRunEntity {
     protected void readAdditionalSaveData(CompoundTag nbt) {
         super.readAdditionalSaveData(nbt);
         placed = false;
+        whipHub = nbt.contains("WhipHub") ? new BlockWireEndpoint(net.minecraft.nbt.NbtUtils.readBlockPos(nbt.getCompound("WhipHub"), "Pos").orElse(net.minecraft.core.BlockPos.ZERO), nbt.getCompound("WhipHub").getInt("Terminal")) : null;
+    }
+
+    @Override
+    protected void addAdditionalSaveData(CompoundTag nbt) {
+        super.addAdditionalSaveData(nbt);
+        if(whipHub != null) {
+            var tag = new CompoundTag();
+            tag.put("Pos", net.minecraft.nbt.NbtUtils.writeBlockPos(whipHub.getPos()));
+            tag.putInt("Terminal", whipHub.getTerminal());
+            nbt.put("WhipHub", tag);
+        }
+    }
+
+    /** A whip's wire is the run's: pulls go to the run it hangs from. */
+    @Override
+    public InteractionResult pull(Player player, ItemStack stack) {
+        var run = whipRun();
+        return run != null ? run.pull(player, stack) : super.pull(player, stack);
     }
 
     // ---- picking ----
@@ -223,7 +273,11 @@ public class FlexConduitEntity extends ConduitRunEntity {
         return entity;
     }
 
-    /** A whip is complete as laid: nothing continues from it. Wire, cutters and the empty hand work as on any run. */
+    /**
+     * A whip is complete as laid: nothing continues from it. Wire, cutters and the empty hand work
+     * as on any run; on a whip hung from a run's end they work the run, whose wire and whip go
+     * together.
+     */
     @Override
     public InteractionResult interact(Player player, InteractionHand hand) {
         if(hand == InteractionHand.MAIN_HAND && player.getItemInHand(hand).getItem() instanceof ConduitItem) {
@@ -231,6 +285,9 @@ public class FlexConduitEntity extends ConduitRunEntity {
                 player.displayClientMessage(Lang.translate("message.conduit.no_tee").style(ChatFormatting.RED).component(), true);
             return level().isClientSide ? InteractionResult.SUCCESS : InteractionResult.FAIL;
         }
+        var run = whipRun();
+        if(run != null && hand == InteractionHand.MAIN_HAND && !(player.getItemInHand(hand).getItem() instanceof ConduitBenderItem))
+            return run.interact(player, hand);
         return super.interact(player, hand);
     }
 }

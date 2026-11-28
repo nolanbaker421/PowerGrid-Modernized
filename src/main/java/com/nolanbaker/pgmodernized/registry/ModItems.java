@@ -390,7 +390,8 @@ public class ModItems {
 
     /** Conduit per trade size, laid like block wire. Wire stats in wire_types/conduit_<size>.json. */
     public static final Map<ConduitSize, ItemEntry<ConduitItem>> CONDUIT;
-    /** 1" flexible conduit: a whip from one knockout straight to another, on any two bodies. */
+    /** Flexible conduit, 1/2", 3/4" and 1": a whip from one knockout straight to another, on any two bodies, or from a run's end. */
+    public static final Map<ConduitSize, ItemEntry<FlexConduitItem>> CONDUIT_FLEX;
     public static final ItemEntry<FlexConduitItem> CONDUIT_FLEX_ONE;
     /** The two refrigerant lines of a split system, laid like conduit between a condenser and an air handler. */
     public static final Map<com.nolanbaker.pgmodernized.device.hvac.LineKind, ItemEntry<com.nolanbaker.pgmodernized.device.hvac.LineSetItem>> LINE_SET;
@@ -431,10 +432,15 @@ public class ModItems {
                     .register());
         }
         CONDUIT = Collections.unmodifiableMap(conduit);
-        CONDUIT_FLEX_ONE = REGISTRATE.item("conduit_flex_one", p -> new FlexConduitItem(p, ConduitSize.ONE))
-                .model(NonNullBiConsumer.noop())
-                .lang("1\" Flexible Conduit")
-                .register();
+        var flex = new EnumMap<ConduitSize, ItemEntry<FlexConduitItem>>(ConduitSize.class);
+        for(var size : new ConduitSize[] {ConduitSize.HALF, ConduitSize.THREE_QUARTER, ConduitSize.ONE}) {
+            flex.put(size, REGISTRATE.item("conduit_flex_" + size.id(), p -> new FlexConduitItem(p, size))
+                    .model(NonNullBiConsumer.noop())
+                    .lang(size.label() + " Flexible Conduit")
+                    .register());
+        }
+        CONDUIT_FLEX = Collections.unmodifiableMap(flex);
+        CONDUIT_FLEX_ONE = flex.get(ConduitSize.ONE);
         var lines = new EnumMap<com.nolanbaker.pgmodernized.device.hvac.LineKind, ItemEntry<com.nolanbaker.pgmodernized.device.hvac.LineSetItem>>(com.nolanbaker.pgmodernized.device.hvac.LineKind.class);
         for(var kind : com.nolanbaker.pgmodernized.device.hvac.LineKind.values()) {
             lines.put(kind, REGISTRATE.item(kind.id(), p -> new com.nolanbaker.pgmodernized.device.hvac.LineSetItem(p, kind))

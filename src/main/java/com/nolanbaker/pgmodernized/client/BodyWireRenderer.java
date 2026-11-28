@@ -134,21 +134,6 @@ public class BodyWireRenderer extends BlockWireRenderer {
         int rgb = run.getColor() & 0xFFFFFF;
         var segs = run.segments;
         int n = segs.size();
-        int flexLegs = run.flexLegs();
-        if(flexLegs > 0 && flexLegs < n) {
-            // The rigid legs as ever, then the whip: sagging from their end to the last knockout.
-            var all = segs;
-            segs = all.subList(0, n - flexLegs);
-            n = segs.size();
-            var rigidEnd = Vec3.ZERO;
-            for(var s : segs)
-                rigidEnd = rigidEnd.add(s.vector());
-            var whipEnd = rigidEnd;
-            for(int k = n; k < all.size(); ++k)
-                whipEnd = whipEnd.add(all.get(k).vector());
-            var to = whipEnd.add(bodyOf(run) != null ? Vec3.ZERO : exactNudge(run, run.getEndpoint2(), whipEnd));
-            FlexConduitRenderer.sag(pose, FlexConduitRenderer.buffer(buffer), rigidEnd, to, h, brightest(run, run.position().add(rigidEnd.add(to).scale(0.5))));
-        }
         if(run.isDirect()) {
             // One straight piece from knockout to knockout, a pixel into each, whatever the legs say.
             boolean body = bodyOf(run) != null;
@@ -319,7 +304,7 @@ public class BodyWireRenderer extends BlockWireRenderer {
         // miss by most of one; and each corner between is where the two legs' lines, so shifted,
         // meet, so that bends, offsets and couplings all follow the same line as the straights.
         var startNudge = onBody ? Vec3.ZERO : exactNudge(run, run.getEndpoint1(), raw[0]);
-        var endNudge = onBody || flexLegs > 0 ? Vec3.ZERO : exactNudge(run, run.getEndpoint2(), raw[n]);
+        var endNudge = onBody || run.isWhipped() ? Vec3.ZERO : exactNudge(run, run.getEndpoint2(), raw[n]);
         var side = new Vec3[n];
         for(int i = 0; i < n; ++i)
             side[i] = onBody || skip[i] ? Vec3.ZERO : strutNudge(run, raw[i], raw[i + 1], segs.get(i).direction, t, i == 0 ? startNudge : Vec3.ZERO);

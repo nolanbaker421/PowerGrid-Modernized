@@ -500,8 +500,7 @@ public class ConduitBenderItem extends Item {
     private static ConduitRunEntity.Hit legUnder(ConduitRunEntity run, Player player) {
         var eye = player.getEyePosition();
         var far = eye.add(player.getLookAngle().scale(PlayerUtilities.getReachDistance(player) + 1));
-        var hit = run.segmentAt(eye, far);
-        return hit != null && run.isFlexLeg(hit.index()) ? null : hit;   // a whip is not bent, cut or shifted
+        return run.segmentAt(eye, far);
     }
 
     /**
