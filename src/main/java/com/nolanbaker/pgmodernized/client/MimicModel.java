@@ -38,9 +38,9 @@ public class MimicModel extends BakedModelWrapper<BakedModel> {
     @SubscribeEvent
     public static void wrap(ModelEvent.ModifyBakingResult event) {
         var models = event.getModels();
-        for(var block : List.of(ModBlocks.GANG_BOX_1, ModBlocks.GANG_BOX_2, ModBlocks.GANG_BOX_3, ModBlocks.GANG_BOX_4)) {
+        for(var block : List.of(ModBlocks.GANG_BOX_1, ModBlocks.GANG_BOX_2, ModBlocks.GANG_BOX_3, ModBlocks.GANG_BOX_4, ModBlocks.RECESSED_CAN_LIGHT, ModBlocks.RECESSED_PUCK_LIGHT)) {
             for(var state : block.get().getStateDefinition().getPossibleStates()) {
-                if(!GangBoxBlock.inset(state))
+                if(!com.nolanbaker.pgmodernized.conduit.InsetBlock.inset(state))
                     continue;
                 var key = BlockModelShaper.stateToModelLocation(state);
                 var model = models.get(key);
@@ -57,8 +57,11 @@ public class MimicModel extends BakedModelWrapper<BakedModel> {
             if(level == null || pos == null)
                 return -1;
             var material = GangBoxBlock.material(level, pos);
+            if(material == null)
+                material = com.nolanbaker.pgmodernized.device.fixture.RecessedLightBlock.material(level, pos);
             return material == null ? -1 : Minecraft.getInstance().getBlockColors().getColor(material, level, pos, tint);
-        }, ModBlocks.GANG_BOX_1.get(), ModBlocks.GANG_BOX_2.get(), ModBlocks.GANG_BOX_3.get(), ModBlocks.GANG_BOX_4.get());
+        }, ModBlocks.GANG_BOX_1.get(), ModBlocks.GANG_BOX_2.get(), ModBlocks.GANG_BOX_3.get(), ModBlocks.GANG_BOX_4.get(),
+                ModBlocks.RECESSED_CAN_LIGHT.get(), ModBlocks.RECESSED_PUCK_LIGHT.get());
     }
 
     @Nullable

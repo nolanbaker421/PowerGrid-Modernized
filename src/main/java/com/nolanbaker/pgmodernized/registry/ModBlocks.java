@@ -389,6 +389,23 @@ public class ModBlocks {
                 .build()
             .register();
 
+    /** Recessed lights, set into a ceiling, soffit or wall block, which they go on looking like. */
+    public static final BlockEntry<com.nolanbaker.pgmodernized.device.fixture.RecessedLightBlock> RECESSED_CAN_LIGHT = recessedLight(com.nolanbaker.pgmodernized.device.fixture.RecessedLightBlock.Kind.CAN, "Recessed Can Light");
+    public static final BlockEntry<com.nolanbaker.pgmodernized.device.fixture.RecessedLightBlock> RECESSED_PUCK_LIGHT = recessedLight(com.nolanbaker.pgmodernized.device.fixture.RecessedLightBlock.Kind.PUCK, "Recessed Puck Light");
+
+    private static BlockEntry<com.nolanbaker.pgmodernized.device.fixture.RecessedLightBlock> recessedLight(com.nolanbaker.pgmodernized.device.fixture.RecessedLightBlock.Kind kind, String name) {
+        return REGISTRATE.block("recessed_" + kind.id + "_light", p -> new com.nolanbaker.pgmodernized.device.fixture.RecessedLightBlock(p, kind))
+                .blockstate(NonNullBiConsumer.noop())
+                .initialProperties(SharedProperties::softMetal)
+                .properties(p -> p.noOcclusion().lightLevel(s -> s.getValue(com.nolanbaker.pgmodernized.device.fixture.RecessedLightBlock.LIGHT)))
+                .transform(pickaxeOnly())
+                .lang(name)
+                .item(com.nolanbaker.pgmodernized.device.fixture.RecessedLightItem::new)
+                .model(NonNullBiConsumer.noop())
+                .build()
+                .register();
+    }
+
     /** Fused cutouts, one block per voltage class, one to three poles each. */
     public static final Map<com.nolanbaker.pgmodernized.device.pole.CutoutClass, BlockEntry<com.nolanbaker.pgmodernized.device.pole.CutoutBlock>> CUTOUTS = cutouts();
 

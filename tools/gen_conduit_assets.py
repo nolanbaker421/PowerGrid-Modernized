@@ -506,6 +506,30 @@ def gang_box_models():
         dump(os.path.join(ASSETS, "blockstates", name + ".json"), {"variants": variants})
 
 
+def recessed_light_assets():
+    """Recessed lights: the block is drawn as the block it was set into (MimicModel) and the trim by its renderer, so the model is empty; icons, loot and recipes."""
+    dump(os.path.join(ASSETS, "models", "block", "recessed_light.json"), {"textures": {"particle": "%s:block/fixture_canopy" % MOD}, "elements": []})
+    nugget = {"tag": "c:nuggets/iron"}
+    plate = {"tag": "c:plates/iron"}
+    for kind, trim, lens in (("can", 6, 4), ("puck", 4, 2)):
+        name = "recessed_%s_light" % kind
+        dump(os.path.join(ASSETS, "blockstates", name + ".json"), {"variants": {"": {"model": "%s:block/recessed_light" % MOD}}})
+        img = canvas(16, 16, (0, 0, 0, 0))
+        ring = (0xf2, 0xf2, 0xee)
+        glow = (0xff, 0xf4, 0xd8)
+        for dy in range(-trim, trim + 1):
+            for dx in range(-trim, trim + 1):
+                r2 = dx * dx + dy * dy
+                if r2 <= trim * trim:
+                    img[8 + dy][8 + dx] = (ring + (255,)) if r2 > lens * lens else (glow + (255,))
+        fill(img, 8 - trim, 8 + trim - 1, 8 + trim + 1, 8 + trim, shade(ring, 0.75))
+        write_png(os.path.join(ITEM_TEX_DIR, name + ".png"), img)
+        dump(os.path.join(ASSETS, "models", "item", name + ".json"), {"parent": "minecraft:item/generated", "textures": {"layer0": "%s:item/%s" % (MOD, name)}})
+        loot_table(name)
+    recipe_shapeless("recessed_can_light", [plate, {"item": "minecraft:glass_pane"}, {"tag": "c:nuggets/copper"}, {"item": "minecraft:redstone"}], 2, {"items": "%s:custom_fixture" % MOD})
+    recipe_shapeless("recessed_puck_light", [nugget, {"item": "minecraft:glass_pane"}, {"tag": "c:nuggets/copper"}, {"item": "minecraft:redstone"}], 2, {"items": "%s:custom_fixture" % MOD})
+
+
 def gang_device_items():
     """Item icons for the gang devices: a plate with the device on it."""
     plate = (0xd8, 0xd8, 0xd8)
@@ -852,6 +876,7 @@ def main():
     button_model()
     three_way_model()
     gang_box_models()
+    recessed_light_assets()
     gang_device_items()
     gang_cover_items()
     lock_items()

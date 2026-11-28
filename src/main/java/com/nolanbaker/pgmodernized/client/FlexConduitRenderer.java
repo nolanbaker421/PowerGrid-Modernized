@@ -29,11 +29,52 @@ public class FlexConduitRenderer extends EntityRenderer<FlexConduitEntity> {
         return TEXTURE;
     }
 
+    public static VertexConsumer buffer(MultiBufferSource buffer) {
+        return buffer.getBuffer(RenderType.entitySolid(TEXTURE));
+    }
+
+    /** A sagging whip from {@code a} to {@code b}, both relative to the pose's origin: the middle hangs by a seventh of the span, up to a block. */
+    public static void sag(PoseStack.Pose pose, VertexConsumer consumer, Vec3 a, Vec3 b, float r, int light) {
+        float sag = Math.min(1, (float) a.distanceTo(b) * 0.15f);
+        int n = FlexConduitEntity.RENDER_SEGMENTS;
+        var prev = a;
+        for(int i = 1; i <= n; ++i) {
+            float t = i / (float) n;
+            var next = a.lerp(b, t).subtract(0, sag * 4 * t * (1 - t), 0);
+            tube(pose, consumer, prev, next, r, light, Vec3.ZERO);
+            prev = next;
+        }
+    }
+
+    private static void tube(PoseStack.Pose pose, VertexConsumer consumer, Vec3 prev, Vec3 next, float r, int light, Vec3 a) {
+        var dir = next.subtract(prev);
+        double len = dir.length();
+        if(len < 1e-6)
+            return;
+        dir = dir.scale(1 / len);
+        var up = Math.abs(dir.y) > 0.9 ? new Vec3(1, 0, 0) : new Vec3(0, 1, 0);
+        var side = dir.cross(up).normalize();
+        var up2 = side.cross(dir).normalize();
+        Vec3[] corners = {
+                side.scale(r).add(up2.scale(r)), side.scale(-r).add(up2.scale(r)),
+                side.scale(-r).add(up2.scale(-r)), side.scale(r).add(up2.scale(-r)),
+        };
+        for(int k = 0; k < 4; ++k) {
+            var c0 = corners[k];
+            var c1 = corners[(k + 1) % 4];
+            var normal = c0.add(c1).normalize();
+            vertex(pose, consumer, prev.add(c1).subtract(a), 0, 0, normal, light);
+            vertex(pose, consumer, prev.add(c0).subtract(a), 1, 0, normal, light);
+            vertex(pose, consumer, next.add(c0).subtract(a), 1, 1, normal, light);
+            vertex(pose, consumer, next.add(c1).subtract(a), 0, 1, normal, light);
+        }
+    }
+
     @Override
     public void render(FlexConduitEntity entity, float yaw, float partialTicks, PoseStack poseStack, MultiBufferSource buffer, int light) {
         if(!entity.placed())
             return;
-        var consumer = buffer.getBuffer(RenderType.entitySolid(TEXTURE));
+        var consumer = buffer(buffer);
         // Draw from the first end's position this tick rather than the entity's interpolated one.
         var drawn = entity.getPosition(partialTicks);
         var a = entity.end1();

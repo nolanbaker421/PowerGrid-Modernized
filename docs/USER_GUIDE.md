@@ -340,6 +340,19 @@ and blue where a run lands, so you can see which one a click on the plate will t
 **Show wiring in walls** key (H by default, under PowerGrid: Modernized in the controls) turns
 the view off and on for those who live in their goggles.
 
+**Recessed lights.** The **Recessed Can Light** and **Recessed Puck Light** are set into a block
+the way a gang box is: click a solid ceiling, soffit or wall block with one and that block becomes
+the light, still looking and sounding like the block it was, with a white trim ring and a glowing
+lens flush in the face you clicked (half a pixel proud, like an inset box's plate). The can is
+fourteen pixels across, the puck ten. Inside the block are a lamp socket, L and N, and three
+knockouts, one under the lamp and one to either side, so a concealed run through the ceiling
+lands on it without a fixture box: conduit clicked on the trim takes the nearest free knockout,
+wire on the trim pulls into the nearest run, an empty hand opens the splice editor, a bulb in
+hand fits the lamp and sneaking with an empty hand takes it out. It lights the room below from
+the ceiling and throws its glow on the floor like any fixture. Breaking it gives back the light
+and the block it was set into. Goggles with the wall view on show its knockouts through the
+ceiling.
+
 ### Chaseway
 
 A **Chaseway** is a sleeve through a solid block, for exposed conduit that has to cross a wall,
@@ -438,6 +451,13 @@ move; it is never routed, extended or merged. Click one knockout, then the other
 blocks apart. Wire is pulled through it like any run, up to a 1" run's capacity, and the pulled
 wires connect across however the two ends move. Recipe: a 1" conduit between two string, for
 two.
+
+**A whip on the end of a run.** The vibration break before a motor: click the open end of a 1"
+rigid run with flexible conduit, then the motor's knockout (or the knockout first and the run's
+end second), and a whip hangs from the run's end to the knockout, sagging, closing the run. Run
+and whip are one run after that: wire pulls through both in one go, and the whip is drawn as flex
+while the bender bends, cuts and shifts only the rigid legs before it. Breaking the run gives the
+flex back with the conduit. A run takes one whip, at its end, and the whip must be the run's size.
 
 ## 4. Breaker panels
 

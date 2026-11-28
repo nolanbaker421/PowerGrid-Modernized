@@ -4,6 +4,20 @@ Every release of PowerGrid: Modernized, newest first. Versions follow the jar na
 `powergrid-modernized-mc1.21.1-<version>.jar`. The user guide in `docs/USER_GUIDE.md` describes
 each feature in full; this file says what changed and when.
 
+## 0.109.0 — 2026-11-28
+
+### Added
+- Recessed Can Light and Recessed Puck Light: blocks of their own, set into a ceiling, soffit or
+  wall block, which goes on looking like itself with the trim ring and glowing lens flush in its
+  face. Lamp, L and N and three knockouts are inside the block, reached by concealed runs; a
+  click on the trim stands for the nearest knockout, as on a gang box in a wall. Lit, it throws
+  its glow on the floor like any fixture. Crafted from an iron plate (can) or nugget (puck), a
+  glass pane, a copper nugget and redstone, two at a time.
+- A flexible whip on the end of a rigid 1" run: flex on the run's open end and then a knockout
+  (either order) hangs a sagging whip from the run to the knockout and closes the run, so wire
+  pulls through both as one. The bender works only the rigid legs. Breaking the run gives the
+  flex back.
+
 ## 0.108.2 — 2026-11-28
 
 ### Added

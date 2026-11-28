@@ -225,6 +225,11 @@ public class ModBlockEntities {
                     .validBlock(ModBlocks.CUSTOM_FIXTURE)
                     .renderer(() -> com.nolanbaker.pgmodernized.client.CustomFixtureRenderer::new)
                     .register();
+    public static final BlockEntityEntry<com.nolanbaker.pgmodernized.device.fixture.RecessedLightBlockEntity> RECESSED_LIGHT =
+            REGISTRATE.blockEntity("recessed_light", com.nolanbaker.pgmodernized.device.fixture.RecessedLightBlockEntity::new)
+                    .validBlocks(ModBlocks.RECESSED_CAN_LIGHT, ModBlocks.RECESSED_PUCK_LIGHT)
+                    .renderer(() -> com.nolanbaker.pgmodernized.client.RecessedLightRenderer::new)
+                    .register();
     public static final BlockEntityEntry<com.nolanbaker.pgmodernized.device.pole.RecloserBlockEntity> RECLOSER =
             REGISTRATE.blockEntity("recloser", com.nolanbaker.pgmodernized.device.pole.RecloserBlockEntity::new)
                     .validBlock(ModBlocks.RECLOSER)

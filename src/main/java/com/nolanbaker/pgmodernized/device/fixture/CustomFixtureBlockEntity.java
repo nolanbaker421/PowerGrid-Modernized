@@ -258,7 +258,7 @@ public class CustomFixtureBlockEntity extends ElectricBlockEntity implements IDe
         if(level == null || level.isClientSide)
             return;
         var state = getBlockState();
-        if(!(state.getBlock() instanceof CustomFixtureBlock))
+        if(!state.hasProperty(LIGHT))
             return;
         int wanted = lightLevel();
         if(state.getValue(LIGHT) != wanted)

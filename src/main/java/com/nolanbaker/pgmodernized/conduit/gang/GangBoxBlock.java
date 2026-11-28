@@ -57,7 +57,7 @@ import java.util.Map;
  * taken off, its splices kept, and the box not wrenched, picked up or broken, until a key takes
  * the lock off.
  */
-public class GangBoxBlock extends Rotation4ElectricBlock implements IBE<GangBoxBlockEntity>, IAcceptCord {
+public class GangBoxBlock extends Rotation4ElectricBlock implements IBE<GangBoxBlockEntity>, IAcceptCord, com.nolanbaker.pgmodernized.conduit.InsetBlock {
     /** The gang of the first receptacle, 1 to 4, or 0 with none: where a power cord plugs in. Kept by the block entity. */
     public static final IntegerProperty SOCKET = IntegerProperty.create("socket", 0, GangLayout.MAX_GANGS);
     /** Set into a wall block: the block is the wall, the box inside it, the plate flush on the face. The wall is kept by the block entity. */
@@ -80,6 +80,11 @@ public class GangBoxBlock extends Rotation4ElectricBlock implements IBE<GangBoxB
 
     public static boolean inset(BlockState state) {
         return state.hasProperty(INSET) && state.getValue(INSET);
+    }
+
+    @Override
+    public boolean isInset(BlockState state) {
+        return inset(state);
     }
 
     // ---- wearing the wall it is set into ----

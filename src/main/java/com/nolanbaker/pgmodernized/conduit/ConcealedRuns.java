@@ -30,8 +30,8 @@ public final class ConcealedRuns {
             return;
         ConduitRunEntity withWire = null, empty = null;
         var state = level.getBlockState(pos);
-        if(state.getBlock() instanceof com.nolanbaker.pgmodernized.conduit.gang.GangBoxBlock box && event.getHitVec() != null) {
-            // On a gang box the click says which run: the one on the knockout nearest it across the plate.
+        if(state.getBlock() instanceof InsetBlock box && event.getHitVec() != null) {
+            // On a fitting set into a wall the click says which run: the one on the knockout nearest it across the face.
             var local = event.getHitVec().getLocation().subtract(pos.getX(), pos.getY(), pos.getZ());
             int hub = box.hubNearest(state, local, h -> host.hubRun(h) != null && host.hubRun(h).isConcealed());
             if(hub >= 0) {

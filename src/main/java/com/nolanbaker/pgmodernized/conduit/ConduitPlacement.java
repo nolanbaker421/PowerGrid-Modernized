@@ -82,8 +82,8 @@ public final class ConduitPlacement {
         if(!(from instanceof BlockWireEndpoint a) || !(to instanceof BlockWireEndpoint b))
             return false;
         return (player != null && player.isShiftKeyDown())
-                || com.nolanbaker.pgmodernized.conduit.gang.GangBoxBlock.inset(level.getBlockState(a.getPos()))
-                || com.nolanbaker.pgmodernized.conduit.gang.GangBoxBlock.inset(level.getBlockState(b.getPos()));
+                || InsetBlock.inset(level.getBlockState(a.getPos()))
+                || InsetBlock.inset(level.getBlockState(b.getPos()));
     }
 
     /**
@@ -118,7 +118,7 @@ public final class ConduitPlacement {
             return runEnd.getEntity(level) instanceof ConduitRunEntity run && run.isConcealed();
         if(player != null && player.isShiftKeyDown())
             return true;
-        return pending instanceof BlockWireEndpoint hub && com.nolanbaker.pgmodernized.conduit.gang.GangBoxBlock.inset(level.getBlockState(hub.getPos()));
+        return pending instanceof BlockWireEndpoint hub && InsetBlock.inset(level.getBlockState(hub.getPos()));
     }
 
     /** A point inside a full solid block: where a concealed run may be told to turn. */
@@ -489,7 +489,13 @@ public final class ConduitPlacement {
     /** A run was clicked with a conduit item (server side): continue from its nearer free end. */
     public static InteractionResult attach(ConduitRunEntity run, Player player, ItemStack stack) {
         var level = run.level();
-        if(run.getItem() != ConduitSupply.item(stack)) {
+        if(FlexConduitItem.isFlex(stack)) {
+            // A whip hangs from the open end of a rigid run of its size: the vibration break before a motor.
+            if(run.flexLegs() > 0 || !(stack.getItem() instanceof ConduitItem flex) || flex.size() != run.size()) {
+                message(player, "message.conduit.flex_size", ChatFormatting.RED);
+                return InteractionResult.FAIL;
+            }
+        } else if(run.getItem() != ConduitSupply.item(stack)) {
             message(player, "message.connection_incorrect_wire_type", ChatFormatting.RED);
             return InteractionResult.FAIL;
         }
@@ -674,7 +680,7 @@ public final class ConduitPlacement {
         }
         // A run begun on a box set into a wall has nowhere to go but another knockout.
         if(existing == null && from instanceof BlockWireEndpoint start1 && !(to instanceof BlockWireEndpoint)
-                && com.nolanbaker.pgmodernized.conduit.gang.GangBoxBlock.inset(level.getBlockState(start1.getPos()))) {
+                && InsetBlock.inset(level.getBlockState(start1.getPos()))) {
             message(player, "message.conduit.concealed_hubs", ChatFormatting.RED);
             return InteractionResultHolder.fail(null);
         }
@@ -820,6 +826,8 @@ public final class ConduitPlacement {
      */
     private static InteractionResultHolder<ConduitRunEntity> connectFlex(Level level, ItemStack stack, @Nullable Player player,
                                                                          IWireEndpoint from, IWireEndpoint to, WireItemEntry entry) {
+        if(from instanceof BlockWireEntityEndpoint || to instanceof BlockWireEntityEndpoint)
+            return flexTail(level, stack, player, from, to, entry);
         if(!(from instanceof BlockWireEndpoint a) || !(to instanceof BlockWireEndpoint b)) {
             message(player, "message.conduit.flex_hubs", ChatFormatting.RED);
             return InteractionResultHolder.fail(null);
@@ -845,6 +853,66 @@ public final class ConduitPlacement {
             return InteractionResultHolder.fail(null);
         }
         ConduitSupply.take(player, stack, items);
+        return InteractionResultHolder.success(null);
+    }
+
+    /**
+     * A whip from the open end of a rigid run to a knockout: the run is extended to the knockout in
+     * straight legs that stand for the whip's hit boxes and wire path, marked as its flexible tail
+     * so it is drawn sagging and the bender leaves it alone, and closed on the knockout, so wire
+     * pulls through run and whip as one. Paid for in flex, by straight distance with slack.
+     */
+    private static InteractionResultHolder<ConduitRunEntity> flexTail(Level level, ItemStack stack, @Nullable Player player,
+                                                                      IWireEndpoint from, IWireEndpoint to, WireItemEntry entry) {
+        var runEnd = from instanceof BlockWireEntityEndpoint e ? e : to instanceof BlockWireEntityEndpoint e2 ? e2 : null;
+        var hub = from instanceof BlockWireEndpoint h ? h : to instanceof BlockWireEndpoint h2 ? h2 : null;
+        if(runEnd == null || hub == null) {
+            message(player, "message.conduit.flex_hubs", ChatFormatting.RED);
+            return InteractionResultHolder.fail(null);
+        }
+        var run = runOf(level, runEnd, player);
+        if(run == null)
+            return InteractionResultHolder.fail(null);
+        if(!runEnd.getEnd() || run.segments.isEmpty() || run.getEndpoint2() != null || run.isConcealed() || run.isNipple() || run.flexLegs() > 0) {
+            message(player, "message.conduit.flex_tail_end", ChatFormatting.RED);
+            return InteractionResultHolder.fail(null);
+        }
+        if(!(stack.getItem() instanceof ConduitItem flex) || flex.size() != run.size()) {
+            message(player, "message.conduit.flex_size", ChatFormatting.RED);
+            return InteractionResultHolder.fail(null);
+        }
+        if(!hubFree(level, player, hub, stack))
+            return InteractionResultHolder.fail(null);
+        var start = BodySpace.local(level, runEnd);
+        var exact = BodySpace.local(level, hub);
+        if(!SableUtils.sameSubLevel(level, start, exact)) {
+            message(player, "message.connection_different_bodies", ChatFormatting.RED);
+            return InteractionResultHolder.fail(null);
+        }
+        float distance = (float) start.distanceTo(exact);
+        if(distance > entry.maximumLength()) {
+            message(player, "message.connection_too_long", ChatFormatting.RED);
+            return InteractionResultHolder.fail(null);
+        }
+        var legs = ConduitRunEntity.manhattan(start, BlockTrace.alignPosition(exact));
+        if(legs.isEmpty()) {
+            message(player, "message.connection_failed", ChatFormatting.RED);
+            return InteractionResultHolder.fail(null);
+        }
+        int items = Math.max(1, (int) Math.ceil(distance * FlexConduitEntity.SLACK * entry.itemsPerMeter()));
+        if(!ConduitSupply.has(player, stack, items)) {
+            message(player, "message.connection_missing_items", ChatFormatting.RED);
+            return InteractionResultHolder.fail(null);
+        }
+        if(level.isClientSide)
+            return InteractionResultHolder.success(null);
+        int rigid = run.segments.size();
+        run.extend(legs, 0);
+        run.setFlexTail(Math.max(1, run.segments.size() - rigid), items, stack.getItem());
+        run.setEndpoint2(hub);
+        run.sendExtraData();
+        ConduitSupply.take(player, stack, items);
+        message(player, "message.conduit.flex_tail_laid", ChatFormatting.GRAY);
         return InteractionResultHolder.success(null);
     }
 
