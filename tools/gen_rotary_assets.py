@@ -84,7 +84,13 @@ def textures():
     write_png(os.path.join(BLOCK_TEX, "rotary_lever.png"), lever)
 
 
+LEVER_FLAT = (5, 7.5, 9.4, 11, 8.5, 9.9)
+
+
 def lever(angle):
+    """The lever: flat across at 90 (a box of its own, since a model element may only turn up to 45 degrees), else upright turned by the angle."""
+    if angle == 90:
+        return element(*LEVER_FLAT, "#knob")
     el = element(*LEVER, "#knob")
     if angle:
         el["rotation"] = {"origin": [8, 8, 9.65], "axis": "z", "angle": angle}

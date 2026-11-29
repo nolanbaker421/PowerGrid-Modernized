@@ -4,6 +4,18 @@ Every release of PowerGrid: Modernized, newest first. Versions follow the jar na
 `powergrid-modernized-mc1.21.1-<version>.jar`. The user guide in `docs/USER_GUIDE.md` describes
 each feature in full; this file says what changed and when.
 
+## 0.111.0 — 2026-11-28
+
+### Added
+- NEMA receptacles as gang devices: 5-20R, 6-20R, 14-20R and 14-50R, the 14s with three poles.
+  Each takes only a cord of its own plug; Power Grid's copper cord is a 5-15 and fits the duplex
+  and the 5-20R.
+- NEMA cords, 5-20, 6-20, 14-20 and 14-50: Power Grid cords with a third pole for the 14s. On a
+  floor they lie across it, snaking as a cord does when it is thrown down, with a hit box that
+  follows; in the air they hang.
+- Extension cords: a NEMA cord clicked on the ground lays a Cord End, its receptacle on the
+  floor, and runs to it; the next cord of the same plug carries on from it.
+
 ## 0.110.1 — 2026-11-28
 
 ### Added

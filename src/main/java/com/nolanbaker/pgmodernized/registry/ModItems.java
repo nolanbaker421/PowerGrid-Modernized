@@ -403,6 +403,8 @@ public class ModItems {
     /** Flexible conduit, 1/2", 3/4" and 1": a whip from one knockout straight to another, on any two bodies, or from a run's end. */
     public static final Map<ConduitSize, ItemEntry<FlexConduitItem>> CONDUIT_FLEX;
     public static final ItemEntry<FlexConduitItem> CONDUIT_FLEX_ONE;
+    /** NEMA cords, 5-20, 6-20, 14-20 and 14-50: Power Grid cords with a plug that fits only its own receptacle, lying on the floor between. */
+    public static final Map<com.nolanbaker.pgmodernized.conduit.cord.Nema, ItemEntry<com.nolanbaker.pgmodernized.conduit.cord.NemaCordItem>> NEMA_CORD;
     /** The two refrigerant lines of a split system, laid like conduit between a condenser and an air handler. */
     public static final Map<com.nolanbaker.pgmodernized.device.hvac.LineKind, ItemEntry<com.nolanbaker.pgmodernized.device.hvac.LineSetItem>> LINE_SET;
     /** What clips onto a controls cabinet's rail, and what mounts in its door. */
@@ -451,6 +453,14 @@ public class ModItems {
         }
         CONDUIT_FLEX = Collections.unmodifiableMap(flex);
         CONDUIT_FLEX_ONE = flex.get(ConduitSize.ONE);
+        var cords = new EnumMap<com.nolanbaker.pgmodernized.conduit.cord.Nema, ItemEntry<com.nolanbaker.pgmodernized.conduit.cord.NemaCordItem>>(com.nolanbaker.pgmodernized.conduit.cord.Nema.class);
+        for(var nema : com.nolanbaker.pgmodernized.conduit.cord.Nema.values()) {
+            cords.put(nema, REGISTRATE.item(nema.cordId(), p -> new com.nolanbaker.pgmodernized.conduit.cord.NemaCordItem(p, nema))
+                    .model(NonNullBiConsumer.noop())
+                    .lang("NEMA " + nema.label + " Cord")
+                    .register());
+        }
+        NEMA_CORD = Collections.unmodifiableMap(cords);
         var lines = new EnumMap<com.nolanbaker.pgmodernized.device.hvac.LineKind, ItemEntry<com.nolanbaker.pgmodernized.device.hvac.LineSetItem>>(com.nolanbaker.pgmodernized.device.hvac.LineKind.class);
         for(var kind : com.nolanbaker.pgmodernized.device.hvac.LineKind.values()) {
             lines.put(kind, REGISTRATE.item(kind.id(), p -> new com.nolanbaker.pgmodernized.device.hvac.LineSetItem(p, kind))

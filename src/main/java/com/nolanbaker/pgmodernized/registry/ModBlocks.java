@@ -742,6 +742,15 @@ public class ModBlocks {
                 .build()
             .register();
 
+    /** The female end of an extension cord on the floor; laid by a NEMA cord, never an item. */
+    public static final BlockEntry<com.nolanbaker.pgmodernized.conduit.cord.CordEndBlock> CORD_END = REGISTRATE.block("cord_end", com.nolanbaker.pgmodernized.conduit.cord.CordEndBlock::new)
+            .blockstate(NonNullBiConsumer.noop())
+            .initialProperties(SharedProperties::softMetal)
+            .properties(p -> p.noOcclusion().noLootTable())
+            .transform(pickaxeOnly())
+            .lang("Cord End")
+            .register();
+
     /** Rotary isolation switches, four pole: the two-position isolator and the 1 - OFF - 2 changeover. */
     public static final BlockEntry<com.nolanbaker.pgmodernized.conduit.RotaryIsolatorBlock> ROTARY_ISOLATOR = rotary(com.nolanbaker.pgmodernized.conduit.RotaryIsolatorBlock.Kind.ISOLATOR, "Rotary Isolator");
     public static final BlockEntry<com.nolanbaker.pgmodernized.conduit.RotaryIsolatorBlock> ROTARY_CHANGEOVER = rotary(com.nolanbaker.pgmodernized.conduit.RotaryIsolatorBlock.Kind.CHANGEOVER, "Rotary Changeover Switch");

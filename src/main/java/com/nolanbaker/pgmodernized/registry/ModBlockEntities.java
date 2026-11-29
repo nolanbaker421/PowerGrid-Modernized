@@ -176,6 +176,10 @@ public class ModBlockEntities {
             REGISTRATE.blockEntity("disconnect", com.nolanbaker.pgmodernized.conduit.DisconnectBlockEntity::new)
                     .validBlock(ModBlocks.DISCONNECT)
                     .register();
+    public static final BlockEntityEntry<com.nolanbaker.pgmodernized.conduit.cord.CordEndBlockEntity> CORD_END =
+            REGISTRATE.blockEntity("cord_end", com.nolanbaker.pgmodernized.conduit.cord.CordEndBlockEntity::new)
+                    .validBlock(ModBlocks.CORD_END)
+                    .register();
     public static final BlockEntityEntry<com.nolanbaker.pgmodernized.conduit.RotaryIsolatorBlockEntity> ROTARY_ISOLATOR =
             REGISTRATE.blockEntity("rotary_isolator", com.nolanbaker.pgmodernized.conduit.RotaryIsolatorBlockEntity::new)
                     .validBlocks(ModBlocks.ROTARY_ISOLATOR, ModBlocks.ROTARY_CHANGEOVER)

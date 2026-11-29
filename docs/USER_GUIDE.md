@@ -489,6 +489,30 @@ and the whip's wire is the run's. Cutters or wire on the whip work the run. Brea
 cutting it, takes the whip down with it and gives the flex back. A run takes one whip, at its
 end.
 
+### NEMA receptacles and cords
+
+Four NEMA configurations beyond the duplex receptacle (which is a 5-15R): **5-20R** (125 V, two
+poles, line and neutral, the T slot), **6-20R** (250 V, two lines), **14-20R** and **14-50R**
+(125/250 V, three poles: two lines and a neutral, the 50 A one the range and RV outlet). Each is a
+gang device, wired in the splice editor by its points, and each takes only a cord of its own
+plug: a **NEMA 5-20**, **6-20**, **14-20** or **14-50 Cord**. Power Grid's copper cord is a 5-15
+and goes into the duplex and the 5-20R; nothing else. A cord of the wrong plug is refused with a
+message naming the receptacle.
+
+A NEMA cord is used like Power Grid's: click the receptacle, then the machine (a 14 cord into a
+two-terminal machine carries its two lines and leaves the neutral unmade). Between its two plugs
+it does not hang in the air: with a floor under both ends it drops to the floor, snakes across it
+the way a cord lies when it is thrown down, and climbs to the far plug; with no floor it hangs.
+Its hit box follows the body, so it is picked up where it is seen.
+
+**Extension cords.** Click the ground with a NEMA cord and a **Cord End** goes down there, the
+cord's own receptacle lying on the floor; with a plug already pending the cord runs to it. The
+next cord of the same plug clicks the end and carries on, so a run of cords crosses a room or a
+yard end to end, each lying where it fell. A cord end has no item: breaking it takes the cords
+plugged into it down with it. Cords come from a copper cord and a copper nugget a pole (the 14-50
+from an ingot and a nugget); receptacles like the duplex, a nugget more a pole and an iron plate
+for the 50 A.
+
 ## 4. Breaker panels
 
 Seven wall-mounted load centres. The rating is the main breaker's job and the largest breaker any

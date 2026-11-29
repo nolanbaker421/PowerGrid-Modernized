@@ -68,6 +68,12 @@ public class ModEntities {
                     .renderer(() -> FlexConduitRenderer::new)
                     .register();
 
+    /** A NEMA cord: Power Grid's cord with a third pole, lying on the floor between its plugs. */
+    public static final EntityEntry<com.nolanbaker.pgmodernized.conduit.cord.NemaCordEntity> NEMA_CORD =
+            REGISTRATE.entity("nema_cord", com.nolanbaker.pgmodernized.conduit.cord.NemaCordEntity::new, MobCategory.MISC)
+                    .renderer(() -> com.nolanbaker.pgmodernized.client.NemaCordRenderer::new)
+                    .register();
+
     /** A cable tray laid along block surfaces, free at both ends; Cat6 is pulled through it. */
     public static final EntityEntry<com.nolanbaker.pgmodernized.conduit.tray.TrayRunEntity> TRAY_RUN =
             REGISTRATE.entity("tray_run", com.nolanbaker.pgmodernized.conduit.tray.TrayRunEntity::new, MobCategory.MISC)

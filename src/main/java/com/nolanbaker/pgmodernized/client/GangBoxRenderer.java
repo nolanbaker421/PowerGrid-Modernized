@@ -92,6 +92,32 @@ public class GangBoxRenderer extends SafeBlockEntityRenderer<GangBoxBlockEntity>
                     DeviceDraw.box(ms, buffer, light, cx - 1.5, top, 6.5, cx + 1.5, top + 0.4, 9.5, BUTTON_RING);
                     DeviceDraw.box(ms, buffer, light, cx - 1, top + 0.4, 7, cx + 1, top + (on ? 0.9 : 1.6), 9, BUTTON);
                 }
+                case NEMA_5_20R, NEMA_6_20R, NEMA_14_20R, NEMA_14_50R -> {
+                    // A single or duplex face with the configuration's slots: the 5-20R's T slots, the 6-20R's flat pair, the 14s' slanted lines, L neutral and round ground.
+                    var nema = device.nema();
+                    boolean big = nema == com.nolanbaker.pgmodernized.conduit.cord.Nema.N14_50;
+                    DeviceDraw.box(ms, buffer, light, cx - 1.5, top, 5.75, cx + 1.5, top + (big ? 1.0 : 0.8), 10.25, FACE);
+                    double f = top + (big ? 1.0 : 0.8);
+                    if(nema == com.nolanbaker.pgmodernized.conduit.cord.Nema.N5_20) {
+                        for(double z : new double[] {6.5, 8.75}) {
+                            DeviceDraw.box(ms, buffer, light, cx - 0.9, f, z, cx - 0.5, f + 0.05, z + 1.1, SLOT);
+                            DeviceDraw.box(ms, buffer, light, cx - 1.1, f, z + 0.6, cx - 0.5, f + 0.05, z + 1.0, SLOT);   // the T
+                            DeviceDraw.box(ms, buffer, light, cx + 0.5, f, z, cx + 0.9, f + 0.05, z + 1.1, SLOT);
+                            DeviceDraw.box(ms, buffer, light, cx - 0.25, f, z + 1.3, cx + 0.25, f + 0.05, z + 1.8, SLOT);
+                        }
+                    } else if(nema == com.nolanbaker.pgmodernized.conduit.cord.Nema.N6_20) {
+                        DeviceDraw.box(ms, buffer, light, cx - 1.1, f, 7.0, cx - 0.3, f + 0.05, 7.4, SLOT);
+                        DeviceDraw.box(ms, buffer, light, cx + 0.3, f, 8.2, cx + 1.1, f + 0.05, 8.6, SLOT);
+                        DeviceDraw.box(ms, buffer, light, cx - 0.25, f, 9.2, cx + 0.25, f + 0.05, 9.7, SLOT);
+                    } else {
+                        double s = big ? 1.25 : 1;
+                        DeviceDraw.box(ms, buffer, light, cx - 1.1 * s, f, 6.6, cx - 0.7 * s, f + 0.05, 6.6 + 1.0 * s, SLOT);
+                        DeviceDraw.box(ms, buffer, light, cx + 0.7 * s, f, 6.6, cx + 1.1 * s, f + 0.05, 6.6 + 1.0 * s, SLOT);
+                        DeviceDraw.box(ms, buffer, light, cx - 0.5 * s, f, 8.4, cx + 0.5 * s, f + 0.05, 8.8, SLOT);   // the L neutral
+                        DeviceDraw.box(ms, buffer, light, cx - 0.5 * s, f, 8.8, cx - 0.1 * s, f + 0.05, 9.3, SLOT);
+                        DeviceDraw.box(ms, buffer, light, cx - 0.3, f, 7.4, cx + 0.3, f + 0.05, 7.9, 0x606066);   // the ground
+                    }
+                }
                 case RECEPTACLE -> {
                     DeviceDraw.box(ms, buffer, light, cx - 1.5, top, 5.75, cx + 1.5, top + 0.8, 10.25, FACE);
                     for(double z : new double[] {6.5, 8.75}) {

@@ -56,6 +56,7 @@ NUBS = {"open": 0, "blank": 0, "node": 12, "light_off": 2, "light_on": 2, "recep
         "heat": 2, "heat_alarm": 2, "pull": 2, "pull_pulled": 2, "rotary_off": 2, "rotary_on": 2, "rotary3_1": 3, "rotary3_off": 3, "rotary3_2": 3}
 # The rotary switches' plate, knob and lever (ConduitBoxGeometry); the lever lies across at OFF, stands at ON, leans to 1 or 2.
 ROTARY_PLATE, ROTARY_KNOB, ROTARY_LEVER = (6, 6, 11.5, 10, 10, 13), (6.9, 6.9, 10.3, 9.1, 9.1, 11.5), (7.6, 6.2, 9.9, 8.4, 9.8, 10.4)
+ROTARY_LEVER_FLAT = (6.2, 7.6, 9.9, 9.8, 8.4, 10.4)
 ROTARY_ANGLE = {"rotary_off": 90, "rotary_on": 0, "rotary3_1": -45, "rotary3_off": 0, "rotary3_2": 45}
 SCREW_THIRD = (7.5, 4, 12, 8.5, 5.5, 13)
 PULL_BODY, PULL_HANDLE = (6, 5, 11, 10, 11, 13), {"pull": (6.5, 8, 10.3, 9.5, 9, 11), "pull_pulled": (6.5, 5.5, 10.3, 9.5, 6.5, 11)}
@@ -78,9 +79,9 @@ def fire_elements(cover, transform=lambda b: b):
     if cover.startswith("pull"):
         return [element(*transform(PULL_BODY), "#pull"), element(*transform(PULL_HANDLE[cover]), "#handle")]
     if cover.startswith("rotary"):
-        lever = element(*transform(ROTARY_LEVER), "#rlever")
         angle = ROTARY_ANGLE[cover]
-        if angle:
+        lever = element(*transform(ROTARY_LEVER_FLAT if angle == 90 else ROTARY_LEVER), "#rlever")
+        if angle and angle != 90:
             # The lever turns about the knob's axis, which runs out of the plate; that axis is z in the north frame and
             # whatever the transform makes of it elsewhere, so the turn is given in the frame the elements were made in.
             c = transform((8, 8, 10.15, 8, 8, 10.15))

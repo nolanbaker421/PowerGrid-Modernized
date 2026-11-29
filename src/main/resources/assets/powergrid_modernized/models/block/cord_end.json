@@ -1,0 +1,78 @@
+{
+  "parent": "block/block",
+  "textures": {
+    "body": "powergrid_modernized:block/conduit_box",
+    "face": "powergrid_modernized:block/receptacle",
+    "particle": "powergrid_modernized:block/conduit_box"
+  },
+  "elements": [
+    {
+      "from": [
+        5,
+        0,
+        4
+      ],
+      "to": [
+        11,
+        2.5,
+        12
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            5,
+            13.5,
+            11,
+            16
+          ],
+          "texture": "#body"
+        },
+        "south": {
+          "uv": [
+            5,
+            13.5,
+            11,
+            16
+          ],
+          "texture": "#body"
+        },
+        "east": {
+          "uv": [
+            4,
+            13.5,
+            12,
+            16
+          ],
+          "texture": "#body"
+        },
+        "west": {
+          "uv": [
+            4,
+            13.5,
+            12,
+            16
+          ],
+          "texture": "#body"
+        },
+        "up": {
+          "uv": [
+            5,
+            4,
+            11,
+            12
+          ],
+          "texture": "#face"
+        },
+        "down": {
+          "uv": [
+            5,
+            4,
+            11,
+            12
+          ],
+          "texture": "#body"
+        }
+      }
+    }
+  ]
+}

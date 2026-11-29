@@ -16,6 +16,11 @@ public enum GangDevice {
     FOUR_WAY("switch_4way", "4-Way Switch", "in_a", "in_b", "out_a", "out_b"),
     BUTTON("button", "Push Button", "line", "load"),
     RECEPTACLE("receptacle", "Duplex Receptacle", "line", "neutral"),
+    /** NEMA receptacles: a cord of the matching plug goes in; the points are the poles the cord lands on. */
+    NEMA_5_20R("nema_5_20r", "NEMA 5-20R Receptacle", "line", "neutral"),
+    NEMA_6_20R("nema_6_20r", "NEMA 6-20R Receptacle", "line", "line_2"),
+    NEMA_14_20R("nema_14_20r", "NEMA 14-20R Receptacle", "line", "line_2", "neutral"),
+    NEMA_14_50R("nema_14_50r", "NEMA 14-50R Receptacle", "line", "line_2", "neutral"),
     /** A two-pole rotary isolator in a gang: OFF opens both poles, ON closes line to load on each. */
     ROTARY_ISOLATOR("rotary_isolator", "Rotary Isolator", "line", "load", "line_2", "load_2"),
     /** A single-pole rotary changeover in a gang, 1 - OFF - 2: the common fed from source 1, neither, or source 2. */
@@ -116,6 +121,31 @@ public enum GangDevice {
     /** A click flips it, or turns it. */
     public boolean toggles() {
         return this == SWITCH || this == THREE_WAY || this == FOUR_WAY || this == BUTTON || this == THERMOSTAT || rotary();
+    }
+
+    /** The NEMA configuration of a receptacle device, or null for anything else (the duplex receptacle is a 5-15R). */
+    @org.jetbrains.annotations.Nullable
+    public com.nolanbaker.pgmodernized.conduit.cord.Nema nema() {
+        return switch(this) {
+            case NEMA_5_20R -> com.nolanbaker.pgmodernized.conduit.cord.Nema.N5_20;
+            case NEMA_6_20R -> com.nolanbaker.pgmodernized.conduit.cord.Nema.N6_20;
+            case NEMA_14_20R -> com.nolanbaker.pgmodernized.conduit.cord.Nema.N14_20;
+            case NEMA_14_50R -> com.nolanbaker.pgmodernized.conduit.cord.Nema.N14_50;
+            default -> null;
+        };
+    }
+
+    /** Anything a cord plugs into: the duplex receptacle and the NEMA receptacles. */
+    public boolean receptacle() {
+        return this == RECEPTACLE || nema() != null;
+    }
+
+    /** Whether a held cord's plug fits this receptacle; Power Grid's copper cord is a 5-15 and fits the duplex and the 5-20R. */
+    public boolean takesPlug(@org.jetbrains.annotations.Nullable com.nolanbaker.pgmodernized.conduit.cord.Nema plug) {
+        if(this == RECEPTACLE)
+            return plug == null;
+        var mine = nema();
+        return mine != null && mine.accepts(plug);
     }
 
     /** A rotary switch: a red knob on a yellow plate. */

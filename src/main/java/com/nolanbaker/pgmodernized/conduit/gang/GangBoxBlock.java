@@ -175,24 +175,40 @@ public class GangBoxBlock extends Rotation4ElectricBlock implements IBE<GangBoxB
         if(!(level.getBlockEntity(pos) instanceof GangBoxBlockEntity be))
             return null;
         int slot = slotAt(state, context.getClickLocation().subtract(pos.getX(), pos.getY(), pos.getZ()));
-        if(slot < 0 || be.device(slot) != GangDevice.RECEPTACLE)
+        var device = slot < 0 ? null : be.device(slot);
+        if(device == null || !device.receptacle())
             return null;
+        var plug = com.nolanbaker.pgmodernized.conduit.cord.NemaCordItem.plugOf(context.getItemInHand());
+        if(!device.takesPlug(plug)) {
+            var mine = device.nema();
+            IElectric.sendMessage(context, Lang.builder().translate("message.nema.wrong_plug", mine != null ? mine.label : "5-15").style(ChatFormatting.RED).component());
+            return null;
+        }
         var lock = be.lock(slot);
         if(lock != null) {
             IElectric.sendMessage(context, lock.held());
             return null;
         }
-        return cordEndpoint(pos, state, slot);
+        return cordEndpoint(pos, state, slot, device);
     }
 
-    /** The cord endpoint of a receptacle gang: on its line and neutral, three pixels off the plate, plug pointing out. */
     public AutoCordEndpoint cordEndpoint(BlockPos pos, BlockState state, int slot) {
+        return cordEndpoint(pos, state, slot, GangDevice.RECEPTACLE);
+    }
+
+    /** The cord endpoint of a receptacle gang: on its first two points, and a NEMA 14's third, three pixels off the plate, plug pointing out. */
+    public AutoCordEndpoint cordEndpoint(BlockPos pos, BlockState state, int slot, GangDevice device) {
         var face = GangLayout.slot(gangs, slot);
         var centre = GangFrame.toWorld(state, new Vec3((face.minX + face.maxX) / 32, GangLayout.PLATE_Y1 / 16, 0.5));
         var out = GangFrame.toWorld(state, new Vec3(0.5, 1, 0.5)).subtract(GangFrame.toWorld(state, new Vec3(0.5, 0, 0.5))).normalize();
         var placement = Vec3.atLowerCornerOf(pos).add(centre).add(out.scale(3 / 16.0));
+        var facing = Direction.getNearest(out.x, out.y, out.z);
         // An auto endpoint's plug facing is the way the plug points out of its socket; Power Grid turns it round to draw.
-        return new AutoCordEndpoint(pos, GangLayout.point(slot, 0), GangLayout.point(slot, 1), placement, Direction.getNearest(out.x, out.y, out.z));
+        var nema = device.nema();
+        if(nema == null)
+            return new AutoCordEndpoint(pos, GangLayout.point(slot, 0), GangLayout.point(slot, 1), placement, facing);
+        return new com.nolanbaker.pgmodernized.conduit.cord.NemaCordEndpoint(pos, GangLayout.point(slot, 0), GangLayout.point(slot, 1),
+                nema.poles == 3 ? GangLayout.point(slot, 2) : -1, placement, facing);
     }
 
     /** The cord plugged into a receptacle gang, or null. The connections are the server's; the search of the cords nearby works on either side. */
@@ -440,11 +456,11 @@ public class GangBoxBlock extends Rotation4ElectricBlock implements IBE<GangBoxB
                 be.annunciatorPress(owner, frame.x < cx, player);
             return InteractionResult.sidedSuccess(level.isClientSide);
         }
-        if(device == GangDevice.RECEPTACLE) {
+        if(device.receptacle()) {
             // A cord in the receptacle comes out in the hand, as on a socket.
             if(level.isClientSide)
                 return InteractionResult.SUCCESS;
-            var endpoint = cordEndpoint(pos, state, slot);
+            var endpoint = cordEndpoint(pos, state, slot, device);
             var cord = cordOn(be, slot, endpoint);
             if(cord == null)
                 return InteractionResult.PASS;
