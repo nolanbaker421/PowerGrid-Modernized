@@ -16,6 +16,10 @@ public enum GangDevice {
     FOUR_WAY("switch_4way", "4-Way Switch", "in_a", "in_b", "out_a", "out_b"),
     BUTTON("button", "Push Button", "line", "load"),
     RECEPTACLE("receptacle", "Duplex Receptacle", "line", "neutral"),
+    /** A two-pole rotary isolator in a gang: OFF opens both poles, ON closes line to load on each. */
+    ROTARY_ISOLATOR("rotary_isolator", "Rotary Isolator", "line", "load", "line_2", "load_2"),
+    /** A single-pole rotary changeover in a gang, 1 - OFF - 2: the common fed from source 1, neither, or source 2. */
+    ROTARY_CHANGEOVER("rotary_changeover", "Rotary Changeover", "common", "source_1", "source_2"),
     /** On an air handler's 24 V: closes R to Y for cooling, R to W for heat, R to G for the fan, reading the room the nearest air handler keeps. */
     THERMOSTAT("thermostat", "Thermostat", "tstat_r", "tstat_y", "tstat_w", "tstat_g"),
     /** On the fire alarm panel's initiating loop: pulled by hand, reset with a wrench. */
@@ -78,6 +82,12 @@ public enum GangDevice {
             return com.nolanbaker.pgmodernized.conduit.fire.FireAlarmPanelBlock.LOOP_MINUS_RGB;
         if(key.startsWith("contact_"))
             return YELLOW;
+        if(key.equals("line_2") || key.equals("load_2"))
+            return ConductorColors.hotRgb(2);
+        if(key.equals("source_1"))
+            return ConductorColors.hotRgb(1);
+        if(key.equals("source_2"))
+            return ConductorColors.hotRgb(2);
         switch(key) {
             case "tstat_r": return 0xC62828;
             case "tstat_y": return 0xE0C020;
@@ -103,9 +113,14 @@ public enum GangDevice {
         return this != SPAN;
     }
 
-    /** A click flips it. */
+    /** A click flips it, or turns it. */
     public boolean toggles() {
-        return this == SWITCH || this == THREE_WAY || this == FOUR_WAY || this == BUTTON || this == THERMOSTAT;
+        return this == SWITCH || this == THREE_WAY || this == FOUR_WAY || this == BUTTON || this == THERMOSTAT || rotary();
+    }
+
+    /** A rotary switch: a red knob on a yellow plate. */
+    public boolean rotary() {
+        return this == ROTARY_ISOLATOR || this == ROTARY_CHANGEOVER;
     }
 
     /** Closed only while pressed. */

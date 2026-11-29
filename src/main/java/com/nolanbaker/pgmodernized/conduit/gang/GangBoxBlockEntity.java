@@ -60,6 +60,8 @@ public class GangBoxBlockEntity extends ElectricBlockEntity implements ISpliceHo
     private float[] hornVolts;
     private boolean[] strobing;
     private com.nolanbaker.pgmodernized.util.Settled[] hornSettled;
+    /** A rotary changeover's position in each gang: 0 source 1, 1 OFF, 2 source 2. */
+    private int[] rotary;
     /** Per gang: ticks a detector there holds its alarm past the last fire seen; and when the box next looks for fire. */
     private int[] smokeClear;
     private long nextSmokeScan;
@@ -145,6 +147,8 @@ public class GangBoxBlockEntity extends ElectricBlockEntity implements ISpliceHo
             hornVolts = new float[GangLayout.MAX_GANGS];
             strobing = new boolean[GangLayout.MAX_GANGS];
             smokeClear = new int[GangLayout.MAX_GANGS];
+            rotary = new int[GangLayout.MAX_GANGS];
+            java.util.Arrays.fill(rotary, 1);
             hornSettled = new com.nolanbaker.pgmodernized.util.Settled[GangLayout.MAX_GANGS];
             for(int slot = 0; slot < GangLayout.MAX_GANGS; ++slot)
                 hornSettled[slot] = new com.nolanbaker.pgmodernized.util.Settled();
@@ -596,6 +600,12 @@ public class GangBoxBlockEntity extends ElectricBlockEntity implements ISpliceHo
                             builder.connectSwitch(resistance("detector"), builder.terminalNode(p[0]), builder.terminalNode(p[1]), on[slot])};
                 }
                 case HORN_STROBE -> horns[slot] = builder.connect(resistance("horn"), builder.terminalNode(p[0]), builder.terminalNode(p[1]));
+                case ROTARY_ISOLATOR -> contacts[slot] = new SwitchedWire[] {
+                        builder.connectSwitch(r, builder.terminalNode(p[0]), builder.terminalNode(p[1]), on[slot]),
+                        builder.connectSwitch(r, builder.terminalNode(p[2]), builder.terminalNode(p[3]), on[slot])};
+                case ROTARY_CHANGEOVER -> contacts[slot] = new SwitchedWire[] {
+                        builder.connectSwitch(r, builder.terminalNode(p[0]), builder.terminalNode(p[1]), rotary[slot] == 0),
+                        builder.connectSwitch(r, builder.terminalNode(p[0]), builder.terminalNode(p[2]), rotary[slot] == 2)};
                 case MONITOR_MODULE -> {
                     // On the loop like a pull station; across its contact points a small sense source of its own, read every tick.
                     builder.connect(resistance("supervisory"), builder.terminalNode(p[0]), builder.terminalNode(p[1]));
@@ -637,6 +647,14 @@ public class GangBoxBlockEntity extends ElectricBlockEntity implements ISpliceHo
         boolean state = on[slot];
         switch(device) {
             case SWITCH, BUTTON, PULL_STATION, MONITOR_MODULE, SMOKE_DETECTOR, HEAT_DETECTOR -> wires[0].setState(state);
+            case ROTARY_ISOLATOR -> {
+                wires[0].setState(state);
+                wires[1].setState(state);
+            }
+            case ROTARY_CHANGEOVER -> {
+                wires[0].setState(rotary[slot] == 0);
+                wires[1].setState(rotary[slot] == 2);
+            }
             case THREE_WAY -> {
                 wires[0].setState(!state);
                 wires[1].setState(state);
@@ -912,12 +930,27 @@ public class GangBoxBlockEntity extends ElectricBlockEntity implements ISpliceHo
             sendData();
             return;
         }
+        if(device == GangDevice.ROTARY_CHANGEOVER) {
+            // A click turns the knob one position clockwise, round again past the end: 1, OFF, 2.
+            rotary[slot] = (rotary[slot] + 1) % 3;
+            applyContacts(slot);
+            level.playSound(null, worldPosition, SoundEvents.LEVER_CLICK, SoundSource.BLOCKS, 0.4f, rotary[slot] == 1 ? 0.5f : 0.6f);
+            setChanged();
+            sendData();
+            return;
+        }
         if(device.momentary()) {
             hold[slot] = HOLD_TICKS;
             if(on[slot])
                 return;
         }
         setOn(slot, !on[slot]);
+    }
+
+    /** A rotary changeover's position in that gang: 0 source 1, 1 OFF, 2 source 2. */
+    public int rotary(int slot) {
+        ensureArrays();
+        return slot >= 0 && slot < GangLayout.MAX_GANGS ? rotary[slot] : 1;
     }
 
     private void setOn(int slot, boolean value) {
@@ -1159,6 +1192,7 @@ public class GangBoxBlockEntity extends ElectricBlockEntity implements ISpliceHo
         }
         tag.putInt("MonitorNc", nc);
         tag.putIntArray("ThermoMode", thermoMode.clone());
+        tag.putIntArray("Rotary", rotary.clone());
         tag.putIntArray("ThermoSet", thermoSet.clone());
         tag.putIntArray("ThermoCall", thermoCall.clone());
         tag.putIntArray("ThermoTemp", thermoTemp.clone());
@@ -1217,6 +1251,9 @@ public class GangBoxBlockEntity extends ElectricBlockEntity implements ISpliceHo
         for(int slot = 0; slot < GangLayout.MAX_GANGS; ++slot)
             fireLabels[slot] = slot < labels.size() ? labels.getString(slot) : "";
         int nc = tag.getInt("MonitorNc");
+        var rot = tag.getIntArray("Rotary");
+        for(int slot = 0; slot < GangLayout.MAX_GANGS; ++slot)
+            rotary[slot] = slot < rot.length ? Math.max(0, Math.min(2, rot[slot])) : 1;
         if(tag.contains("ThermoMode")) {
             var modes = tag.getIntArray("ThermoMode");
             var sets = tag.getIntArray("ThermoSet");
@@ -1277,7 +1314,7 @@ public class GangBoxBlockEntity extends ElectricBlockEntity implements ISpliceHo
                 if(device == GangDevice.ANNUNCIATOR)
                     line.text(" ").add(Lang.builder().translate(annunciatorLinked(slot) ? "gang.linked" : "gang.unlinked").style(annunciatorLinked(slot) ? ChatFormatting.GREEN : ChatFormatting.RED));
                 if(device.toggles() || device.initiating())
-                    line.text(" ").add(Lang.builder().translate(stateKey(device, on[slot])).style(on[slot] == device.initiating() ? ChatFormatting.RED : ChatFormatting.GREEN));
+                    line.text(" ").add(Lang.builder().translate(stateKey(device, on[slot], rotary[slot])).style(deviceOff(device, slot) ? ChatFormatting.RED : ChatFormatting.GREEN));
                 if(fireKind(slot) != null) {
                     if(fireAddresses[slot] > 0)
                         line.text(" ").add(Lang.builder().text(String.format("%03d", fireAddresses[slot])).style(ChatFormatting.AQUA));
@@ -1299,8 +1336,17 @@ public class GangBoxBlockEntity extends ElectricBlockEntity implements ISpliceHo
         return true;
     }
 
-    private static String stateKey(GangDevice device, boolean on) {
+    /** Whether the goggles show the device's state in red: a switch off, an initiating device tripped, a rotary at OFF. */
+    private boolean deviceOff(GangDevice device, int slot) {
+        if(device == GangDevice.ROTARY_CHANGEOVER)
+            return rotary[slot] == 1;
+        return on[slot] == device.initiating();
+    }
+
+    private static String stateKey(GangDevice device, boolean on, int rotary) {
         return switch(device) {
+            case ROTARY_ISOLATOR -> on ? "gang.rotary_on" : "gang.rotary_off";
+            case ROTARY_CHANGEOVER -> rotary == 0 ? "gang.rotary_1" : rotary == 2 ? "gang.rotary_2" : "gang.rotary_off";
             case THREE_WAY -> on ? "gui.conduit_switch.to_b" : "gui.conduit_switch.to_a";
             case FOUR_WAY -> on ? "gang.crossed" : "gang.straight";
             case PULL_STATION -> on ? "gang.pulled" : "gang.set";

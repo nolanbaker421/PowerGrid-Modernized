@@ -367,6 +367,14 @@ public class ModItems {
             .model(NonNullBiConsumer.noop())
             .lang("Pull Station Cover")
             .register();
+    public static final ItemEntry<ConduitCoverItem> CONDUIT_COVER_ROTARY = REGISTRATE.item("conduit_cover_rotary", p -> new ConduitCoverItem(p, ConduitCover.ROTARY_OFF))
+            .model(NonNullBiConsumer.noop())
+            .lang("Rotary Isolator Cover")
+            .register();
+    public static final ItemEntry<ConduitCoverItem> CONDUIT_COVER_ROTARY3 = REGISTRATE.item("conduit_cover_rotary3", p -> new ConduitCoverItem(p, ConduitCover.ROTARY3_OFF))
+            .model(NonNullBiConsumer.noop())
+            .lang("Rotary Changeover Cover")
+            .register();
 
     /** The plate item that comes off a box with that cover. */
     public static ItemStack coverPlate(ConduitCover cover) {
@@ -378,6 +386,8 @@ public class ModItems {
             case HORN_OFF -> CONDUIT_COVER_HORN.asStack();
             case HEAT -> CONDUIT_COVER_HEAT.asStack();
             case PULL -> CONDUIT_COVER_PULL.asStack();
+            case ROTARY_OFF -> CONDUIT_COVER_ROTARY.asStack();
+            case ROTARY3_OFF -> CONDUIT_COVER_ROTARY3.asStack();
             default -> CONDUIT_COVER_BLANK.asStack();
         };
     }

@@ -26,7 +26,14 @@ public enum ConduitCover implements StringRepresentable {
     HEAT_ALARM("heat_alarm", 2),
     /** A pull station on the plate, on the initiating loop: pulled by hand, reset with a wrench. */
     PULL("pull", 2),
-    PULL_PULLED("pull_pulled", 2);
+    PULL_PULLED("pull_pulled", 2),
+    /** A single-pole rotary isolator on the plate: cover terminals 0 (line) and 1 (load), joined at ON. */
+    ROTARY_OFF("rotary_off", 2),
+    ROTARY_ON("rotary_on", 2),
+    /** A single-pole rotary changeover on the plate, 1 - OFF - 2: terminal 0 (common) fed from 1 (source 1), neither, or 2 (source 2). */
+    ROTARY3_1("rotary3_1", 3),
+    ROTARY3_OFF("rotary3_off", 3),
+    ROTARY3_2("rotary3_2", 3);
 
     private final String name;
     private final int terminals;
@@ -89,9 +96,35 @@ public enum ConduitCover implements StringRepresentable {
         return isDetector() || isPull();
     }
 
-    /** A plate whose two terminals are a device on the plate rather than bare terminals. */
+    /** The two-position rotary isolator. */
+    public boolean isRotary() {
+        return this == ROTARY_OFF || this == ROTARY_ON;
+    }
+
+    /** The three-position rotary changeover. */
+    public boolean isRotary3() {
+        return this == ROTARY3_1 || this == ROTARY3_OFF || this == ROTARY3_2;
+    }
+
+    public boolean isRotarySwitch() {
+        return isRotary() || isRotary3();
+    }
+
+    /** The next position clockwise, round again past the end. */
+    public ConduitCover turned() {
+        return switch(this) {
+            case ROTARY_OFF -> ROTARY_ON;
+            case ROTARY_ON -> ROTARY_OFF;
+            case ROTARY3_1 -> ROTARY3_OFF;
+            case ROTARY3_OFF -> ROTARY3_2;
+            case ROTARY3_2 -> ROTARY3_1;
+            default -> this;
+        };
+    }
+
+    /** A plate whose terminals are a device on the plate rather than bare terminals. */
     public boolean isDevice() {
-        return isLight() || this == RECEPTACLE || isInitiating() || isHorn();
+        return isLight() || this == RECEPTACLE || isInitiating() || isHorn() || isRotarySwitch();
     }
 
     /** The state a plate item fits: a light socket goes on dark, a detector quiet, a pull station set, a horn strobe off. */
@@ -102,6 +135,8 @@ public enum ConduitCover implements StringRepresentable {
             case HEAT_ALARM -> HEAT;
             case PULL_PULLED -> PULL;
             case HORN_ON -> HORN_OFF;
+            case ROTARY_ON -> ROTARY_OFF;
+            case ROTARY3_1, ROTARY3_2 -> ROTARY3_OFF;
             default -> this;
         };
     }

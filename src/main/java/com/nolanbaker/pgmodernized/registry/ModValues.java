@@ -54,7 +54,7 @@ public final class ModValues implements ResistanceValues.Provider, ThermalValues
         resistance("rotary_changeover", "contact", 0.001);
         // Conduit boxes: the lamp of a light socket cover, sixty watts at 120 V.
         // A smoke detector's supervisory resistor and alarm contact, and a horn strobe's load, on the 24 V loops.
-        resistance("conduit_box", "lamp", 240, "supervisory", 20000, "detector", 1000, "horn", 80);
+        resistance("conduit_box", "lamp", 240, "supervisory", 20000, "detector", 1000, "horn", 80, "contact", 0.001);
         resistance("ceiling_tile_conduit_box", "lamp", 240, "supervisory", 20000, "detector", 1000, "horn", 80);
         // The fire alarm panel: a twenty-watt load on its feed, and the source resistance of each loop.
         resistance("fire_alarm_panel", "feed", 720, "loop", 1, "contact", 0.001);

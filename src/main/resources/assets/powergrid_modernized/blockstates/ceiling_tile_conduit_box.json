@@ -41,6 +41,21 @@
     },
     "cover=pull_pulled": {
       "model": "powergrid_modernized:block/ceiling_tile_conduit_box_pull_pulled"
+    },
+    "cover=rotary_off": {
+      "model": "powergrid_modernized:block/ceiling_tile_conduit_box_rotary_off"
+    },
+    "cover=rotary_on": {
+      "model": "powergrid_modernized:block/ceiling_tile_conduit_box_rotary_on"
+    },
+    "cover=rotary3_1": {
+      "model": "powergrid_modernized:block/ceiling_tile_conduit_box_rotary3_1"
+    },
+    "cover=rotary3_off": {
+      "model": "powergrid_modernized:block/ceiling_tile_conduit_box_rotary3_off"
+    },
+    "cover=rotary3_2": {
+      "model": "powergrid_modernized:block/ceiling_tile_conduit_box_rotary3_2"
     }
   }
 }

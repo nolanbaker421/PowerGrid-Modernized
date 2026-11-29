@@ -50,16 +50,22 @@ for _a in HUB_ALONG:
              (_x - 1, 3, 13.5, _x + 1, 4, 15.5), (12, _x - 1, 13.5, 13, _x + 1, 15.5)]
 COLUMNS_U = [5, 7, 9, 11]
 # Every cover state, and the cover terminals each shows as nubs; the light socket's lamp holder and bulb (ConduitBoxGeometry).
-COVERS = ("open", "blank", "node", "light_off", "light_on", "receptacle", "smoke", "smoke_alarm", "horn_off", "horn_on", "heat", "heat_alarm", "pull", "pull_pulled")
+COVERS = ("open", "blank", "node", "light_off", "light_on", "receptacle", "smoke", "smoke_alarm", "horn_off", "horn_on", "heat", "heat_alarm", "pull", "pull_pulled",
+          "rotary_off", "rotary_on", "rotary3_1", "rotary3_off", "rotary3_2")
 NUBS = {"open": 0, "blank": 0, "node": 12, "light_off": 2, "light_on": 2, "receptacle": 2, "smoke": 2, "smoke_alarm": 2, "horn_off": 2, "horn_on": 2,
-        "heat": 2, "heat_alarm": 2, "pull": 2, "pull_pulled": 2}
+        "heat": 2, "heat_alarm": 2, "pull": 2, "pull_pulled": 2, "rotary_off": 2, "rotary_on": 2, "rotary3_1": 3, "rotary3_off": 3, "rotary3_2": 3}
+# The rotary switches' plate, knob and lever (ConduitBoxGeometry); the lever lies across at OFF, stands at ON, leans to 1 or 2.
+ROTARY_PLATE, ROTARY_KNOB, ROTARY_LEVER = (6, 6, 11.5, 10, 10, 13), (6.9, 6.9, 10.3, 9.1, 9.1, 11.5), (7.6, 6.2, 9.9, 8.4, 9.8, 10.4)
+ROTARY_ANGLE = {"rotary_off": 90, "rotary_on": 0, "rotary3_1": -45, "rotary3_off": 0, "rotary3_2": 45}
+SCREW_THIRD = (7.5, 4, 12, 8.5, 5.5, 13)
 PULL_BODY, PULL_HANDLE = (6, 5, 11, 10, 11, 13), {"pull": (6.5, 8, 10.3, 9.5, 9, 11), "pull_pulled": (6.5, 5.5, 10.3, 9.5, 6.5, 11)}
 # The smoke detector's puck and light, the horn strobe's body and lens (ConduitBoxGeometry); textures from gen_fire_alarm_assets.py.
 SMOKE_PUCK, SMOKE_LED = (5, 5, 11.5, 11, 11, 13), (7.5, 6, 11.2, 8.5, 7, 11.5)
 HORN_BODY, HORN_LENS = (6, 4.5, 11, 10, 11.5, 13), (7, 8.5, 10.5, 9, 10.5, 11)
 FIRE_TEX = {"detector": "%s:block/smoke_detector" % MOD, "led_green": "%s:block/led_green" % MOD, "led_red": "%s:block/led_red" % MOD,
             "horn": "%s:block/horn_strobe" % MOD, "lens_off": "%s:block/lens_off" % MOD, "lens_on": "%s:block/lens_on" % MOD,
-            "heat": "%s:block/heat_detector" % MOD, "pull": "%s:block/pull_station" % MOD, "handle": "%s:block/pull_handle" % MOD}
+            "heat": "%s:block/heat_detector" % MOD, "pull": "%s:block/pull_station" % MOD, "handle": "%s:block/pull_handle" % MOD,
+            "rplate": "%s:block/rotary_plate" % MOD, "rknob": "%s:block/rotary_knob" % MOD, "rlever": "%s:block/rotary_lever" % MOD}
 
 
 def fire_elements(cover, transform=lambda b: b):
@@ -71,6 +77,19 @@ def fire_elements(cover, transform=lambda b: b):
         return [element(*transform(HORN_BODY), "#horn"), element(*transform(HORN_LENS), "#lens_on" if cover == "horn_on" else "#lens_off")]
     if cover.startswith("pull"):
         return [element(*transform(PULL_BODY), "#pull"), element(*transform(PULL_HANDLE[cover]), "#handle")]
+    if cover.startswith("rotary"):
+        lever = element(*transform(ROTARY_LEVER), "#rlever")
+        angle = ROTARY_ANGLE[cover]
+        if angle:
+            # The lever turns about the knob's axis, which runs out of the plate; that axis is z in the north frame and
+            # whatever the transform makes of it elsewhere, so the turn is given in the frame the elements were made in.
+            c = transform((8, 8, 10.15, 8, 8, 10.15))
+            axis = "z" if abs(c[2] - 10.15) < 1e-6 and c[0] == 8 else ("y" if abs(c[1] - c[4]) < 1e-6 and c[1] != 8 else "z")
+            lever["rotation"] = {"origin": [c[0], c[1], c[2]], "axis": axis, "angle": angle}
+        out = [element(*transform(ROTARY_PLATE), "#rplate"), element(*transform(ROTARY_KNOB), "#rknob"), lever]
+        if cover.startswith("rotary3"):
+            out.append(element(*transform(SCREW_THIRD), "#terminal"))
+        return out
     return []
 LAMP_HOLDER = (6.5, 6.5, 11, 9.5, 9.5, 13)
 BULB = (6, 6, 8.5, 10, 10, 11)
@@ -143,7 +162,8 @@ def textures():
 LUNA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "conduit_box_luna.json")
 LUNA_VARIANT = {"open": "open", "blank": "blank", "node": "node", "light_off": "light", "light_on": "light", "receptacle": "blank",
                 "smoke": "blank", "smoke_alarm": "blank", "horn_off": "blank", "horn_on": "blank",
-                "heat": "blank", "heat_alarm": "blank", "pull": "blank", "pull_pulled": "blank"}
+                "heat": "blank", "heat_alarm": "blank", "pull": "blank", "pull_pulled": "blank",
+                "rotary_off": "blank", "rotary_on": "blank", "rotary3_1": "blank", "rotary3_off": "blank", "rotary3_2": "blank"}
 
 
 def box_model():
@@ -161,7 +181,7 @@ def box_model():
         if cover == "receptacle":
             elements.append(receptacle_face(RECEPTACLE_FACE))
         elements += fire_elements(cover)
-        if cover == "receptacle" or cover.startswith(("light", "smoke", "horn", "heat", "pull")):
+        if cover == "receptacle" or cover.startswith(("light", "smoke", "horn", "heat", "pull", "rotary")):
             for screw in SCREWS:
                 elements.append(element(*screw, "#terminal"))
         # Cutout: the detail texture has transparent pixels where the plate is open.
@@ -357,7 +377,7 @@ def ceiling_box_models():
             e["faces"]["up"] = {"uv": [0, 0, 16, 16], "texture": "#receptacle"}
             elements.append(e)
         elements += fire_elements(cover, on_tile)
-        if cover == "receptacle" or cover.startswith(("light", "smoke", "horn", "heat", "pull")):
+        if cover == "receptacle" or cover.startswith(("light", "smoke", "horn", "heat", "pull", "rotary")):
             for screw in SCREWS:
                 elements.append(element(*on_tile(screw), "#terminal"))
         dump(os.path.join(ASSETS, "models", "block", "ceiling_tile_conduit_box_%s.json" % cover),
@@ -534,7 +554,7 @@ def gang_device_items():
     """Item icons for the gang devices: a plate with the device on it."""
     plate = (0xd8, 0xd8, 0xd8)
     dark = (0x2a, 0x2a, 0x2a)
-    for device in ("blank", "switch", "switch_3way", "switch_4way", "button", "receptacle", "pull_station", "smoke_detector", "heat_detector", "horn_strobe", "monitor_module", "annunciator", "thermostat"):
+    for device in ("blank", "switch", "switch_3way", "switch_4way", "button", "receptacle", "pull_station", "smoke_detector", "heat_detector", "horn_strobe", "monitor_module", "annunciator", "thermostat", "rotary_isolator", "rotary_changeover"):
         img = canvas(16, 16)
         fill(img, 3, 1, 13, 15, plate)
         fill(img, 3, 14, 13, 15, shade(plate, 0.7))
@@ -560,6 +580,14 @@ def gang_device_items():
             fill(img, 5, 3, 11, 13, (0xb3, 0x1b, 0x1b))
             fill(img, 6, 6, 10, 7, (0xf0, 0xf0, 0xec))
             fill(img, 7, 7, 9, 11, (0xf0, 0xf0, 0xec))
+        elif device in ("rotary_isolator", "rotary_changeover"):
+            fill(img, 5, 4, 11, 12, (0xe8, 0xc8, 0x10))      # the yellow plate
+            fill(img, 6, 6, 10, 10, (0xc8, 0x22, 0x22))      # the knob
+            if device == "rotary_isolator":
+                fill(img, 6, 7, 10, 9, (0xf2, 0xf2, 0xee))
+            else:
+                for i in range(3):
+                    fill(img, 7 + i, 8 - i, 8 + i, 9 - i, (0xf2, 0xf2, 0xee))
         elif device in ("smoke_detector", "heat_detector"):
             puck = (0xf0, 0xef, 0xe8)
             fill(img, 5, 4, 11, 12, puck)                    # a round-ish puck
@@ -591,6 +619,25 @@ def gang_device_items():
             fill(img, 9, 11, 13, 12, (0x30, 0xa0, 0x50))
         write_png(os.path.join(ITEM_TEX_DIR, "gang_%s.png" % device), img)
         dump(os.path.join(ASSETS, "models", "item", "gang_%s.json" % device), {"parent": "minecraft:item/generated", "textures": {"layer0": "%s:item/gang_%s" % (MOD, device)}})
+
+
+def rotary_cover_items():
+    """Cover plate icons for the rotary switches: the plate with a yellow square and a red knob, a bar across for the isolator, leaning for the changeover."""
+    plate = (0x86, 0x8a, 0x8e)
+    for name, three in (("conduit_cover_rotary", False), ("conduit_cover_rotary3", True)):
+        img = canvas(16, 16)
+        fill(img, 2, 2, 14, 14, plate)
+        fill(img, 2, 2, 14, 3, shade(plate, 1.2))
+        fill(img, 2, 13, 14, 14, shade(plate, 0.6))
+        fill(img, 5, 5, 11, 11, (0xe8, 0xc8, 0x10))
+        fill(img, 6, 6, 10, 10, (0xc8, 0x22, 0x22))
+        if three:
+            for i in range(3):
+                fill(img, 7 + i, 8 - i, 8 + i, 9 - i, (0xf2, 0xf2, 0xee))
+        else:
+            fill(img, 6, 7, 10, 9, (0xf2, 0xf2, 0xee))
+        write_png(os.path.join(ITEM_TEX_DIR, name + ".png"), img)
+        dump(os.path.join(ASSETS, "models", "item", name + ".json"), {"parent": "minecraft:item/generated", "textures": {"layer0": "%s:item/%s" % (MOD, name)}})
 
 
 def gang_cover_items():
@@ -849,6 +896,12 @@ def recipes():
                      {"items": "%s:conduit_cover_blank" % MOD})
     recipe_shapeless("conduit_cover_receptacle", [{"item": "%s:conduit_cover_blank" % MOD}, {"tag": "c:nuggets/copper"}, {"tag": "c:nuggets/copper"}], 1,
                      {"items": "%s:conduit_cover_blank" % MOD})
+    recipe_shapeless("conduit_cover_rotary", [{"item": "%s:conduit_cover_blank" % MOD}, {"tag": "c:nuggets/copper"}, {"tag": "c:dyes/red"}], 1,
+                     {"items": "%s:conduit_cover_blank" % MOD})
+    recipe_shapeless("conduit_cover_rotary3", [{"item": "%s:conduit_cover_blank" % MOD}, {"tag": "c:nuggets/copper"}, {"tag": "c:nuggets/copper"}, {"tag": "c:dyes/red"}], 1,
+                     {"items": "%s:conduit_cover_blank" % MOD})
+    recipe_shapeless("gang_rotary_isolator", [nugget, {"tag": "c:nuggets/copper"}, {"tag": "c:dyes/red"}], 1, {"items": "%s:gang_box_1" % MOD})
+    recipe_shapeless("gang_rotary_changeover", [nugget, {"tag": "c:nuggets/copper"}, {"tag": "c:nuggets/copper"}, {"tag": "c:dyes/red"}], 1, {"items": "%s:gang_box_1" % MOD})
 
 
 def wire_types():
@@ -879,6 +932,7 @@ def main():
     recessed_light_assets()
     gang_device_items()
     gang_cover_items()
+    rotary_cover_items()
     lock_items()
     pull_box_assets()
     item_models()

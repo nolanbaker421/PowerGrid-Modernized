@@ -161,10 +161,13 @@ public final class ConduitBoxGeometry {
     /** The pull station's body and its handle, set and pulled down. */
     public static final AABB PULL_BODY = new AABB(6, 5, 11, 10, 11, 13), PULL_HANDLE_SET = new AABB(6.5, 8, 10.3, 9.5, 9, 11), PULL_HANDLE_PULLED = new AABB(6.5, 5.5, 10.3, 9.5, 6.5, 11);
 
-    /** Where a cover's exposed terminal sits: a node on the node plate, a screw beside any device. */
+    /** The rotary switches' yellow plate and red knob out of the cover, and the third screw of the changeover below them. */
+    public static final AABB ROTARY_PLATE = new AABB(6, 6, 11.5, 10, 10, 13), ROTARY_KNOB = new AABB(6.9, 6.9, 10.3, 9.1, 9.1, 11.5), SCREW_THIRD = new AABB(7.5, 4, 12, 8.5, 5.5, 13);
+
+    /** Where a cover's exposed terminal sits: a node on the node plate, a screw beside any device, a third screw under a changeover. */
     public static AABB coverNub(ConduitCover cover, int k) {
         if(cover.isDevice())
-            return k == 0 ? SCREW_LINE : SCREW_NEUTRAL;
+            return k == 0 ? SCREW_LINE : k == 1 ? SCREW_NEUTRAL : SCREW_THIRD;
         return frontNub(k);
     }
 
@@ -183,6 +186,8 @@ public final class ConduitBoxGeometry {
             shape = Shapes.or(shape, box(frame.apply(HORN_BODY)));
         if(cover.isPull())
             shape = Shapes.or(shape, box(frame.apply(PULL_BODY)));
+        if(cover.isRotarySwitch())
+            shape = Shapes.or(shape, box(frame.apply(ROTARY_PLATE)), box(frame.apply(ROTARY_KNOB)));
         for(var hub : HUBS)
             shape = Shapes.or(shape, box(frame.apply(com.nolanbaker.pgmodernized.conduit.splice.DeviceHubs.flat(hub))));
         return shape;

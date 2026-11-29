@@ -42,6 +42,21 @@
     "facing=south,cover=pull_pulled": {
       "model": "powergrid_modernized:block/conduit_box_pull_pulled"
     },
+    "facing=south,cover=rotary_off": {
+      "model": "powergrid_modernized:block/conduit_box_rotary_off"
+    },
+    "facing=south,cover=rotary_on": {
+      "model": "powergrid_modernized:block/conduit_box_rotary_on"
+    },
+    "facing=south,cover=rotary3_1": {
+      "model": "powergrid_modernized:block/conduit_box_rotary3_1"
+    },
+    "facing=south,cover=rotary3_off": {
+      "model": "powergrid_modernized:block/conduit_box_rotary3_off"
+    },
+    "facing=south,cover=rotary3_2": {
+      "model": "powergrid_modernized:block/conduit_box_rotary3_2"
+    },
     "facing=north,cover=open": {
       "model": "powergrid_modernized:block/conduit_box_open",
       "y": 180
@@ -96,6 +111,26 @@
     },
     "facing=north,cover=pull_pulled": {
       "model": "powergrid_modernized:block/conduit_box_pull_pulled",
+      "y": 180
+    },
+    "facing=north,cover=rotary_off": {
+      "model": "powergrid_modernized:block/conduit_box_rotary_off",
+      "y": 180
+    },
+    "facing=north,cover=rotary_on": {
+      "model": "powergrid_modernized:block/conduit_box_rotary_on",
+      "y": 180
+    },
+    "facing=north,cover=rotary3_1": {
+      "model": "powergrid_modernized:block/conduit_box_rotary3_1",
+      "y": 180
+    },
+    "facing=north,cover=rotary3_off": {
+      "model": "powergrid_modernized:block/conduit_box_rotary3_off",
+      "y": 180
+    },
+    "facing=north,cover=rotary3_2": {
+      "model": "powergrid_modernized:block/conduit_box_rotary3_2",
       "y": 180
     },
     "facing=west,cover=open": {
@@ -154,6 +189,26 @@
       "model": "powergrid_modernized:block/conduit_box_pull_pulled",
       "y": 90
     },
+    "facing=west,cover=rotary_off": {
+      "model": "powergrid_modernized:block/conduit_box_rotary_off",
+      "y": 90
+    },
+    "facing=west,cover=rotary_on": {
+      "model": "powergrid_modernized:block/conduit_box_rotary_on",
+      "y": 90
+    },
+    "facing=west,cover=rotary3_1": {
+      "model": "powergrid_modernized:block/conduit_box_rotary3_1",
+      "y": 90
+    },
+    "facing=west,cover=rotary3_off": {
+      "model": "powergrid_modernized:block/conduit_box_rotary3_off",
+      "y": 90
+    },
+    "facing=west,cover=rotary3_2": {
+      "model": "powergrid_modernized:block/conduit_box_rotary3_2",
+      "y": 90
+    },
     "facing=east,cover=open": {
       "model": "powergrid_modernized:block/conduit_box_open",
       "y": 270
@@ -208,6 +263,26 @@
     },
     "facing=east,cover=pull_pulled": {
       "model": "powergrid_modernized:block/conduit_box_pull_pulled",
+      "y": 270
+    },
+    "facing=east,cover=rotary_off": {
+      "model": "powergrid_modernized:block/conduit_box_rotary_off",
+      "y": 270
+    },
+    "facing=east,cover=rotary_on": {
+      "model": "powergrid_modernized:block/conduit_box_rotary_on",
+      "y": 270
+    },
+    "facing=east,cover=rotary3_1": {
+      "model": "powergrid_modernized:block/conduit_box_rotary3_1",
+      "y": 270
+    },
+    "facing=east,cover=rotary3_off": {
+      "model": "powergrid_modernized:block/conduit_box_rotary3_off",
+      "y": 270
+    },
+    "facing=east,cover=rotary3_2": {
+      "model": "powergrid_modernized:block/conduit_box_rotary3_2",
       "y": 270
     },
     "facing=down,cover=open": {
@@ -266,6 +341,26 @@
       "model": "powergrid_modernized:block/conduit_box_pull_pulled",
       "x": 270
     },
+    "facing=down,cover=rotary_off": {
+      "model": "powergrid_modernized:block/conduit_box_rotary_off",
+      "x": 270
+    },
+    "facing=down,cover=rotary_on": {
+      "model": "powergrid_modernized:block/conduit_box_rotary_on",
+      "x": 270
+    },
+    "facing=down,cover=rotary3_1": {
+      "model": "powergrid_modernized:block/conduit_box_rotary3_1",
+      "x": 270
+    },
+    "facing=down,cover=rotary3_off": {
+      "model": "powergrid_modernized:block/conduit_box_rotary3_off",
+      "x": 270
+    },
+    "facing=down,cover=rotary3_2": {
+      "model": "powergrid_modernized:block/conduit_box_rotary3_2",
+      "x": 270
+    },
     "facing=up,cover=open": {
       "model": "powergrid_modernized:block/conduit_box_open",
       "x": 90
@@ -320,6 +415,26 @@
     },
     "facing=up,cover=pull_pulled": {
       "model": "powergrid_modernized:block/conduit_box_pull_pulled",
+      "x": 90
+    },
+    "facing=up,cover=rotary_off": {
+      "model": "powergrid_modernized:block/conduit_box_rotary_off",
+      "x": 90
+    },
+    "facing=up,cover=rotary_on": {
+      "model": "powergrid_modernized:block/conduit_box_rotary_on",
+      "x": 90
+    },
+    "facing=up,cover=rotary3_1": {
+      "model": "powergrid_modernized:block/conduit_box_rotary3_1",
+      "x": 90
+    },
+    "facing=up,cover=rotary3_off": {
+      "model": "powergrid_modernized:block/conduit_box_rotary3_off",
+      "x": 90
+    },
+    "facing=up,cover=rotary3_2": {
+      "model": "powergrid_modernized:block/conduit_box_rotary3_2",
       "x": 90
     }
   }

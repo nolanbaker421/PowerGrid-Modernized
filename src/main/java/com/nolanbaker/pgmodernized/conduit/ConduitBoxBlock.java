@@ -284,6 +284,13 @@ public class ConduitBoxBlock extends DirectionalElectricBlock implements IBE<Con
                 be.pull(player);
             return InteractionResult.sidedSuccess(level.isClientSide);
         }
+        // A rotary switch on the plate: a bare hand on the knob turns it; the rest of the plate opens the editor.
+        if(cover(state).isRotarySwitch() && hand == InteractionHand.MAIN_HAND && player.getMainHandItem().isEmpty()
+                && ConduitBoxGeometry.ROTARY_PLATE.inflate(0.6, 0.6, 1.5).contains(toFrame(state, hit.getLocation().subtract(pos.getX(), pos.getY(), pos.getZ())).scale(16))) {
+            if(!level.isClientSide && level.getBlockEntity(pos) instanceof ConduitBoxBlockEntity be)
+                be.turnRotary(player);
+            return InteractionResult.sidedSuccess(level.isClientSide);
+        }
         // A cord in the receptacle comes out in the hand, as on Power Grid's own socket.
         if(cover(state) == ConduitCover.RECEPTACLE && hand == InteractionHand.MAIN_HAND && player.getMainHandItem().isEmpty()) {
             var endpoint = new SocketEndpoint(pos);

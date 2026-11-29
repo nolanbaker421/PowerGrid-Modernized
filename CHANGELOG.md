@@ -4,6 +4,17 @@ Every release of PowerGrid: Modernized, newest first. Versions follow the jar na
 `powergrid-modernized-mc1.21.1-<version>.jar`. The user guide in `docs/USER_GUIDE.md` describes
 each feature in full; this file says what changed and when.
 
+## 0.110.1 — 2026-11-28
+
+### Added
+- The rotary switches in their smaller forms. Conduit box covers: a Rotary Isolator Cover (single
+  pole, Line to Load, OFF/ON) and a Rotary Changeover Cover (single pole, 1 - OFF - 2, Common from
+  Source 1 or Source 2, a third screw under the plate); a bare hand on the knob turns it, the rest
+  of the plate opens the editor. Gang devices: a Rotary Isolator (two poles, Line and Load twice)
+  and a Rotary Changeover (one pole, Common, Source 1, Source 2); a click turns the knob a position.
+  Both forms show their position in goggles. Blank cover or iron nugget with a copper nugget and
+  red dye, the changeovers with a second copper nugget.
+
 ## 0.110.0 — 2026-11-28
 
 ### Added

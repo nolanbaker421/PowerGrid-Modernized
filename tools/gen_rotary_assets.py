@@ -75,6 +75,13 @@ def textures():
     fill(knob, 0, 0, 1, 16, shade(red, 1.1))
     fill(knob, 15, 0, 16, 16, shade(red, 0.75))
     write_png(os.path.join(BLOCK_TEX, "rotary_knob.png"), knob)
+    plate = canvas(16, 16, yellow + (255,))
+    fill(plate, 0, 0, 16, 1, shade(yellow, 1.1))
+    fill(plate, 0, 15, 16, 16, shade(yellow, 0.8))
+    write_png(os.path.join(BLOCK_TEX, "rotary_plate.png"), plate)
+    lever = canvas(16, 16, (0xf2, 0xf2, 0xee, 255))
+    fill(lever, 0, 15, 16, 16, (0xc0, 0xc0, 0xbc))
+    write_png(os.path.join(BLOCK_TEX, "rotary_lever.png"), lever)
 
 
 def lever(angle):

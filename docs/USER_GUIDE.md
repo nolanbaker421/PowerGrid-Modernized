@@ -199,6 +199,11 @@ open, and takes a cover plate:
 
 - **Blank Cover Plate**: a closed pull box. Runs land on it and are spliced to each other inside;
   nothing is exposed. This is the fitting for turning corners and joining runs.
+- **Rotary Isolator Cover** and **Rotary Changeover Cover**: a red knob on a yellow plate on the
+  box. The isolator is a single pole, **Line** to **Load**, OFF or ON; the changeover is 1 - OFF -
+  2, **Common** fed from **Source 1**, neither, or **Source 2**, with a third screw under the plate.
+  A bare hand on the knob turns it a position; the rest of the plate opens the editor as usual.
+  Goggles show the position. The four-pole enclosures are under *Rotary isolation switches*.
 - **Light Socket Cover**: closes the box with a lamp holder on it. The editor offers **Lamp
   line** and **Lamp neutral**; splice a hot and a neutral to them and the 60 W lamp lights the
   room from ten watts up (goggles read its power). Crafted from a blank plate, a copper nugget
@@ -454,6 +459,9 @@ together, so a three-phase load with its neutral is isolated entire.
   up at OFF and leans right for 2.
 
 Right-click with an empty hand to turn the knob one position clockwise, round again past the end.
+The same switches come in smaller forms too: a **Rotary Isolator Cover** and **Rotary Changeover
+Cover** for a conduit box (single pole), and a **Rotary Isolator** (two pole) and **Rotary
+Changeover** (single pole) gang device for a gang box.
 Two knockouts on the top edge and two on the bottom (and two on the changeover's side) take
 conduit up to 2"; shift-right-click with an empty hand opens the splice editor, where the lugs
 are the points, named by pole and group. Hanging wire lands straight on the lugs. A **Breaker
@@ -1330,7 +1338,10 @@ breaking it gives the wall block back with the box.
 
 The **Gang Box** comes in 1-, 2-, 3- and 4-gang sizes, four pixels a gang, and takes devices as
 items: a **Single-Pole Switch**, a **3-Way Switch**, a **4-Way Switch**, a **Push Button**, a
-**Duplex Receptacle** and a **Blank Insert**. Mount it like the conduit switch, on any face and
+**Duplex Receptacle**, a **Blank Insert**, and the rotary switches of the fire and HVAC sections
+below: a **Rotary Isolator** (two poles, OFF and ON, Line and Load twice over) and a **Rotary
+Changeover** (one pole, 1 - OFF - 2: Common fed from Source 1, neither, or Source 2; a click
+turns the knob on a position). Mount it like the conduit switch, on any face and
 turned with a wrench; a knockout above and one below every gang, and on the 3-gang at the sides
 too. Right-click a
 gang with a device to fit it, sneak-click the device with an empty hand to take it out, click a

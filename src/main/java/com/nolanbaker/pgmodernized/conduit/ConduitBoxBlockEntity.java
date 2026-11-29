@@ -14,6 +14,7 @@ import com.nolanbaker.pgmodernized.conduit.splice.SpliceSupport;
 import com.simibubi.create.api.equipment.goggles.IHaveGoggleInformation;
 import net.minecraft.core.Direction;
 import net.minecraft.ChatFormatting;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.core.BlockPos;
@@ -63,6 +64,8 @@ public class ConduitBoxBlockEntity extends ElectricBlockEntity implements ISplic
     private CompoundTag pendingBulb;
     /** The alarm contact of a detector or pull station cover, closed in alarm; null under any other cover. */
     private SwitchedWire detector;
+    /** A rotary cover's contacts: line to load for the isolator, common to source 1 and common to source 2 for the changeover; null under any other cover. */
+    private SwitchedWire[] rotary;
     private boolean smokeAlarm;
     private int smokeClearTicks;
     /** A pull station's handle, down until a wrench resets it. */
@@ -109,6 +112,42 @@ public class ConduitBoxBlockEntity extends ElectricBlockEntity implements ISplic
         }
         // A horn strobe: a load the panel supervises at two volts and drives at twenty-four.
         horn = cover().isHorn() ? builder.connect(resistance("horn"), builder.terminalNode(0), builder.terminalNode(1)) : null;
+        // A rotary switch on the plate: its contacts follow the cover's position.
+        var cover = cover();
+        if(cover.isRotary())
+            rotary = new SwitchedWire[] {builder.connectSwitch(resistance("contact"), builder.terminalNode(0), builder.terminalNode(1), cover == ConduitCover.ROTARY_ON)};
+        else if(cover.isRotary3())
+            rotary = new SwitchedWire[] {
+                    builder.connectSwitch(resistance("contact"), builder.terminalNode(0), builder.terminalNode(1), cover == ConduitCover.ROTARY3_1),
+                    builder.connectSwitch(resistance("contact"), builder.terminalNode(0), builder.terminalNode(2), cover == ConduitCover.ROTARY3_2)};
+        else
+            rotary = null;
+    }
+
+    /** The rotary contacts set to the cover's position. */
+    private void applyRotary() {
+        var cover = cover();
+        if(rotary == null)
+            return;
+        if(cover.isRotary())
+            rotary[0].setState(cover == ConduitCover.ROTARY_ON);
+        else if(cover.isRotary3()) {
+            rotary[0].setState(cover == ConduitCover.ROTARY3_1);
+            rotary[1].setState(cover == ConduitCover.ROTARY3_2);
+        }
+    }
+
+    /** Server side: turns a rotary cover's knob one position clockwise. */
+    public void turnRotary(Player player) {
+        if(level == null || level.isClientSide)
+            return;
+        var state = getBlockState();
+        if(!(state.getBlock() instanceof ConduitBoxBlock) || !cover().isRotarySwitch())
+            return;
+        var next = cover().turned();
+        level.setBlock(worldPosition, state.setValue(ConduitBoxBlock.COVER, next), Block.UPDATE_ALL);
+        boolean off = next == ConduitCover.ROTARY_OFF || next == ConduitCover.ROTARY3_OFF;
+        level.playSound(null, worldPosition, SoundEvents.LEVER_CLICK, SoundSource.BLOCKS, 0.5f, off ? 0.5f : 0.6f);
     }
 
     // ---- the smoke detector and the horn strobe ----
@@ -461,9 +500,12 @@ public class ConduitBoxBlockEntity extends ElectricBlockEntity implements ISplic
             if(level != null && !level.isClientSide)
                 splices().prune();
         }
-        boolean rewire = before.isLight() != after.isLight() || before.isInitiating() != after.isInitiating() || before.isHorn() != after.isHorn();
+        boolean rewire = before.isLight() != after.isLight() || before.isInitiating() != after.isInitiating() || before.isHorn() != after.isHorn()
+                || before.isRotary() != after.isRotary() || before.isRotary3() != after.isRotary3();
         if(rewire && level != null && !level.isClientSide && electricBehaviour != null)
             electricBehaviour.rebuildCircuit(false);
+        else if(after.isRotarySwitch())
+            applyRotary();
     }
 
     @Override
@@ -475,6 +517,13 @@ public class ConduitBoxBlockEntity extends ElectricBlockEntity implements ISplic
                 String device = cover.isHorn() ? "horn" : cover.isPull() ? "pull" : "detector";
                 points.add(new SplicePoint(0, Lang.builder().translate("conduit_box." + device + "_plus").style(ChatFormatting.RED).component(), com.nolanbaker.pgmodernized.conduit.fire.FireAlarmPanelBlock.LOOP_PLUS_RGB));
                 points.add(new SplicePoint(1, Lang.builder().translate("conduit_box." + device + "_minus").style(ChatFormatting.DARK_GRAY).component(), com.nolanbaker.pgmodernized.conduit.fire.FireAlarmPanelBlock.LOOP_MINUS_RGB));
+            } else if(cover.isRotary()) {
+                points.add(new SplicePoint(0, ConductorColors.hotLabel("conduit_box.rotary_line", 0), ConductorColors.hotRgb(0)));
+                points.add(new SplicePoint(1, ConductorColors.hotLabel("conduit_box.rotary_load", 1), ConductorColors.hotRgb(1)));
+            } else if(cover.isRotary3()) {
+                points.add(new SplicePoint(0, ConductorColors.hotLabel("conduit_box.rotary_common", 0), ConductorColors.hotRgb(0)));
+                points.add(new SplicePoint(1, ConductorColors.hotLabel("conduit_box.rotary_source1", 1), ConductorColors.hotRgb(1)));
+                points.add(new SplicePoint(2, ConductorColors.hotLabel("conduit_box.rotary_source2", 2), ConductorColors.hotRgb(2)));
             } else if(cover.isDevice()) {
                 String device = cover.isLight() ? "lamp" : "receptacle";
                 points.add(new SplicePoint(0, ConductorColors.hotLabel("conduit_box." + device + "_line", 0), ConductorColors.hotRgb(0)));
@@ -638,6 +687,12 @@ public class ConduitBoxBlockEntity extends ElectricBlockEntity implements ISplic
         if(cover().isHorn()) {
             String key = hornVolts >= HORN_VOLTS ? "gui.conduit_box.horn_sounding" : hornVolts >= STROBE_VOLTS ? "gui.conduit_box.horn_strobe" : "gui.conduit_box.horn_quiet";
             Lang.builder().translate(key, String.format("%.0f", hornVolts)).style(hornVolts >= STROBE_VOLTS ? ChatFormatting.RED : ChatFormatting.DARK_GRAY).forGoggles(tooltip, 1);
+        }
+        if(cover().isRotarySwitch()) {
+            var c = cover();
+            String key = c == ConduitCover.ROTARY_ON ? "gui.rotary.on" : c == ConduitCover.ROTARY3_1 ? "gui.rotary.source1" : c == ConduitCover.ROTARY3_2 ? "gui.rotary.source2" : "gui.rotary.off";
+            boolean off = c == ConduitCover.ROTARY_OFF || c == ConduitCover.ROTARY3_OFF;
+            Lang.builder().translate(key).style(off ? ChatFormatting.RED : ChatFormatting.GREEN).forGoggles(tooltip, 1);
         }
         splices().addGoggleLines(tooltip, isPlayerSneaking);
         return true;

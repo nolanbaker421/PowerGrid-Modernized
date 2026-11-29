@@ -20,6 +20,7 @@ import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 public class GangBoxRenderer extends SafeBlockEntityRenderer<GangBoxBlockEntity> {
     private static final int TOGGLE = 0xE0E0E0, TOGGLE_EDGE = 0x9A9A9A, BUTTON = 0xC83030, BUTTON_RING = 0x404040;
     private static final int FACE = 0xE8E4DA, SLOT = 0x2A2A2A, BLANK = 0xD8D8D8, DETECTOR = 0xF0EFE8, DETECTOR_DARK = 0xD0CEC6;
+    private static final int ROTARY_PLATE = 0xE8C810, ROTARY_KNOB = 0xC82222;
     private static final int ALARM_RED = 0xB31B1B, HANDLE = 0xF0F0EC, LENS_OFF = 0xC8C8C0, LENS_ON = 0xFFFFF0;
     private static final int MODULE = 0x9A9A9A, ANNUN_FACE = 0x303034, ANNUN_SCREEN = 0x101418, SILENCE_KEY = 0xC8A000, RESET_KEY = 0x30A050;
     /** Die-cast grey of a weatherproof cover, its hinge and lever a shade darker, the gasket under it black. */
@@ -73,6 +74,19 @@ public class GangBoxRenderer extends SafeBlockEntityRenderer<GangBoxBlockEntity>
                     double z1 = on ? 6 : 8.5, z2 = on ? 7.5 : 10;
                     DeviceDraw.box(ms, buffer, light, cx - 1.5, top, 6, cx + 1.5, top + 0.4, 10, TOGGLE_EDGE);
                     DeviceDraw.box(ms, buffer, light, cx - 1, top + 0.4, z1, cx + 1, top + 2.2, z2, TOGGLE);
+                }
+                case ROTARY_ISOLATOR, ROTARY_CHANGEOVER -> {
+                    // A red knob on a yellow plate; its bar lies across at OFF and along at ON, and on the changeover leans to 1 or 2.
+                    DeviceDraw.box(ms, buffer, light, cx - 1.6, top, 6, cx + 1.6, top + 0.3, 10, ROTARY_PLATE);
+                    DeviceDraw.box(ms, buffer, light, cx - 0.9, top + 0.3, 7.1, cx + 0.9, top + 1.1, 8.9, ROTARY_KNOB);
+                    float angle = device == com.nolanbaker.pgmodernized.conduit.gang.GangDevice.ROTARY_ISOLATOR ? (on ? 0 : 90)
+                            : switch(be.rotary(slot)) { case 0 -> -45; case 2 -> 45; default -> 0; };
+                    ms.pushPose();
+                    ms.translate(cx / 16, 0, 8 / 16.0);
+                    ms.mulPose(net.minecraft.core.Direction.UP.getRotation().rotateY((float) Math.toRadians(angle)));
+                    ms.mulPose(net.minecraft.core.Direction.UP.getRotation().invert());
+                    DeviceDraw.box(ms, buffer, light, -0.35, top + 1.1, -1.4, 0.35, top + 1.45, 1.4, 0xF2F2EE);
+                    ms.popPose();
                 }
                 case BUTTON -> {
                     DeviceDraw.box(ms, buffer, light, cx - 1.5, top, 6.5, cx + 1.5, top + 0.4, 9.5, BUTTON_RING);
