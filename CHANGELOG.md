@@ -4,6 +4,16 @@ Every release of PowerGrid: Modernized, newest first. Versions follow the jar na
 `powergrid-modernized-mc1.21.1-<version>.jar`. The user guide in `docs/USER_GUIDE.md` describes
 each feature in full; this file says what changed and when.
 
+## 0.111.2 — 2026-11-28
+
+### Fixed
+- Opening the splice editor on an empty gang of a box crashed the game since 0.111.0 (the
+  receptacle check asked a missing device).
+- A NEMA cord clicked on the ground laid its cord end but never ran the cord to it: the item
+  handed the second click back to Power Grid, which re-aimed at the ground and missed the little
+  end. The item now connects the pending plug to the end itself, by length, taking the cord from
+  the stack.
+
 ## 0.111.1 — 2026-11-28
 
 ### Changed

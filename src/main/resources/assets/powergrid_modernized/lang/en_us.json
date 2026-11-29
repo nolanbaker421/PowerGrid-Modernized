@@ -454,6 +454,7 @@
   "powergrid.gui.nema.cord_end": "Cord end, NEMA %1$s",
   "powergrid.message.nema.wrong_plug": "That plug does not fit: this is a NEMA %1$s receptacle",
   "powergrid.message.nema.end_laid": "Cord end laid; click a receptacle, then the end, to run a cord to it",
+  "powergrid.message.nema.end_connected": "Cord run to the end on the floor",
   "item.powergrid_modernized.gang_rotary_changeover": "Rotary Changeover",
   "powergrid.gang.point.traveller_a": "Traveller A",
   "powergrid.gang.point.traveller_b": "Traveller B",

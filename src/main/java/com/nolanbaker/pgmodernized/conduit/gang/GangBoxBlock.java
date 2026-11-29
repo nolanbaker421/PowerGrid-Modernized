@@ -456,7 +456,7 @@ public class GangBoxBlock extends Rotation4ElectricBlock implements IBE<GangBoxB
                 be.annunciatorPress(owner, frame.x < cx, player);
             return InteractionResult.sidedSuccess(level.isClientSide);
         }
-        if(device.receptacle()) {
+        if(device != null && device.receptacle()) {
             // A cord in the receptacle comes out in the hand, as on a socket.
             if(level.isClientSide)
                 return InteractionResult.SUCCESS;

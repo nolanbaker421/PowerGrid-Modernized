@@ -102,6 +102,12 @@ public class CordEndBlock extends HorizontalElectricBlock implements IBE<CordEnd
             IElectric.sendMessage(context, Lang.builder().translate("message.nema.wrong_plug", nema.label).style(ChatFormatting.RED).component());
             return null;
         }
+        return endpointAt(pos, state);
+    }
+
+    /** The end's cord endpoint: its three poles (or two), the plug standing up out of its face. */
+    public static NemaCordEndpoint endpointAt(BlockPos pos, BlockState state) {
+        var nema = state.getValue(NEMA);
         var placement = Vec3.atLowerCornerOf(pos).add(0.5, BODY.maxY / 16 + 2 / 16.0, 0.5);
         return new NemaCordEndpoint(pos, 0, 1, nema.poles == 3 ? 2 : -1, placement, Direction.UP);
     }

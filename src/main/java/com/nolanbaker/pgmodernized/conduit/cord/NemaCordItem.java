@@ -14,6 +14,8 @@ import org.patryk3211.powergrid.collections.ModdedDataComponents;
 import org.patryk3211.powergrid.electricity.base.IElectric;
 import org.patryk3211.powergrid.electricity.wire.WireConnection;
 import org.patryk3211.powergrid.electricity.wire.powercord.CordItem;
+import org.patryk3211.powergrid.electricity.wire.powercord.ICordEndpoint;
+import org.patryk3211.powergrid.electricity.wire.registry.WireRegistry;
 import org.patryk3211.powergrid.utility.Lang;
 
 import java.util.List;
@@ -60,12 +62,47 @@ public class NemaCordItem extends CordItem {
                 .setValue(CordEndBlock.HORIZONTAL_FACING, player.getDirection());
         level.setBlock(at, state, Block.UPDATE_ALL);
         level.playSound(null, at, SoundEvents.WOOL_PLACE, SoundSource.BLOCKS, 0.5f, 1.3f);
-        var pending = context.getItemInHand().getOrDefault(ModdedDataComponents.CONNECTION_DATA.get(), WireConnection.EMPTY);
-        if(pending.endpoint() != null)
-            CordItem.useOn(player, context.getHand(), at, net.minecraft.core.Direction.UP);   // Power Grid's own flow, onto the end just laid
+        var stack = context.getItemInHand();
+        var pending = stack.getOrDefault(ModdedDataComponents.CONNECTION_DATA.get(), WireConnection.EMPTY);
+        if(pending.endpoint() instanceof ICordEndpoint first)
+            connect(level, player, stack, first, CordEndBlock.endpointAt(at, state));
         else
             player.displayClientMessage(Lang.translate("message.nema.end_laid").style(ChatFormatting.GRAY).component(), true);
         return InteractionResult.CONSUME;
+    }
+
+    /**
+     * The pending plug to the end just laid, as Power Grid's second click would do it: the cord's
+     * length in items, taken from the stack outside creative, the entity spawned, the pending
+     * plug cleared. Server side.
+     */
+    private void connect(net.minecraft.world.level.Level level, net.minecraft.world.entity.player.Player player, ItemStack stack, ICordEndpoint first, ICordEndpoint second) {
+        var entry = WireRegistry.forItem(level, stack.getItem());
+        if(entry == null || !first.isValid(level)) {
+            stack.remove(ModdedDataComponents.CONNECTION_DATA.get());
+            player.displayClientMessage(Lang.translate("message.connection_failed").style(ChatFormatting.RED).component(), true);
+            return;
+        }
+        double distance = first.getExactPosition(level).distanceTo(second.getExactPosition(level));
+        if(distance > entry.maximumLength()) {
+            player.displayClientMessage(Lang.translate("message.connection_too_long").style(ChatFormatting.RED).component(), true);
+            return;
+        }
+        int items = Math.max(1, (int) Math.ceil(distance * entry.itemsPerMeter()));
+        if(!player.isCreative() && stack.getCount() < items) {
+            player.displayClientMessage(Lang.translate("message.connection_missing_items").style(ChatFormatting.RED).component(), true);
+            return;
+        }
+        var cord = NemaCordEntity.create(level, first, second, stack.copyWithCount(items));
+        if(!((net.minecraft.server.level.ServerLevel) level).tryAddFreshEntityWithPassengers(cord)) {
+            player.displayClientMessage(Lang.translate("message.connection_failed").style(ChatFormatting.RED).component(), true);
+            return;
+        }
+        if(!player.isCreative())
+            stack.shrink(items);
+        if(!stack.isEmpty())
+            stack.remove(ModdedDataComponents.CONNECTION_DATA.get());
+        player.displayClientMessage(Lang.translate("message.nema.end_connected").style(ChatFormatting.GRAY).component(), true);
     }
 
     @Override
