@@ -4,6 +4,11 @@ Every release of PowerGrid: Modernized, newest first. Versions follow the jar na
 `powergrid-modernized-mc1.21.1-<version>.jar`. The user guide in `docs/USER_GUIDE.md` describes
 each feature in full; this file says what changed and when.
 
+## 0.111.3 — 2026-11-28
+
+### Changed
+- NEMA cords lie straighter on the floor: about half the sideways swing, in longer, lazier curves.
+
 ## 0.111.2 — 2026-11-28
 
 ### Fixed

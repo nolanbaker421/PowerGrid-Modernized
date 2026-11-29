@@ -50,13 +50,14 @@ public final class CordPath {
                 var side = new Vec3(-dir.z, 0, dir.x);
                 int n = Math.max(2, (int) Math.ceil(across * DENSITY));
                 var rand = new java.util.Random(seed);
-                double phase = rand.nextDouble() * Math.PI * 2, waves = Math.max(1, across / 1.3) * (0.8 + 0.4 * rand.nextDouble());
-                double amp = Math.min(0.28, 0.06 + 0.07 * across) * (0.7 + 0.6 * rand.nextDouble());
+                // A lazy wander: a long wave or two across the span and a hand's width of swing at most.
+                double phase = rand.nextDouble() * Math.PI * 2, waves = Math.max(0.75, across / 2.4) * (0.9 + 0.2 * rand.nextDouble());
+                double amp = Math.min(0.14, 0.03 + 0.03 * across) * (0.8 + 0.4 * rand.nextDouble());
                 for(int i = 0; i <= n; ++i) {
                     double t = i / (double) n;
                     double fade = Math.sin(Math.PI * t);   // straight at the ends, loose in the middle
                     double wander = Math.sin(phase + t * waves * Math.PI * 2) * amp * fade
-                            + Math.sin(phase * 1.7 + t * waves * 0.37 * Math.PI * 2) * amp * 0.5 * fade;
+                            + Math.sin(phase * 1.7 + t * waves * 0.37 * Math.PI * 2) * amp * 0.35 * fade;
                     out.add(start.lerp(end, t).add(side.scale(wander)));
                 }
                 out.add(b.subtract(dir.scale(Math.min(0.15, run / 4))).subtract(0, (b.y - y) * 0.5, 0));
