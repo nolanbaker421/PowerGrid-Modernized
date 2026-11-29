@@ -161,13 +161,31 @@ public final class ConduitBoxGeometry {
     /** The pull station's body and its handle, set and pulled down. */
     public static final AABB PULL_BODY = new AABB(6, 5, 11, 10, 11, 13), PULL_HANDLE_SET = new AABB(6.5, 8, 10.3, 9.5, 9, 11), PULL_HANDLE_PULLED = new AABB(6.5, 5.5, 10.3, 9.5, 6.5, 11);
 
-    /** The rotary switches' yellow plate and red knob out of the cover, and the third screw of the changeover below them. */
-    public static final AABB ROTARY_PLATE = new AABB(6, 6, 11.5, 10, 10, 13), ROTARY_KNOB = new AABB(6.9, 6.9, 10.3, 9.1, 9.1, 11.5), SCREW_THIRD = new AABB(7.5, 4, 12, 8.5, 5.5, 13);
+    /** The rotary switches' yellow plate and red knob out of the cover, small enough to leave the plate's edges to their eight or twelve screws. */
+    public static final AABB ROTARY_PLATE = new AABB(6.5, 6.5, 11.5, 9.5, 9.5, 13), ROTARY_KNOB = new AABB(7.2, 7.2, 10.5, 8.8, 8.8, 11.5);
 
-    /** Where a cover's exposed terminal sits: a node on the node plate, a screw beside any device, a third screw under a changeover. */
+    /**
+     * A rotary cover's screw for terminal k, in the north frame: the lines (or source 1) down the
+     * viewer's left edge, the loads (or source 2) down the right, and the changeover's loads along
+     * the bottom; L1 at the top (or the viewer's left), N last. Mirrored by {@code tools/gen_conduit_assets.py}.
+     */
+    public static AABB rotaryNub(ConduitCover cover, int k) {
+        int group = k / 4, pole = k % 4;
+        double y = 10.5 - 1.5 * pole;
+        if(cover.isRotary3() && group == 2) {
+            double x = 9.8 - 1.2 * pole;   // along the bottom, L1 on the viewer's left (+x)
+            return new AABB(x - 0.5, 4.1, 12.3, x + 0.5, 5.1, 13);
+        }
+        double x = group == 0 ? 11.2 : 4.8;   // +x is the viewer's left
+        return new AABB(x - 0.5, y - 0.5, 12.3, x + 0.5, y + 0.5, 13);
+    }
+
+    /** Where a cover's exposed terminal sits: a node on the node plate, a screw beside any device, a rotary switch's own screws round its plate. */
     public static AABB coverNub(ConduitCover cover, int k) {
+        if(cover.isRotarySwitch())
+            return rotaryNub(cover, k);
         if(cover.isDevice())
-            return k == 0 ? SCREW_LINE : k == 1 ? SCREW_NEUTRAL : SCREW_THIRD;
+            return k == 0 ? SCREW_LINE : SCREW_NEUTRAL;
         return frontNub(k);
     }
 

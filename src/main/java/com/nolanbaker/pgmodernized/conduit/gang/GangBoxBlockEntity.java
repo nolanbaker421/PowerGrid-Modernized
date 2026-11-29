@@ -580,9 +580,10 @@ public class GangBoxBlockEntity extends ElectricBlockEntity implements ISpliceHo
             sense[slot] = null;
             if(device == null)
                 continue;
-            var p = new int[GangDevice.MAX_POINTS];
+            // A device's points: its own gang's four, then the next gang's for a wide device with more.
+            var p = new int[Math.max(GangDevice.MAX_POINTS, device.points())];
             for(int k = 0; k < p.length; ++k)
-                p[k] = GangLayout.point(slot, k);
+                p[k] = GangLayout.point(slot + k / GangDevice.MAX_POINTS, k % GangDevice.MAX_POINTS);
             switch(device) {
                 case SWITCH, BUTTON -> contacts[slot] = new SwitchedWire[] {
                         builder.connectSwitch(r, builder.terminalNode(p[0]), builder.terminalNode(p[1]), on[slot])};
@@ -600,12 +601,20 @@ public class GangBoxBlockEntity extends ElectricBlockEntity implements ISpliceHo
                             builder.connectSwitch(resistance("detector"), builder.terminalNode(p[0]), builder.terminalNode(p[1]), on[slot])};
                 }
                 case HORN_STROBE -> horns[slot] = builder.connect(resistance("horn"), builder.terminalNode(p[0]), builder.terminalNode(p[1]));
-                case ROTARY_ISOLATOR -> contacts[slot] = new SwitchedWire[] {
-                        builder.connectSwitch(r, builder.terminalNode(p[0]), builder.terminalNode(p[1]), on[slot]),
-                        builder.connectSwitch(r, builder.terminalNode(p[2]), builder.terminalNode(p[3]), on[slot])};
-                case ROTARY_CHANGEOVER -> contacts[slot] = new SwitchedWire[] {
-                        builder.connectSwitch(r, builder.terminalNode(p[0]), builder.terminalNode(p[1]), rotary[slot] == 0),
-                        builder.connectSwitch(r, builder.terminalNode(p[0]), builder.terminalNode(p[2]), rotary[slot] == 2)};
+                case ROTARY_ISOLATOR -> {
+                    // Four poles: line k to load k.
+                    contacts[slot] = new SwitchedWire[4];
+                    for(int k = 0; k < 4; ++k)
+                        contacts[slot][k] = builder.connectSwitch(r, builder.terminalNode(p[k]), builder.terminalNode(p[4 + k]), on[slot]);
+                }
+                case ROTARY_CHANGEOVER -> {
+                    // Four poles each way: source 1 k to load k at position 1, source 2 k to load k at position 2.
+                    contacts[slot] = new SwitchedWire[8];
+                    for(int k = 0; k < 4; ++k) {
+                        contacts[slot][k] = builder.connectSwitch(r, builder.terminalNode(p[k]), builder.terminalNode(p[8 + k]), rotary[slot] == 0);
+                        contacts[slot][4 + k] = builder.connectSwitch(r, builder.terminalNode(p[4 + k]), builder.terminalNode(p[8 + k]), rotary[slot] == 2);
+                    }
+                }
                 case MONITOR_MODULE -> {
                     // On the loop like a pull station; across its contact points a small sense source of its own, read every tick.
                     builder.connect(resistance("supervisory"), builder.terminalNode(p[0]), builder.terminalNode(p[1]));
@@ -648,12 +657,12 @@ public class GangBoxBlockEntity extends ElectricBlockEntity implements ISpliceHo
         switch(device) {
             case SWITCH, BUTTON, PULL_STATION, MONITOR_MODULE, SMOKE_DETECTOR, HEAT_DETECTOR -> wires[0].setState(state);
             case ROTARY_ISOLATOR -> {
-                wires[0].setState(state);
-                wires[1].setState(state);
+                for(var wire : wires)
+                    wire.setState(state);
             }
             case ROTARY_CHANGEOVER -> {
-                wires[0].setState(rotary[slot] == 0);
-                wires[1].setState(rotary[slot] == 2);
+                for(int k = 0; k < wires.length; ++k)
+                    wires[k].setState(k < 4 ? rotary[slot] == 0 : rotary[slot] == 2);
             }
             case THREE_WAY -> {
                 wires[0].setState(!state);
@@ -1089,7 +1098,7 @@ public class GangBoxBlockEntity extends ElectricBlockEntity implements ISpliceHo
                     continue;
                 for(int k = 0; k < device.points(); ++k) {
                     var name = Lang.builder().translate("gang.slot", slot + 1).text(" ").add(device.pointName(k).copy()).component();
-                    list.add(new SplicePoint(GangLayout.point(slot, k), name, device.pointColor(k)));
+                    list.add(new SplicePoint(GangLayout.point(slot + k / GangDevice.MAX_POINTS, k % GangDevice.MAX_POINTS), name, device.pointColor(k)));
                 }
             }
             points = List.copyOf(list);
@@ -1102,8 +1111,11 @@ public class GangBoxBlockEntity extends ElectricBlockEntity implements ISpliceHo
         ensureArrays();
         if(!GangLayout.isPoint(terminal))
             return false;
-        var device = device(GangLayout.slotOfPoint(terminal));
-        return device != null && GangLayout.indexOfPoint(terminal) < device.points();
+        // A covered gang's point belongs to the wide device over it, as that device's later points.
+        int slot = GangLayout.slotOfPoint(terminal);
+        int owner = owner(slot);
+        var device = device(owner);
+        return device != null && (slot - owner) * GangDevice.MAX_POINTS + GangLayout.indexOfPoint(terminal) < device.points();
     }
 
     @Override

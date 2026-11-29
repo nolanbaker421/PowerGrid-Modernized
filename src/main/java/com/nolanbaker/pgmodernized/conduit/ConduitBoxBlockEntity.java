@@ -64,7 +64,7 @@ public class ConduitBoxBlockEntity extends ElectricBlockEntity implements ISplic
     private CompoundTag pendingBulb;
     /** The alarm contact of a detector or pull station cover, closed in alarm; null under any other cover. */
     private SwitchedWire detector;
-    /** A rotary cover's contacts: line to load for the isolator, common to source 1 and common to source 2 for the changeover; null under any other cover. */
+    /** A rotary cover's contacts, four poles: lines to loads for the isolator; source 1 to the loads then source 2 to the loads for the changeover; null under any other cover. */
     private SwitchedWire[] rotary;
     private boolean smokeAlarm;
     private int smokeClearTicks;
@@ -114,14 +114,19 @@ public class ConduitBoxBlockEntity extends ElectricBlockEntity implements ISplic
         horn = cover().isHorn() ? builder.connect(resistance("horn"), builder.terminalNode(0), builder.terminalNode(1)) : null;
         // A rotary switch on the plate: its contacts follow the cover's position.
         var cover = cover();
-        if(cover.isRotary())
-            rotary = new SwitchedWire[] {builder.connectSwitch(resistance("contact"), builder.terminalNode(0), builder.terminalNode(1), cover == ConduitCover.ROTARY_ON)};
-        else if(cover.isRotary3())
-            rotary = new SwitchedWire[] {
-                    builder.connectSwitch(resistance("contact"), builder.terminalNode(0), builder.terminalNode(1), cover == ConduitCover.ROTARY3_1),
-                    builder.connectSwitch(resistance("contact"), builder.terminalNode(0), builder.terminalNode(2), cover == ConduitCover.ROTARY3_2)};
-        else
+        if(cover.isRotary()) {
+            rotary = new SwitchedWire[4];
+            for(int k = 0; k < 4; ++k)
+                rotary[k] = builder.connectSwitch(resistance("contact"), builder.terminalNode(k), builder.terminalNode(4 + k), cover == ConduitCover.ROTARY_ON);
+        } else if(cover.isRotary3()) {
+            rotary = new SwitchedWire[8];
+            for(int k = 0; k < 4; ++k) {
+                rotary[k] = builder.connectSwitch(resistance("contact"), builder.terminalNode(k), builder.terminalNode(8 + k), cover == ConduitCover.ROTARY3_1);
+                rotary[4 + k] = builder.connectSwitch(resistance("contact"), builder.terminalNode(4 + k), builder.terminalNode(8 + k), cover == ConduitCover.ROTARY3_2);
+            }
+        } else {
             rotary = null;
+        }
     }
 
     /** The rotary contacts set to the cover's position. */
@@ -129,11 +134,12 @@ public class ConduitBoxBlockEntity extends ElectricBlockEntity implements ISplic
         var cover = cover();
         if(rotary == null)
             return;
-        if(cover.isRotary())
-            rotary[0].setState(cover == ConduitCover.ROTARY_ON);
-        else if(cover.isRotary3()) {
-            rotary[0].setState(cover == ConduitCover.ROTARY3_1);
-            rotary[1].setState(cover == ConduitCover.ROTARY3_2);
+        if(cover.isRotary()) {
+            for(var wire : rotary)
+                wire.setState(cover == ConduitCover.ROTARY_ON);
+        } else if(cover.isRotary3()) {
+            for(int k = 0; k < rotary.length; ++k)
+                rotary[k].setState(k < 4 ? cover == ConduitCover.ROTARY3_1 : cover == ConduitCover.ROTARY3_2);
         }
     }
 
@@ -517,13 +523,15 @@ public class ConduitBoxBlockEntity extends ElectricBlockEntity implements ISplic
                 String device = cover.isHorn() ? "horn" : cover.isPull() ? "pull" : "detector";
                 points.add(new SplicePoint(0, Lang.builder().translate("conduit_box." + device + "_plus").style(ChatFormatting.RED).component(), com.nolanbaker.pgmodernized.conduit.fire.FireAlarmPanelBlock.LOOP_PLUS_RGB));
                 points.add(new SplicePoint(1, Lang.builder().translate("conduit_box." + device + "_minus").style(ChatFormatting.DARK_GRAY).component(), com.nolanbaker.pgmodernized.conduit.fire.FireAlarmPanelBlock.LOOP_MINUS_RGB));
-            } else if(cover.isRotary()) {
-                points.add(new SplicePoint(0, ConductorColors.hotLabel("conduit_box.rotary_line", 0), ConductorColors.hotRgb(0)));
-                points.add(new SplicePoint(1, ConductorColors.hotLabel("conduit_box.rotary_load", 1), ConductorColors.hotRgb(1)));
-            } else if(cover.isRotary3()) {
-                points.add(new SplicePoint(0, ConductorColors.hotLabel("conduit_box.rotary_common", 0), ConductorColors.hotRgb(0)));
-                points.add(new SplicePoint(1, ConductorColors.hotLabel("conduit_box.rotary_source1", 1), ConductorColors.hotRgb(1)));
-                points.add(new SplicePoint(2, ConductorColors.hotLabel("conduit_box.rotary_source2", 2), ConductorColors.hotRgb(2)));
+            } else if(cover.isRotarySwitch()) {
+                // Four poles a group: L1, L2, L3 in the hot colours, N white; the groups lines and loads, or source 1, source 2 and loads.
+                String[] groups = cover.isRotary() ? new String[] {"rotary_line", "rotary_load"} : new String[] {"rotary_source1", "rotary_source2", "rotary_load"};
+                for(int k = 0; k < cover.terminals(); ++k) {
+                    String key = "conduit_box." + groups[k / 4];
+                    int pole = k % 4;
+                    var name = pole < 3 ? ConductorColors.hotLabel(key, pole, "L" + (pole + 1)) : ConductorColors.neutralLabel(key, "N");
+                    points.add(new SplicePoint(k, name, pole < 3 ? ConductorColors.hotRgb(pole) : ConductorColors.neutralRgb()));
+                }
             } else if(cover.isDevice()) {
                 String device = cover.isLight() ? "lamp" : "receptacle";
                 points.add(new SplicePoint(0, ConductorColors.hotLabel("conduit_box." + device + "_line", 0), ConductorColors.hotRgb(0)));

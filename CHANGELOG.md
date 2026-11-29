@@ -4,6 +4,16 @@ Every release of PowerGrid: Modernized, newest first. Versions follow the jar na
 `powergrid-modernized-mc1.21.1-<version>.jar`. The user guide in `docs/USER_GUIDE.md` describes
 each feature in full; this file says what changed and when.
 
+## 0.111.1 — 2026-11-28
+
+### Changed
+- The rotary switches' small forms are four pole like the enclosures. The conduit box covers carry
+  eight screws (isolator) or twelve (changeover) round a smaller plate, lines and source 1 down the
+  viewer's left, loads and source 2 down the right, the changeover's loads along the bottom. The
+  gang devices are two gangs wide (isolator) and three (changeover), their points running on into
+  the gangs they cover; a wide device's points now reach past its own gang in the splice editor.
+  Any of these placed under 0.110.1 should be taken out and put back.
+
 ## 0.111.0 — 2026-11-28
 
 ### Added

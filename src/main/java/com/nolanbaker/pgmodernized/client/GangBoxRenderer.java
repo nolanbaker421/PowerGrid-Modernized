@@ -76,8 +76,10 @@ public class GangBoxRenderer extends SafeBlockEntityRenderer<GangBoxBlockEntity>
                     DeviceDraw.box(ms, buffer, light, cx - 1, top + 0.4, z1, cx + 1, top + 2.2, z2, TOGGLE);
                 }
                 case ROTARY_ISOLATOR, ROTARY_CHANGEOVER -> {
-                    // A red knob on a yellow plate; its bar lies across at OFF and along at ON, and on the changeover leans to 1 or 2.
-                    DeviceDraw.box(ms, buffer, light, cx - 1.6, top, 6, cx + 1.6, top + 0.3, 10, ROTARY_PLATE);
+                    // A red knob on a yellow plate across every gang the device covers; its bar lies across at OFF and along at ON, and on the changeover leans to 1 or 2.
+                    double cl = GangLayout.slotCentreX(gangs, slot), cr = GangLayout.slotCentreX(gangs, Math.min(gangs - 1, slot + device.width() - 1));
+                    cx = (cl + cr) / 2;
+                    DeviceDraw.box(ms, buffer, light, cl - 1.6, top, 6, cr + 1.6, top + 0.3, 10, ROTARY_PLATE);
                     DeviceDraw.box(ms, buffer, light, cx - 0.9, top + 0.3, 7.1, cx + 0.9, top + 1.1, 8.9, ROTARY_KNOB);
                     float angle = device == com.nolanbaker.pgmodernized.conduit.gang.GangDevice.ROTARY_ISOLATOR ? (on ? 0 : 90)
                             : switch(be.rotary(slot)) { case 0 -> -45; case 2 -> 45; default -> 0; };

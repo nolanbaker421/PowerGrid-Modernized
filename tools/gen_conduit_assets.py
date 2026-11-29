@@ -53,12 +53,22 @@ COLUMNS_U = [5, 7, 9, 11]
 COVERS = ("open", "blank", "node", "light_off", "light_on", "receptacle", "smoke", "smoke_alarm", "horn_off", "horn_on", "heat", "heat_alarm", "pull", "pull_pulled",
           "rotary_off", "rotary_on", "rotary3_1", "rotary3_off", "rotary3_2")
 NUBS = {"open": 0, "blank": 0, "node": 12, "light_off": 2, "light_on": 2, "receptacle": 2, "smoke": 2, "smoke_alarm": 2, "horn_off": 2, "horn_on": 2,
-        "heat": 2, "heat_alarm": 2, "pull": 2, "pull_pulled": 2, "rotary_off": 2, "rotary_on": 2, "rotary3_1": 3, "rotary3_off": 3, "rotary3_2": 3}
+        "heat": 2, "heat_alarm": 2, "pull": 2, "pull_pulled": 2, "rotary_off": 8, "rotary_on": 8, "rotary3_1": 12, "rotary3_off": 12, "rotary3_2": 12}
 # The rotary switches' plate, knob and lever (ConduitBoxGeometry); the lever lies across at OFF, stands at ON, leans to 1 or 2.
-ROTARY_PLATE, ROTARY_KNOB, ROTARY_LEVER = (6, 6, 11.5, 10, 10, 13), (6.9, 6.9, 10.3, 9.1, 9.1, 11.5), (7.6, 6.2, 9.9, 8.4, 9.8, 10.4)
-ROTARY_LEVER_FLAT = (6.2, 7.6, 9.9, 9.8, 8.4, 10.4)
+ROTARY_PLATE, ROTARY_KNOB, ROTARY_LEVER = (6.5, 6.5, 11.5, 9.5, 9.5, 13), (7.2, 7.2, 10.5, 8.8, 8.8, 11.5), (7.7, 6.7, 10.1, 8.3, 9.3, 10.5)
+ROTARY_LEVER_FLAT = (6.7, 7.7, 10.1, 9.3, 8.3, 10.5)
 ROTARY_ANGLE = {"rotary_off": 90, "rotary_on": 0, "rotary3_1": -45, "rotary3_off": 0, "rotary3_2": 45}
-SCREW_THIRD = (7.5, 4, 12, 8.5, 5.5, 13)
+
+
+def rotary_nub(cover, k):
+    """A rotary cover's screw for terminal k; mirrors ConduitBoxGeometry.rotaryNub()."""
+    group, pole = k // 4, k % 4
+    y = 10.5 - 1.5 * pole
+    if cover.startswith("rotary3") and group == 2:
+        x = 9.8 - 1.2 * pole
+        return (x - 0.5, 4.1, 12.3, x + 0.5, 5.1, 13)
+    x = 11.2 if group == 0 else 4.8
+    return (x - 0.5, y - 0.5, 12.3, x + 0.5, y + 0.5, 13)
 PULL_BODY, PULL_HANDLE = (6, 5, 11, 10, 11, 13), {"pull": (6.5, 8, 10.3, 9.5, 9, 11), "pull_pulled": (6.5, 5.5, 10.3, 9.5, 6.5, 11)}
 # The smoke detector's puck and light, the horn strobe's body and lens (ConduitBoxGeometry); textures from gen_fire_alarm_assets.py.
 SMOKE_PUCK, SMOKE_LED = (5, 5, 11.5, 11, 11, 13), (7.5, 6, 11.2, 8.5, 7, 11.5)
@@ -88,8 +98,8 @@ def fire_elements(cover, transform=lambda b: b):
             axis = "z" if abs(c[2] - 10.15) < 1e-6 and c[0] == 8 else ("y" if abs(c[1] - c[4]) < 1e-6 and c[1] != 8 else "z")
             lever["rotation"] = {"origin": [c[0], c[1], c[2]], "axis": axis, "angle": angle}
         out = [element(*transform(ROTARY_PLATE), "#rplate"), element(*transform(ROTARY_KNOB), "#rknob"), lever]
-        if cover.startswith("rotary3"):
-            out.append(element(*transform(SCREW_THIRD), "#terminal"))
+        for k in range(NUBS[cover]):
+            out.append(element(*transform(rotary_nub(cover, k)), "#terminal"))
         return out
     return []
 LAMP_HOLDER = (6.5, 6.5, 11, 9.5, 9.5, 13)
@@ -182,7 +192,7 @@ def box_model():
         if cover == "receptacle":
             elements.append(receptacle_face(RECEPTACLE_FACE))
         elements += fire_elements(cover)
-        if cover == "receptacle" or cover.startswith(("light", "smoke", "horn", "heat", "pull", "rotary")):
+        if cover == "receptacle" or cover.startswith(("light", "smoke", "horn", "heat", "pull")):
             for screw in SCREWS:
                 elements.append(element(*screw, "#terminal"))
         # Cutout: the detail texture has transparent pixels where the plate is open.
@@ -378,7 +388,7 @@ def ceiling_box_models():
             e["faces"]["up"] = {"uv": [0, 0, 16, 16], "texture": "#receptacle"}
             elements.append(e)
         elements += fire_elements(cover, on_tile)
-        if cover == "receptacle" or cover.startswith(("light", "smoke", "horn", "heat", "pull", "rotary")):
+        if cover == "receptacle" or cover.startswith(("light", "smoke", "horn", "heat", "pull")):
             for screw in SCREWS:
                 elements.append(element(*on_tile(screw), "#terminal"))
         dump(os.path.join(ASSETS, "models", "block", "ceiling_tile_conduit_box_%s.json" % cover),

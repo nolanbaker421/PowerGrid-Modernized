@@ -32,6 +32,8 @@ public class GangDeviceItem extends Item {
             tooltip.add(Lang.builder().translate("gang.device.monitor_tip").style(ChatFormatting.GRAY).component());
         if(device == GangDevice.ROTARY_CHANGEOVER)
             tooltip.add(Lang.builder().translate("gang.device.changeover_tip").style(ChatFormatting.GRAY).component());
+        if(device == GangDevice.ROTARY_ISOLATOR)
+            tooltip.add(Lang.builder().translate("gang.device.isolator_tip").style(ChatFormatting.GRAY).component());
         if(device.detector())
             tooltip.add(Lang.builder().translate(device == GangDevice.HEAT_DETECTOR ? "gang.device.heat_tip" : "gang.device.smoke_tip").style(ChatFormatting.GRAY).component());
         if(device.points() > 0) {

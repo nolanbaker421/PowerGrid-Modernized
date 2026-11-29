@@ -27,13 +27,13 @@ public enum ConduitCover implements StringRepresentable {
     /** A pull station on the plate, on the initiating loop: pulled by hand, reset with a wrench. */
     PULL("pull", 2),
     PULL_PULLED("pull_pulled", 2),
-    /** A single-pole rotary isolator on the plate: cover terminals 0 (line) and 1 (load), joined at ON. */
-    ROTARY_OFF("rotary_off", 2),
-    ROTARY_ON("rotary_on", 2),
-    /** A single-pole rotary changeover on the plate, 1 - OFF - 2: terminal 0 (common) fed from 1 (source 1), neither, or 2 (source 2). */
-    ROTARY3_1("rotary3_1", 3),
-    ROTARY3_OFF("rotary3_off", 3),
-    ROTARY3_2("rotary3_2", 3);
+    /** A four-pole rotary isolator on the plate: cover terminals 0 to 3 the lines L1, L2, L3, N, 4 to 7 the loads, joined pole to pole at ON. */
+    ROTARY_OFF("rotary_off", 8),
+    ROTARY_ON("rotary_on", 8),
+    /** A four-pole rotary changeover on the plate, 1 - OFF - 2: terminals 0 to 3 source 1, 4 to 7 source 2, 8 to 11 the load, fed from one source or neither. */
+    ROTARY3_1("rotary3_1", 12),
+    ROTARY3_OFF("rotary3_off", 12),
+    ROTARY3_2("rotary3_2", 12);
 
     private final String name;
     private final int terminals;
