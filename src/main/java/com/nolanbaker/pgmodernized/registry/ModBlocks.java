@@ -742,6 +742,23 @@ public class ModBlocks {
                 .build()
             .register();
 
+    /** Rotary isolation switches, four pole: the two-position isolator and the 1 - OFF - 2 changeover. */
+    public static final BlockEntry<com.nolanbaker.pgmodernized.conduit.RotaryIsolatorBlock> ROTARY_ISOLATOR = rotary(com.nolanbaker.pgmodernized.conduit.RotaryIsolatorBlock.Kind.ISOLATOR, "Rotary Isolator");
+    public static final BlockEntry<com.nolanbaker.pgmodernized.conduit.RotaryIsolatorBlock> ROTARY_CHANGEOVER = rotary(com.nolanbaker.pgmodernized.conduit.RotaryIsolatorBlock.Kind.CHANGEOVER, "Rotary Changeover Switch");
+
+    private static BlockEntry<com.nolanbaker.pgmodernized.conduit.RotaryIsolatorBlock> rotary(com.nolanbaker.pgmodernized.conduit.RotaryIsolatorBlock.Kind kind, String name) {
+        return REGISTRATE.block(kind.id, p -> new com.nolanbaker.pgmodernized.conduit.RotaryIsolatorBlock(p, kind))
+                .blockstate(NonNullBiConsumer.noop())
+                .initialProperties(SharedProperties::softMetal)
+                .properties(p -> p.noOcclusion())
+                .transform(pickaxeOnly())
+                .lang(name)
+                .item()
+                .model(NonNullBiConsumer.noop())
+                .build()
+                .register();
+    }
+
     /** Bus duct: a segment, the end feed that puts wire on a run, and the plug-in disconnect that taps one. */
     public static final BlockEntry<BusDuctBlock> BUS_DUCT = REGISTRATE.block("bus_duct", BusDuctBlock::new)
             .blockstate(NonNullBiConsumer.noop())

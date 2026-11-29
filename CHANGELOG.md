@@ -4,6 +4,16 @@ Every release of PowerGrid: Modernized, newest first. Versions follow the jar na
 `powergrid-modernized-mc1.21.1-<version>.jar`. The user guide in `docs/USER_GUIDE.md` describes
 each feature in full; this file says what changed and when.
 
+## 0.110.0 — 2026-11-28
+
+### Added
+- Rotary isolation switches, four pole (L1, L2, L3, N): the Rotary Isolator, two positions, OFF
+  and ON, line lugs on the top edge and load lugs on the bottom; and the Rotary Changeover
+  Switch, three positions, 1 - OFF - 2, source 1 on top, source 2 up the side, the load on the
+  bottom, never both sources at once. Knockouts top and bottom (and on the changeover's side)
+  for conduit up to 2", the splice editor on a shift-click, hanging wire on the lugs, a breaker
+  lockout at OFF. Iron plates round red dye over copper, the changeover with a row of copper.
+
 ## 0.109.1 — 2026-11-28
 
 ### Added

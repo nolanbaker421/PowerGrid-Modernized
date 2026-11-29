@@ -1,0 +1,94 @@
+{
+  "variants": {
+    "facing=north,locked=false,position=0": {
+      "model": "powergrid_modernized:block/rotary_changeover/p0"
+    },
+    "facing=north,locked=true,position=0": {
+      "model": "powergrid_modernized:block/rotary_changeover/p0_locked"
+    },
+    "facing=north,locked=false,position=1": {
+      "model": "powergrid_modernized:block/rotary_changeover/p1"
+    },
+    "facing=north,locked=true,position=1": {
+      "model": "powergrid_modernized:block/rotary_changeover/p1_locked"
+    },
+    "facing=north,locked=false,position=2": {
+      "model": "powergrid_modernized:block/rotary_changeover/p2"
+    },
+    "facing=north,locked=true,position=2": {
+      "model": "powergrid_modernized:block/rotary_changeover/p2_locked"
+    },
+    "facing=east,locked=false,position=0": {
+      "model": "powergrid_modernized:block/rotary_changeover/p0",
+      "y": 90
+    },
+    "facing=east,locked=true,position=0": {
+      "model": "powergrid_modernized:block/rotary_changeover/p0_locked",
+      "y": 90
+    },
+    "facing=east,locked=false,position=1": {
+      "model": "powergrid_modernized:block/rotary_changeover/p1",
+      "y": 90
+    },
+    "facing=east,locked=true,position=1": {
+      "model": "powergrid_modernized:block/rotary_changeover/p1_locked",
+      "y": 90
+    },
+    "facing=east,locked=false,position=2": {
+      "model": "powergrid_modernized:block/rotary_changeover/p2",
+      "y": 90
+    },
+    "facing=east,locked=true,position=2": {
+      "model": "powergrid_modernized:block/rotary_changeover/p2_locked",
+      "y": 90
+    },
+    "facing=south,locked=false,position=0": {
+      "model": "powergrid_modernized:block/rotary_changeover/p0",
+      "y": 180
+    },
+    "facing=south,locked=true,position=0": {
+      "model": "powergrid_modernized:block/rotary_changeover/p0_locked",
+      "y": 180
+    },
+    "facing=south,locked=false,position=1": {
+      "model": "powergrid_modernized:block/rotary_changeover/p1",
+      "y": 180
+    },
+    "facing=south,locked=true,position=1": {
+      "model": "powergrid_modernized:block/rotary_changeover/p1_locked",
+      "y": 180
+    },
+    "facing=south,locked=false,position=2": {
+      "model": "powergrid_modernized:block/rotary_changeover/p2",
+      "y": 180
+    },
+    "facing=south,locked=true,position=2": {
+      "model": "powergrid_modernized:block/rotary_changeover/p2_locked",
+      "y": 180
+    },
+    "facing=west,locked=false,position=0": {
+      "model": "powergrid_modernized:block/rotary_changeover/p0",
+      "y": 270
+    },
+    "facing=west,locked=true,position=0": {
+      "model": "powergrid_modernized:block/rotary_changeover/p0_locked",
+      "y": 270
+    },
+    "facing=west,locked=false,position=1": {
+      "model": "powergrid_modernized:block/rotary_changeover/p1",
+      "y": 270
+    },
+    "facing=west,locked=true,position=1": {
+      "model": "powergrid_modernized:block/rotary_changeover/p1_locked",
+      "y": 270
+    },
+    "facing=west,locked=false,position=2": {
+      "model": "powergrid_modernized:block/rotary_changeover/p2",
+      "y": 270
+    },
+    "facing=west,locked=true,position=2": {
+      "model": "powergrid_modernized:block/rotary_changeover/p2_locked",
+      "y": 270
+    }
+  }
+}

@@ -440,6 +440,26 @@ the bottom edge; the handle throws all three at once. Handle up is closed (on), 
 Goggles show open or closed, the lockout, and the conduit on the knockouts. Placed like a
 breaker panel: back on the wall you click, or facing you on a floor or ceiling.
 
+### Rotary isolation switches
+
+Two enclosures with the red knob on a yellow plate, both **four pole**: L1, L2, L3 and N thrown
+together, so a three-phase load with its neutral is isolated entire.
+
+- **Rotary Isolator**: two positions, OFF and ON. A Line lug per pole on the top edge and a Load
+  lug on the bottom; OFF opens all four. The knob lies flat at OFF and stands up at ON.
+- **Rotary Changeover Switch**: three positions, 1 - OFF - 2, the way a generator is brought in.
+  **Source 1** lugs on the top edge, **Source 2** lugs up the side (the viewer's left), **Load**
+  lugs on the bottom. Position 1 feeds the load from source 1, position 2 from source 2, and OFF
+  between them from neither; the two sources are never joined. The knob leans left for 1, stands
+  up at OFF and leans right for 2.
+
+Right-click with an empty hand to turn the knob one position clockwise, round again past the end.
+Two knockouts on the top edge and two on the bottom (and two on the changeover's side) take
+conduit up to 2"; shift-right-click with an empty hand opens the splice editor, where the lugs
+are the points, named by pole and group. Hanging wire lands straight on the lugs. A **Breaker
+Lockout** goes on at OFF only and freezes the knob until it is shift-clicked off. Goggles show
+the position and the lockout. Placed like a disconnect: back on the wall you click.
+
 ---
 
 ### Flexible Conduit
