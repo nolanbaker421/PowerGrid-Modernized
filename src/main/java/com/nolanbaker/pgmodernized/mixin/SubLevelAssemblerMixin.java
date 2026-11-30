@@ -2,6 +2,8 @@ package com.nolanbaker.pgmodernized.mixin;
 
 import com.nolanbaker.pgmodernized.conduit.ConductorEntity;
 import com.nolanbaker.pgmodernized.conduit.ConduitRunEntity;
+import com.nolanbaker.pgmodernized.network.Cat6BlockWireEntity;
+import com.nolanbaker.pgmodernized.network.Cat6WireEntity;
 import com.nolanbaker.pgmodernized.util.BodyRider;
 import dev.ryanhcode.sable.api.SubLevelAssemblyHelper;
 import net.minecraft.core.BlockPos;
@@ -21,15 +23,14 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.UUID;
 
 /**
  * Power Grid moves the wires of blocks a ship is assembled from, or taken apart into, by walking
- * its electrical networks: every wire that carries current. A conduit run or a Cat6 route carries
- * none itself (the conductors inside do), so Power Grid never sees it, its endpoints stay behind
+ * its electrical networks: every wire that carries current. A conduit run or a Cat6 cable carries
+ * none itself (the conductors inside a run do), so Power Grid never sees it, its endpoints stay behind
  * when the blocks move, and the run comes down when the old blocks go. This does for those runs
  * what Power Grid does for its wires, at the same moment: their endpoints are offset into the new
  * coordinates and their legs turned with the blocks, and the entities themselves are set down at
@@ -53,16 +54,37 @@ public class SubLevelAssemblerMixin {
                     if(wire instanceof BodyRider && !(wire instanceof ConductorEntity) && !wire.isRemoved())
                         runs.add(wire);
         }
-        if(runs.isEmpty())
-            return;
-        // The conductors of the moving runs, wherever they stand: Create Aeronautics has already carried them off their run on disassembly.
-        var runIds = new HashSet<UUID>();
-        for(var wire : runs)
-            runIds.add(wire.getUUID());
+        // Cat6 cables hang or run between network jacks, which the electrical behaviours know nothing
+        // of, and the conductors of a moving run may already stand far from it (Create Aeronautics
+        // carries every entity off a ship before it takes the blocks down): one pass over the level.
         var conductors = new HashMap<UUID, List<ConductorEntity>>();
-        for(var entity : level.getAllEntities())
-            if(entity instanceof ConductorEntity conductor && !conductor.isRemoved() && runIds.contains(conductor.runId()))
+        var cables = new ArrayList<BaseWireEntity>();
+        for(var entity : level.getAllEntities()) {
+            if(entity.isRemoved())
+                continue;
+            if(entity instanceof ConductorEntity conductor)
                 conductors.computeIfAbsent(conductor.runId(), k -> new ArrayList<>()).add(conductor);
+            else if(entity instanceof Cat6WireEntity || entity instanceof Cat6BlockWireEntity)
+                cables.add((BaseWireEntity) entity);
+        }
+        for(var cable : cables) {
+            var a = cable.getEndpoint1();
+            var b = cable.getEndpoint2();
+            boolean moveA = a != null && a.shouldMove(level, positions) == IWireEndpoint.MoveAction.MOVE;
+            boolean moveB = b != null && b.shouldMove(level, positions) == IWireEndpoint.MoveAction.MOVE;
+            if(!moveA && !moveB)
+                continue;
+            if(cable instanceof Cat6BlockWireEntity) {
+                // Carried like a conduit run below; one with a jack that stays behind comes down as it always did.
+                if(moveA && moveB)
+                    runs.add(cable);
+                continue;
+            }
+            // A hanging cable's ends move each on their own; it hangs itself anew from them every tick.
+            cable.dropWire();
+            cable.sublevelMove(moveA ? a.makeOffset(level, transform) : a, moveB ? b.makeOffset(level, transform) : b);
+            cable.sublevelRotate(transform.getRotation());
+        }
         for(var wire : runs) {
             var a = wire.getEndpoint1();
             var b = wire.getEndpoint2();
@@ -132,8 +154,8 @@ public class SubLevelAssemblerMixin {
     /** A run or conductor starts within this many blocks of the box it leaves. */
     private static final double NEAR_END = 3;
 
-    /** A block end outside the moved blocks stays put; an end on another run moves with it. */
+    /** A block or jack end outside the moved blocks stays put; an end on another run moves with it. */
     private static boolean stays(ServerLevel level, IWireEndpoint endpoint, Iterable<BlockPos> positions) {
-        return endpoint instanceof BlockWireEndpoint && endpoint.shouldMove(level, positions) != IWireEndpoint.MoveAction.MOVE;
+        return endpoint.shouldMove(level, positions) == IWireEndpoint.MoveAction.STAY;
     }
 }

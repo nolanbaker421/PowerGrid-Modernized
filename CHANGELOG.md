@@ -4,6 +4,20 @@ Every release of PowerGrid: Modernized, newest first. Versions follow the jar na
 `powergrid-modernized-mc1.21.1-<version>.jar`. The user guide in `docs/USER_GUIDE.md` describes
 each feature in full; this file says what changed and when.
 
+## 0.112.7 — 2026-11-29
+
+### Fixed
+- Cat6 cables, hanging and routed through blocks alike, now survive a ship being made or taken
+  apart (GitHub #9, follow-up). Their ends sit on network jacks, which Power Grid's electrical
+  behaviours never list, so neither Power Grid's assembler hook nor the mod's found them, and the
+  old jack took them down. The hook now asks every cable in the level whether its jacks move: a
+  routed cable whose two jacks both move is carried like a conduit run; a hanging cable has each
+  end moved on its own and hangs itself anew, so one strung from a ship to the ground keeps
+  following the ship as Power Grid's own wires do. A cable whose ends were just moved ignores the
+  old jack going away. Needs testing: a hanging cable between two jacks on a ship, one from the
+  ship to the ground, and a routed cable between two jacks on the ship, through assembly,
+  sailing and disassembly, with the network traffic checked on each.
+
 ## 0.112.6 — 2026-11-29
 
 ### Fixed

@@ -166,7 +166,8 @@ public class Cat6BlockWireEntity extends BlockWireEntity implements ICat6Cable, 
 
     @Override
     public void jackLost(BlockPos jackPos) {
-        if(isRemoved() || level().isClientSide)
+        // Assembly or disassembly: the old jack goes but the cable's ends already point at the new one.
+        if(isRemoved() || level().isClientSide || sublevelMove)
             return;
         // Drops the segment touching that jack and keeps the rest of the run.
         if(ICat6Cable.endOn(endpoint2, jackPos, -1))

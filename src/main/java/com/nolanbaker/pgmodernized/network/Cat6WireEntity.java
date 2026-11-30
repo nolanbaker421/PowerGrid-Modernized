@@ -97,6 +97,9 @@ public class Cat6WireEntity extends HangingWireEntity implements ICat6Cable {
 
     @Override
     public void jackLost(BlockPos jackPos) {
+        // Assembly or disassembly: the old jack goes but the cable's ends already point at the new one.
+        if(sublevelMove)
+            return;
         if(!isRemoved() && !level().isClientSide)
             kill(); // a hanging cable needs both ends
     }
