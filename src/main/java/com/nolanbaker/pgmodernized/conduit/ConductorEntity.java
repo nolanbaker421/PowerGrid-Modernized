@@ -243,11 +243,27 @@ public class ConductorEntity extends BlockWireEntity implements BodyRider {
         return ride;
     }
 
-    /** Assembly or disassembly moved this run's endpoints (Power Grid) and the entity (Sable): the ride lets go and finds the body again. */
+    /** Game tick on which assembly or disassembly last moved, and last turned, this conductor: Power Grid's hook and the mod's both reach for it, and the second must not do it twice. */
+    private long movedOnTick = Long.MIN_VALUE, rotatedOnTick = Long.MIN_VALUE;
+
+    /** Assembly or disassembly moved this conductor's ends: the ride lets go and finds the body again from where the conductor now stands. */
     @Override
-    public void sublevelMove(org.patryk3211.powergrid.electricity.wire.IWireEndpoint a, org.patryk3211.powergrid.electricity.wire.IWireEndpoint b) {
+    public void sublevelMove(IWireEndpoint a, IWireEndpoint b) {
+        long now = level().getGameTime();
+        if(movedOnTick == now)
+            return;
+        movedOnTick = now;
         super.sublevelMove(a, b);
         ride.reset(this);
+    }
+
+    @Override
+    public void sublevelRotate(net.minecraft.world.level.block.Rotation rotation) {
+        long now = level().getGameTime();
+        if(rotatedOnTick == now)
+            return;
+        rotatedOnTick = now;
+        super.sublevelRotate(rotation);
     }
 
     @Override

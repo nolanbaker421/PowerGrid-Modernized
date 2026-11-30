@@ -9,6 +9,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.patryk3211.powergrid.electricity.base.ElectricBehaviour;
+import org.patryk3211.powergrid.electricity.sim.special.TransmissionLinePart;
 import org.patryk3211.powergrid.electricity.wire.BaseWireEntity;
 import org.patryk3211.powergrid.electricity.wire.BlockWireEndpoint;
 import org.patryk3211.powergrid.electricity.wire.BlockWireEntity;
@@ -18,7 +19,12 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.UUID;
 
 /**
  * Power Grid moves the wires of blocks a ship is assembled from, or taken apart into, by walking
@@ -47,6 +53,16 @@ public class SubLevelAssemblerMixin {
                     if(wire instanceof BodyRider && !(wire instanceof ConductorEntity) && !wire.isRemoved())
                         runs.add(wire);
         }
+        if(runs.isEmpty())
+            return;
+        // The conductors of the moving runs, wherever they stand: Create Aeronautics has already carried them off their run on disassembly.
+        var runIds = new HashSet<UUID>();
+        for(var wire : runs)
+            runIds.add(wire.getUUID());
+        var conductors = new HashMap<UUID, List<ConductorEntity>>();
+        for(var entity : level.getAllEntities())
+            if(entity instanceof ConductorEntity conductor && !conductor.isRemoved() && runIds.contains(conductor.runId()))
+                conductors.computeIfAbsent(conductor.runId(), k -> new ArrayList<>()).add(conductor);
         for(var wire : runs) {
             var a = wire.getEndpoint1();
             var b = wire.getEndpoint2();
@@ -55,17 +71,44 @@ public class SubLevelAssemblerMixin {
                 continue;
             var oldA = a.getExactPosition(level);
             var oldB = b.getExactPosition(level);
+            var oldAPos = a instanceof BlockWireEndpoint block ? block.getPos() : null;
+            var oldBPos = b instanceof BlockWireEndpoint block ? block.getPos() : null;
             wire.sublevelMove(a.makeOffset(level, transform), b.makeOffset(level, transform));
             wire.sublevelRotate(transform.getRotation());
             carry(wire, transform, oldA, oldB);
             if(wire instanceof ConduitRunEntity run)
-                // Power Grid moves the conductors' ends and turns their legs; their place in the world is ours to move.
-                for(var conductor : run.conductors())
-                    if(!conductor.isRemoved()) {
-                        carry(conductor, transform, oldA, oldB);
-                        conductor.runMoved(run);
-                    }
+                for(var conductor : conductors.getOrDefault(run.getUUID(), List.of())) {
+                    moveConductor(level, transform, conductor, oldAPos, oldBPos);
+                    carry(conductor, transform, oldA, oldB);
+                    conductor.runMoved(run);
+                }
         }
+    }
+
+    /**
+     * Power Grid's own hook moves a conductor's ends and turns its legs, but only while it can see
+     * the conductor's wire in its networks. A conductor Create Aeronautics has just teleported out
+     * of a ship's plot had its wire unloaded by that teleport, so Power Grid passes it over and the
+     * old box takes it down. Any conductor whose ends still sit on the run's old boxes is moved
+     * here; one Power Grid already moved is left alone, and the conductor itself refuses a second
+     * move in the same tick, whichever hook comes first.
+     */
+    private static void moveConductor(ServerLevel level, SubLevelAssemblyHelper.AssemblyTransform transform, ConductorEntity conductor, @Nullable BlockPos oldAPos, @Nullable BlockPos oldBPos) {
+        var c1 = conductor.getEndpoint1();
+        var c2 = conductor.getEndpoint2();
+        if(!(c1 instanceof BlockWireEndpoint first) || c2 == null)
+            return;
+        boolean atOldEnds = first.getPos().equals(oldAPos) || first.getPos().equals(oldBPos);
+        if(!atOldEnds)
+            return;
+        if(conductor.getWire() instanceof TransmissionLinePart part) {
+            conductor.dropWire();
+            part.remove();
+        } else {
+            conductor.dropWire();
+        }
+        conductor.sublevelMove(c1.makeOffset(level, transform), c2.makeOffset(level, transform));
+        conductor.sublevelRotate(transform.getRotation());
     }
 
     /**

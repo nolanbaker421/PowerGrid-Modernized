@@ -4,6 +4,19 @@ Every release of PowerGrid: Modernized, newest first. Versions follow the jar na
 `powergrid-modernized-mc1.21.1-<version>.jar`. The user guide in `docs/USER_GUIDE.md` describes
 each feature in full; this file says what changed and when.
 
+## 0.112.6 — 2026-11-29
+
+### Fixed
+- Wire pulled through conduit now survives a ship being taken apart (GitHub #9, follow-up).
+  Create Aeronautics teleports every entity out of the ship's plot before the blocks move, and
+  Power Grid treats that teleport as the wire's chunk unloading: the conductor's electrical wire is
+  set aside, so Power Grid's own assembler hook no longer sees the conductor, never moves its ends,
+  and the old box takes it down. The mod's hook now moves any conductor whose ends still sit on the
+  run's old boxes, wherever the conductor itself now stands, and a conductor refuses a second move
+  or turn in the same tick, so it is handled exactly once whichever hook reaches it first. Needs
+  testing: assemble with wire pulled through conduit, sail, disassemble; the wire should still be
+  in the conduit and the lights it feeds should work.
+
 ## 0.112.5 — 2026-11-29
 
 ### Fixed
