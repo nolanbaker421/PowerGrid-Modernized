@@ -406,25 +406,44 @@ def blank_and_lock():
 
 
 def gfci_assets():
-    """The single-pole GFCI breaker: the 50 A breaker with a yellow test button, and its recipe."""
-    img = canvas(16, 16)
-    black = (0x1c, 0x1c, 0x1c)
-    fill(img, 0, 3, 16, 13, black)
-    fill(img, 0, 3, 16, 4, shade(black, 1.8))
-    fill(img, 0, 12, 16, 13, shade(black, 0.5))
-    fill(img, 1, 5, 15, 11, (0x2e, 0x2e, 0x2e))
-    fill(img, 11, 4, 15, 12, (0x11, 0x11, 0x11))
-    fill(img, 12, 6, 14, 10, (0x3c, 0x3c, 0x3c))
-    fill(img, 12, 7, 13, 9, (0xe8, 0xe8, 0xe8))
-    text(img, 1, 6, "50", (0xe8, 0xe8, 0xe8))
-    fill(img, 8, 6, 10, 10, (0xe8, 0xd0, 0x20))                 # the test button
-    write_png(os.path.join(ASSETS, "textures", "item", "breaker_50a_gfci.png"), img)
-    dump(os.path.join(ASSETS, "models", "item", "breaker_50a_gfci.json"), {
-        "parent": "minecraft:item/generated",
-        "textures": {"layer0": "%s:item/breaker_50a_gfci" % MOD},
-    })
-    recipe_shapeless("breaker_50a_gfci", [{"item": "%s:breaker_50a" % MOD}, {"tag": "c:dusts/redstone"}, {"tag": "c:nuggets/copper"}], 1,
-                     {"items": "%s:breaker_50a" % MOD})
+    """The GFCI breakers, one, two and three poles: the 50 A breaker of that pole count with a yellow test button, and their recipes."""
+    for poles in (1, 2, 3):
+        base = breaker_item_texture(50, poles)       # writes the plain breaker's icon again, unchanged
+        src = os.path.join(ASSETS, "textures", "item", base + ".png")
+        name = "breaker_50a_gfci" if poles == 1 else "breaker_50a_%dp_gfci" % poles
+        img = canvas(16, 16)
+        black = (0x1c, 0x1c, 0x1c)
+        if poles == 1:
+            fill(img, 0, 3, 16, 13, black)
+            fill(img, 0, 3, 16, 4, shade(black, 1.8))
+            fill(img, 0, 12, 16, 13, shade(black, 0.5))
+            fill(img, 1, 5, 15, 11, (0x2e, 0x2e, 0x2e))
+            fill(img, 11, 4, 15, 12, (0x11, 0x11, 0x11))
+            fill(img, 12, 6, 14, 10, (0x3c, 0x3c, 0x3c))
+            fill(img, 12, 7, 13, 9, (0xe8, 0xe8, 0xe8))
+            text(img, 1, 6, "50", (0xe8, 0xe8, 0xe8))
+            fill(img, 8, 6, 10, 10, (0xe8, 0xd0, 0x20))         # the test button
+        else:
+            height = 14 // poles
+            for p in range(poles):
+                y1 = 1 + p * height
+                fill(img, 0, y1, 16, y1 + height, black)
+                fill(img, 0, y1, 16, y1 + 1, shade(black, 1.8))
+                fill(img, 0, y1 + height - 1, 16, y1 + height, shade(black, 0.5))
+                fill(img, 1, y1 + 1, 10, y1 + height - 1, (0x2e, 0x2e, 0x2e))
+            fill(img, 11, 1, 15, 15, (0x11, 0x11, 0x11))
+            fill(img, 12, 3, 14, 13, (0x3c, 0x3c, 0x3c))
+            fill(img, 12, 7, 13, 9, (0xe8, 0xe8, 0xe8))
+            text(img, 1, 2, "50", (0xe8, 0xe8, 0xe8))
+            text(img, 1, 9, "%dP" % poles, (0xe8, 0xc8, 0x60))
+            fill(img, 8, 6, 10, 10, (0xe8, 0xd0, 0x20))         # the test button over the tie
+        write_png(os.path.join(ASSETS, "textures", "item", name + ".png"), img)
+        dump(os.path.join(ASSETS, "models", "item", name + ".json"), {
+            "parent": "minecraft:item/generated",
+            "textures": {"layer0": "%s:item/%s" % (MOD, name)},
+        })
+        recipe_shapeless(name, [{"item": "%s:%s" % (MOD, base)}, {"tag": "c:dusts/redstone"}, {"tag": "c:nuggets/copper"}], 1,
+                         {"items": "%s:%s" % (MOD, base)})
 
 
 def breaker_item_models():

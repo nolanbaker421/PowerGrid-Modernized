@@ -1365,6 +1365,8 @@
   "powergrid.gui.fire_alarm.hint": "Arrows set a device's zone; Find outlines its box in the world; Remove drops a missing device; Drill sounds the alarm with no device; a PLC reads a zone as FA.Z1",
   "powergrid.gui.fire_alarm.networked": "On the network: a controls cabinet reads it as FA tags",
   "item.powergrid_modernized.breaker_50a_gfci": "1-50 A GFCI Breaker",
+  "item.powergrid_modernized.breaker_50a_2p_gfci": "1-50 A 2-Pole GFCI Breaker",
+  "item.powergrid_modernized.breaker_50a_3p_gfci": "1-50 A 3-Pole GFCI Breaker",
   "powergrid.breaker.gfci": "Also trips when %1$s mA comes home on the panel's ground",
   "powergrid.gui.breaker_panel.gfci": "GFCI",
   "powergrid.breaker_panel.ground": "Ground",

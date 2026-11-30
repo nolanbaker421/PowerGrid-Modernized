@@ -1213,7 +1213,7 @@ public class BreakerPanelBlockEntity extends ElectricBlockEntity implements IHav
         public ItemStack item() {
             if(blank || frame == null)
                 return ModItems.blank();
-            return gfci ? ModItems.BREAKER_GFCI.asStack() : ModItems.breaker(frame, poles);
+            return gfci ? ModItems.gfciBreaker(poles) : ModItems.breaker(frame, poles);
         }
 
         public void clear() {

@@ -4,6 +4,16 @@ Every release of PowerGrid: Modernized, newest first. Versions follow the jar na
 `powergrid-modernized-mc1.21.1-<version>.jar`. The user guide in `docs/USER_GUIDE.md` describes
 each feature in full; this file says what changed and when.
 
+## 0.112.0 — 2026-11-29
+
+### Added
+- 2-Pole and 3-Pole GFCI Breakers, 1-50 A: the one load neutral point sits on the head space and
+  the breaker sums what goes out on every pole against what comes back, so a 240 V load with a
+  neutral or a three-phase one is protected as a whole. Made like the single-pole one from the
+  2-pole and 3-pole breakers (GitHub #6).
+- The guide's Controls Cabinet and HMI sections open with a numbered first-cabinet and
+  first-screen walkthrough and a list of the usual reasons nothing happens (GitHub #4, #8).
+
 ## 0.111.4 — 2026-11-29
 
 ### Fixed

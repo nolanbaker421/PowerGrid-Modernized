@@ -284,11 +284,24 @@ public class ModItems {
     public static final Map<Integer, Map<BreakerFrame, ItemEntry<BreakerItem>>> BREAKERS;
 
     /** Blank filler plate for an unused space. */
-    /** A single-pole 1-50 A breaker that also trips on ground-fault current. */
+    /** 1-50 A breakers that also trip on ground-fault current: one, two and three poles, the load neutral on the breaker. */
     public static final ItemEntry<BreakerItem> BREAKER_GFCI = REGISTRATE.item("breaker_50a_gfci", p -> new BreakerItem(p, BreakerFrame.F50, 1, true))
             .model(NonNullBiConsumer.noop())
             .lang("1-50 A GFCI Breaker")
             .register();
+    public static final ItemEntry<BreakerItem> BREAKER_GFCI_2P = REGISTRATE.item("breaker_50a_2p_gfci", p -> new BreakerItem(p, BreakerFrame.F50, 2, true))
+            .model(NonNullBiConsumer.noop())
+            .lang("1-50 A 2-Pole GFCI Breaker")
+            .register();
+    public static final ItemEntry<BreakerItem> BREAKER_GFCI_3P = REGISTRATE.item("breaker_50a_3p_gfci", p -> new BreakerItem(p, BreakerFrame.F50, 3, true))
+            .model(NonNullBiConsumer.noop())
+            .lang("1-50 A 3-Pole GFCI Breaker")
+            .register();
+
+    /** The GFCI breaker item of that pole count. */
+    public static ItemStack gfciBreaker(int poles) {
+        return (poles >= 3 ? BREAKER_GFCI_3P : poles == 2 ? BREAKER_GFCI_2P : BREAKER_GFCI).asStack();
+    }
     public static final ItemEntry<BreakerItem> BREAKER_BLANK = REGISTRATE.item("breaker_blank", BreakerItem::new)
             .model(NonNullBiConsumer.noop())
             .lang("Breaker Blank")

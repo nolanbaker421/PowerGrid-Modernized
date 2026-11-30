@@ -54,7 +54,7 @@ regular build.
 | Breakers 1-50, 51-200, 201-400, 401-800 A | Plug-on breaker frames; the trip rating is set with a wrench once installed |
 | Breaker Blank | Filler plate for an unused space |
 | Breaker Lockout | Hasp that freezes a breaker handle |
-| 1-50 A GFCI Breaker | Single-pole breaker whose load neutral lands on it; trips when 50 mA goes out and does not come back |
+| 1-50 A GFCI Breaker, 2-Pole, 3-Pole | Breakers whose load neutral lands on them; trip when 50 mA goes out on the poles and does not come back |
 | Rectifier | Six-pulse diode bridge: three-phase (or single-phase) AC in, smoothed DC out |
 | Capacitor Bank | Three capacitors in delta on a handle, for power factor correction |
 | Three-Phase Pump, Pump Stage | Power Grid's pump on a three-phase motor; stages bolt on for more reach (AC build) |
@@ -634,7 +634,13 @@ breaker with a second point in the editor, **Circuit n N**, beside its circuit p
 circuit's neutral lands there, on the breaker, and the breaker carries it to the bar. On top of
 its overcurrent curve it trips whenever 50 mA or more goes out on its hot and does not come back
 on that neutral, which is what a fault to ground looks like, and also what a neutral landed on the
-bar instead of the breaker looks like, so land it on the breaker. Ground is never part of it, as
+bar instead of the breaker looks like, so land it on the breaker. The **2-Pole** and **3-Pole
+GFCI Breakers** (the 2-pole and 3-pole 1-50 A breakers, the same way) do the same across their
+poles: the one neutral point sits on the head space, and the breaker sums what goes out on every
+pole against what comes back on that neutral, so a 240 V load with a neutral, or a three-phase
+one, is protected as a whole. A balanced load with no neutral conductor reads zero and never
+trips on the fault test, as on the real thing; use one for the overcurrent protection and the
+test when a neutral is run. Ground is never part of it, as
 on the real thing; a panel's ground current is only shown in goggles. Breakers from before 0.80.0
 need their neutrals moved onto the breaker, or they trip under load.
 
@@ -2066,6 +2072,44 @@ machine. It mounts on a wall like the CT cabinet, has twelve conduit knockouts (
 bottom, two each side) and one Cat6 jack on the left side, as you face the door, that puts the whole cabinet on the
 computer network as `powergrid_controls`.
 
+**Your first cabinet, in order.** The rest of this section is a reference; this is the path.
+
+1. Put the cabinet on a wall. Bring a run of conduit from a breaker panel to one of its
+   knockouts and pull a hot and a neutral through. Sneak-right-click the door with an empty hand
+   for the splice editor and land the hot on **Line** and the neutral on **Neutral**, as in any
+   box.
+2. Right-click the cabinet with a **24 V Power Supply** module. It goes on the rail. Goggles on
+   the cabinet should now say the bus is powered; if they say it is not, the breaker is off or
+   the splices are wrong. Nothing below works until this reads powered.
+3. Right-click the cabinet with an **8-Channel Input** module and then an **8-Channel Output**
+   module. They take the next free rail slots: slot 2 and slot 3.
+4. Right-click a door cell with a **Momentary Button**, and another cell with a **Pilot Light**.
+   Each wires itself to the first free channel of the first module that fits it: the button to
+   input 2.1, the light to output 3.1. Open the cabinet's screen (empty hand on the door, off a
+   device) to see those assignments, and change them with the arrows if you like.
+5. Right-click the cabinet with a **PLC Module**. In the cabinet's screen, open the PLC. Put
+   down a **Tag** block and set its name to `X2.1` (input module in slot 2, channel 1), a **Set
+   tag** block set to `Y3.1` (output module in slot 3, channel 1), and drag a wire from the
+   Tag's output pin to the Set tag's input pin. Press **Apply**. The top bar says "PLC running";
+   if it says "PLC: no blocks", the program did not apply.
+6. Press the button on the door. The light comes on while it is held. That is the whole loop:
+   door device to input channel, program, output channel to door device. Everything else in
+   this section is more of the same with other modules and other blocks.
+
+**When it does not work.**
+
+- *Goggles say unpowered*: no power supply on the rail, or less than 50 V between Line and
+  Neutral. Check the breaker and the splices.
+- *The screen shows no modules*: the modules are not on the rail. Right-click the **cabinet**
+  with the module, not a door cell; door cells take devices.
+- *The PLC sees nothing*: the bus is unpowered, or the tag names do not match the slots. Count
+  the rail from the first slot: `X2.1` is slot 2, channel 1, whatever the module's kind.
+- *An HMI finds no cabinet*: its Cat6 is not on the cabinet's jack (either jack will do), or the
+  cable is broken somewhere between. A switch in between is fine.
+- *A drive does not answer the PLC*: the drive is not on the cabinet's **internal** jack's
+  network, or the cabinet's PLC port was used by mistake (that port is for computers watching
+  the PLC, and sees nothing behind it).
+
 - **The rail** takes six modules, fitted by right-clicking the cabinet with one: a **24 V Power
   Supply** (the bus is live while it sees at least 50 V between the cabinet's Line and Neutral
   terminals; without one nothing works), **8-Channel Input** modules, **8-Channel Output**
@@ -2241,6 +2285,17 @@ A flat screen one block wide, two pixels deep, with a Cat6 jack under its right 
 Cat6 from the jack to a controls cabinet, on its PLC port or its internal port, and the panel
 finds the cabinet over the cable and shows that PLC's tags the way you lay them out. No
 computer, no program: the panel reads and writes tags directly.
+
+**Your first screen, in order.** Have the cabinet from the start of section 20 running.
+
+1. Put the panel on a wall and run a Cat6 from the jack under its right corner to the cabinet's
+   jack. Goggles on the panel should name the cabinet; if not, the cable does not reach it.
+2. Sneak-right-click the screen for the editor. Pick **Lamp** at the top, click a cell, and on
+   the right set its tag to `Y3.1`. Pick **Button**, click another cell, set its tag to `N1`
+   and leave it momentary. Press **Apply**.
+3. In the PLC, add an **Or** block: wire the `X2.1` Tag into one input and a new Tag `N1` into
+   the other, and its output into the `Y3.1` Set tag. Apply. Now the door button or the screen
+   button lights the light, and the lamp on the screen shows it either way.
 
 - **Bigger screens.** Panels placed flush on one wall, facing the same way, join into one
   screen the way OpenComputers screens do: a row of panels becomes one wide screen, and rows
