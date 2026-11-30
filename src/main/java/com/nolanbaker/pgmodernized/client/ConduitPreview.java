@@ -2,6 +2,8 @@ package com.nolanbaker.pgmodernized.client;
 
 import com.nolanbaker.pgmodernized.util.BodySpace;
 import com.mojang.blaze3d.vertex.PoseStack;
+import dev.ryanhcode.sable.companion.SableCompanion;
+import org.joml.Quaternionf;
 import com.nolanbaker.pgmodernized.conduit.ConduitConnection;
 import com.nolanbaker.pgmodernized.conduit.ConduitItem;
 import com.nolanbaker.pgmodernized.conduit.ConduitSupply;
@@ -256,9 +258,10 @@ public final class ConduitPreview {
         var buffer = DefaultSuperRenderTypeBuffer.getInstance();
         var matrixStack = event.getPoseStack();
         var cameraPos = event.getCamera().getPosition();
+        float partialTick = event.getPartialTick().getGameTimeDeltaPartialTick(true);
         if(directFrom != null && directTo != null && item != null) {
             matrixStack.pushPose();
-            matrixStack.translate(directFrom.x - cameraPos.x, directFrom.y - cameraPos.y, directFrom.z - cameraPos.z);
+            anchor(matrixStack, directFrom, cameraPos, partialTick);
             TubeDraw.straight(matrixStack.last(), TubeDraw.translucentBuffer(buffer), LightTexture.FULL_BRIGHT, OK, Vec3.ZERO, directTo.subtract(directFrom), item.wireThickness());
             matrixStack.popPose();
             buffer.draw();
@@ -266,7 +269,7 @@ public final class ConduitPreview {
         }
         if(concealed != null && item != null) {
             matrixStack.pushPose();
-            matrixStack.translate(origin.x - cameraPos.x, origin.y - cameraPos.y, origin.z - cameraPos.z);
+            anchor(matrixStack, origin, cameraPos, partialTick);
             XrayDraw.legs(matrixStack.last().pose(), XrayDraw.buffer(buffer), Vec3.ZERO, concealed, item.wireThickness() / 2, OK & 0xFFFFFF, 0x90);
             matrixStack.popPose();
             buffer.draw();
@@ -275,7 +278,7 @@ public final class ConduitPreview {
         if(trace == null || trace.getSecond() == null)
             return;
         matrixStack.pushPose();
-        matrixStack.translate(origin.x - cameraPos.x, origin.y - cameraPos.y, origin.z - cameraPos.z);
+        anchor(matrixStack, origin, cameraPos, partialTick);
         var consumer = buffer.getBuffer(RenderType.entityTranslucent(item.texture()));
         var points = trace.getSecond();
         int color = points.reachedTarget() ? OK : BAD;
@@ -290,5 +293,23 @@ public final class ConduitPreview {
         }
         matrixStack.popPose();
         buffer.draw();
+    }
+
+    /**
+     * Puts the pose at {@code anchor}, relative to the camera. A point on a Sable body is in the
+     * body's own coordinates: the pose goes where the body holds that point this frame and turns
+     * with it, as the laid runs are drawn.
+     */
+    private static void anchor(PoseStack matrixStack, Vec3 anchor, Vec3 cameraPos, float partialTick) {
+        var body = SableCompanion.INSTANCE.getContainingClient(anchor);
+        if(body == null) {
+            matrixStack.translate(anchor.x - cameraPos.x, anchor.y - cameraPos.y, anchor.z - cameraPos.z);
+            return;
+        }
+        var pose = body.renderPose(partialTick);
+        var where = pose.transformPosition(anchor);
+        var q = pose.orientation();
+        matrixStack.translate(where.x - cameraPos.x, where.y - cameraPos.y, where.z - cameraPos.z);
+        matrixStack.mulPose(new Quaternionf((float) q.x(), (float) q.y(), (float) q.z(), (float) q.w()));
     }
 }

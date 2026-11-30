@@ -4,6 +4,23 @@ Every release of PowerGrid: Modernized, newest first. Versions follow the jar na
 `powergrid-modernized-mc1.21.1-<version>.jar`. The user guide in `docs/USER_GUIDE.md` describes
 each feature in full; this file says what changed and when.
 
+## 0.112.2 — 2026-11-29
+
+### Fixed
+- Conduit on Sable ships, second pass (GitHub #9). Runs did not survive assembling or
+  disassembling a ship, and placing on a ship showed no preview.
+  - Power Grid carries only wires that carry current when a ship is made or taken apart; a
+    conduit run, a Cat6 route or a tray run carries none itself, so its ends were left behind and
+    the run came down with the old blocks. The mod now moves those runs' ends and turns their legs
+    with the blocks at the same moment, and a run whose ends were just moved is no longer taken
+    down by the old block going away. A run with one end off the ship still comes down.
+  - The placement preview on a ship is drawn where the ship holds that spot and turned with it,
+    for direct, concealed and traced runs alike; it was drawn at the ship's far-off plot
+    coordinates, out of sight.
+  Needs testing: lay runs with pulled conductors across a ship's deck, assemble, sail, disassemble;
+  check the runs, their wires and the lights they feed; place a run while aboard and watch the
+  preview.
+
 ## 0.112.1 — 2026-11-29
 
 ### Fixed

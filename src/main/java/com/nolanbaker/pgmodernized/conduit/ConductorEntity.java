@@ -163,6 +163,9 @@ public class ConductorEntity extends BlockWireEntity implements BodyRider {
 
     @Override
     public void endpointRemoved(IWireEndpoint endpoint) {
+        // Assembly or disassembly: the old block goes but the run's ends already point at the new one.
+        if(sublevelMove)
+            return;
         kill();
     }
 
