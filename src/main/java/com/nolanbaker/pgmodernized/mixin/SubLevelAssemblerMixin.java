@@ -6,6 +6,8 @@ import com.nolanbaker.pgmodernized.util.BodyRider;
 import dev.ryanhcode.sable.api.SubLevelAssemblyHelper;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
 import org.patryk3211.powergrid.electricity.base.ElectricBehaviour;
 import org.patryk3211.powergrid.electricity.wire.BaseWireEntity;
 import org.patryk3211.powergrid.electricity.wire.BlockWireEndpoint;
@@ -51,26 +53,41 @@ public class SubLevelAssemblerMixin {
             // A run still being laid, or one with a block end that stays behind, is not carried: it comes down as it always did.
             if(a == null || b == null || stays(level, a, positions) || stays(level, b, positions))
                 continue;
+            var oldA = a.getExactPosition(level);
+            var oldB = b.getExactPosition(level);
             wire.sublevelMove(a.makeOffset(level, transform), b.makeOffset(level, transform));
             wire.sublevelRotate(transform.getRotation());
-            carry(wire, transform);
+            carry(wire, transform, oldA, oldB);
             if(wire instanceof ConduitRunEntity run)
                 // Power Grid moves the conductors' ends and turns their legs; their place in the world is ours to move.
                 for(var conductor : run.conductors())
                     if(!conductor.isRemoved()) {
-                        carry(conductor, transform);
+                        carry(conductor, transform, oldA, oldB);
                         conductor.runMoved(run);
                     }
         }
     }
 
-    /** Sable moves hanging entities with the blocks and nothing else: the run's own place goes along here. */
-    private static void carry(BaseWireEntity wire, SubLevelAssemblyHelper.AssemblyTransform transform) {
-        wire.setPos(transform.apply(wire.position()));
-        wire.setOldPosAndRot();
+    /**
+     * The run's own place goes along with the blocks, unless something moved it already. Sable's
+     * assembly moves hanging entities and nothing else, so a run assembled into a ship still
+     * stands at its old end here. Create Aeronautics takes a ship apart by moving every entity in
+     * the ship's plot itself before it calls for the blocks, so such a run already stands in the
+     * world, far from its old ends, and moving it again would throw it away.
+     */
+    private static void carry(BaseWireEntity wire, SubLevelAssemblyHelper.AssemblyTransform transform, @Nullable Vec3 oldA, @Nullable Vec3 oldB) {
+        var at = wire.position();
+        boolean unmoved = oldA == null || oldB == null || at.distanceToSqr(oldA) < NEAR_END * NEAR_END || at.distanceToSqr(oldB) < NEAR_END * NEAR_END;
+        if(unmoved) {
+            wire.setPos(transform.apply(at));
+            wire.setOldPosAndRot();
+        }
         if(wire instanceof BlockWireEntity block)
             block.bakeBoundingBoxes();
     }
+
+    /** A run or conductor starts within this many blocks of the box it leaves. */
+    private static final double NEAR_END = 3;
 
     /** A block end outside the moved blocks stays put; an end on another run moves with it. */
     private static boolean stays(ServerLevel level, IWireEndpoint endpoint, Iterable<BlockPos> positions) {

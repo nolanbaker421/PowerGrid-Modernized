@@ -4,6 +4,17 @@ Every release of PowerGrid: Modernized, newest first. Versions follow the jar na
 `powergrid-modernized-mc1.21.1-<version>.jar`. The user guide in `docs/USER_GUIDE.md` describes
 each feature in full; this file says what changed and when.
 
+## 0.112.5 — 2026-11-29
+
+### Fixed
+- Conduit now survives a ship being taken apart, not only being made (GitHub #9, follow-up).
+  Create Aeronautics disassembles a ship by moving every entity in the ship's plot into the world
+  itself before it asks Sable to move the blocks; the mod's assembler hook then moved the runs a
+  second time and threw them far away. The hook now moves a run or conductor only when it still
+  stands at one of its old ends, which is the case on assembly and never on Aeronautics'
+  disassembly. Needs testing: assemble with conduit and wire aboard, sail, disassemble, and
+  check the runs, the wire and the lights at every step.
+
 ## 0.112.4 — 2026-11-29
 
 ### Fixed
