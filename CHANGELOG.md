@@ -4,6 +4,23 @@ Every release of PowerGrid: Modernized, newest first. Versions follow the jar na
 `powergrid-modernized-mc1.21.1-<version>.jar`. The user guide in `docs/USER_GUIDE.md` describes
 each feature in full; this file says what changed and when.
 
+## 0.112.8 — 2026-11-29
+
+### Fixed
+- Flexible conduit on Sable ships (GitHub #9, follow-up):
+  - A flex between two knockouts, and a whip from a run's end, now survive a ship being made or
+    taken apart. A whip only remembers the knockout it hangs to, which no hook ever moved, so it
+    hung to empty air where the block used to be; the hook now moves that memory with the block.
+    A flex, or a run whose whip reaches another body, has its two ends moved each on their own, so
+    one from a ship to the ground keeps following the ship.
+  - A whip can now be hung from the end of a rigid run to a knockout on a ship, or from a run on a
+    ship down to the ground; it was refused as reaching between bodies. The run closes on that
+    knockout as before, and the wire pulled through run and whip is routed in the run's own
+    coordinates, so a knockout on another body no longer sends it across the world.
+  Needs testing: a flex between two knockouts on a ship, one from a ship to the ground, a whip from
+  a ground run to a ship box and from a ship run to a ground box, each through assembly, sailing
+  and disassembly, with wire pulled through and the load checked.
+
 ## 0.112.7 — 2026-11-29
 
 ### Fixed

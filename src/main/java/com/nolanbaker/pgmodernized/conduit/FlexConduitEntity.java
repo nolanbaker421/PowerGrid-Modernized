@@ -65,6 +65,19 @@ public class FlexConduitEntity extends ConduitRunEntity {
         return entity;
     }
 
+    /** The knockout a whip from a run's end hangs to; null for a flex between two knockouts. */
+    @Nullable
+    public BlockWireEndpoint whipHub() {
+        return whipHub;
+    }
+
+    /** The knockout's block was carried onto or off a ship: hang to where it is now. Server side. */
+    public void setWhipHub(BlockWireEndpoint hub) {
+        whipHub = hub;
+        refreshEnds();
+        sendExtraData();
+    }
+
     /** The rigid run this whip hangs from, or null for a whip between two knockouts. */
     @Nullable
     public ConduitRunEntity whipRun() {

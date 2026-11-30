@@ -2,6 +2,7 @@ package com.nolanbaker.pgmodernized.mixin;
 
 import com.nolanbaker.pgmodernized.conduit.ConductorEntity;
 import com.nolanbaker.pgmodernized.conduit.ConduitRunEntity;
+import com.nolanbaker.pgmodernized.conduit.FlexConduitEntity;
 import com.nolanbaker.pgmodernized.network.Cat6BlockWireEntity;
 import com.nolanbaker.pgmodernized.network.Cat6WireEntity;
 import com.nolanbaker.pgmodernized.util.BodyRider;
@@ -59,6 +60,7 @@ public class SubLevelAssemblerMixin {
         // carries every entity off a ship before it takes the blocks down): one pass over the level.
         var conductors = new HashMap<UUID, List<ConductorEntity>>();
         var cables = new ArrayList<BaseWireEntity>();
+        var whips = new ArrayList<FlexConduitEntity>();
         for(var entity : level.getAllEntities()) {
             if(entity.isRemoved())
                 continue;
@@ -66,6 +68,15 @@ public class SubLevelAssemblerMixin {
                 conductors.computeIfAbsent(conductor.runId(), k -> new ArrayList<>()).add(conductor);
             else if(entity instanceof Cat6WireEntity || entity instanceof Cat6BlockWireEntity)
                 cables.add((BaseWireEntity) entity);
+            else if(entity instanceof FlexConduitEntity whip && whip.whipHub() != null)
+                whips.add(whip);
+        }
+        // A whip from a run's end only remembers the knockout it hangs to; when that block moves, so does the memory.
+        for(var whip : whips) {
+            var hub = whip.whipHub();
+            if(hub != null && hub.shouldMove(level, positions) == IWireEndpoint.MoveAction.MOVE
+                    && hub.makeOffset(level, transform) instanceof BlockWireEndpoint moved)
+                whip.setWhipHub(moved);
         }
         for(var cable : cables) {
             var a = cable.getEndpoint1();
@@ -88,20 +99,31 @@ public class SubLevelAssemblerMixin {
         for(var wire : runs) {
             var a = wire.getEndpoint1();
             var b = wire.getEndpoint2();
-            // A run still being laid, or one with a block end that stays behind, is not carried: it comes down as it always did.
-            if(a == null || b == null || stays(level, a, positions) || stays(level, b, positions))
+            if(a == null || b == null)
+                continue; // still being laid: comes down as it always did
+            boolean moveA = !stays(level, a, positions);
+            boolean moveB = !stays(level, b, positions);
+            // A flex, or a run whose whip reaches a knockout on another body, has ends that move each on
+            // their own. A rigid run with an end that stays behind comes down as it always did.
+            boolean loose = wire instanceof FlexConduitEntity || wire instanceof ConduitRunEntity run && run.isWhipped();
+            if(loose ? !moveA && !moveB : !moveA || !moveB)
                 continue;
             var oldA = a.getExactPosition(level);
             var oldB = b.getExactPosition(level);
             var oldAPos = a instanceof BlockWireEndpoint block ? block.getPos() : null;
             var oldBPos = b instanceof BlockWireEndpoint block ? block.getPos() : null;
-            wire.sublevelMove(a.makeOffset(level, transform), b.makeOffset(level, transform));
-            wire.sublevelRotate(transform.getRotation());
-            carry(wire, transform, oldA, oldB);
+            wire.sublevelMove(moveA ? a.makeOffset(level, transform) : a, moveB ? b.makeOffset(level, transform) : b);
+            // A run's legs and its place belong with its first end's body; a flex has no legs and hangs itself from its ends.
+            boolean body = moveA && !(wire instanceof FlexConduitEntity);
+            if(body) {
+                wire.sublevelRotate(transform.getRotation());
+                carry(wire, transform, oldA, oldB);
+            }
             if(wire instanceof ConduitRunEntity run)
                 for(var conductor : conductors.getOrDefault(run.getUUID(), List.of())) {
-                    moveConductor(level, transform, conductor, oldAPos, oldBPos);
-                    carry(conductor, transform, oldA, oldB);
+                    moveConductor(level, transform, positions, conductor, oldAPos, oldBPos);
+                    if(body)
+                        carry(conductor, transform, oldA, oldB);
                     conductor.runMoved(run);
                 }
         }
@@ -115,7 +137,7 @@ public class SubLevelAssemblerMixin {
      * here; one Power Grid already moved is left alone, and the conductor itself refuses a second
      * move in the same tick, whichever hook comes first.
      */
-    private static void moveConductor(ServerLevel level, SubLevelAssemblyHelper.AssemblyTransform transform, ConductorEntity conductor, @Nullable BlockPos oldAPos, @Nullable BlockPos oldBPos) {
+    private static void moveConductor(ServerLevel level, SubLevelAssemblyHelper.AssemblyTransform transform, Iterable<BlockPos> positions, ConductorEntity conductor, @Nullable BlockPos oldAPos, @Nullable BlockPos oldBPos) {
         var c1 = conductor.getEndpoint1();
         var c2 = conductor.getEndpoint2();
         if(!(c1 instanceof BlockWireEndpoint first) || c2 == null)
@@ -123,13 +145,18 @@ public class SubLevelAssemblerMixin {
         boolean atOldEnds = first.getPos().equals(oldAPos) || first.getPos().equals(oldBPos);
         if(!atOldEnds)
             return;
+        // Each end goes with its own block: a whipped run may reach from one body to another.
+        var n1 = stays(level, c1, positions) ? c1 : c1.makeOffset(level, transform);
+        var n2 = stays(level, c2, positions) ? c2 : c2.makeOffset(level, transform);
+        if(n1 == c1 && n2 == c2)
+            return;
         if(conductor.getWire() instanceof TransmissionLinePart part) {
             conductor.dropWire();
             part.remove();
         } else {
             conductor.dropWire();
         }
-        conductor.sublevelMove(c1.makeOffset(level, transform), c2.makeOffset(level, transform));
+        conductor.sublevelMove(n1, n2);
         conductor.sublevelRotate(transform.getRotation());
     }
 

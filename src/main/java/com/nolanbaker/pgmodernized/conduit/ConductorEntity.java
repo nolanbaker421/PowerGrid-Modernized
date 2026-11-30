@@ -126,7 +126,7 @@ public class ConductorEntity extends BlockWireEntity implements BodyRider {
     public void follow(ConduitRunEntity run) {
         if(!(getEndpoint2() instanceof BlockWireEndpoint b))
             return;
-        var end = IElectric.getTerminalPos(level(), b.getPos(), b.getTerminal());
+        var end = run.inMySpace(IElectric.getTerminalPos(level(), b.getPos(), b.getTerminal()));
         segments.clear();
         segments.addAll(run.conductorPath(position(), end));
         bakeBoundingBoxes();

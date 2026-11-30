@@ -883,13 +883,8 @@ public final class ConduitPlacement {
         }
         if(!hubFree(level, player, hub, stack))
             return InteractionResultHolder.fail(null);
-        var start = BodySpace.local(level, runEnd);
-        var exact = BodySpace.local(level, hub);
-        if(!SableUtils.sameSubLevel(level, start, exact)) {
-            message(player, "message.connection_different_bodies", ChatFormatting.RED);
-            return InteractionResultHolder.fail(null);
-        }
-        float distance = (float) start.distanceTo(exact);
+        // Measured where the two stand now: the whip may reach from the ground to a ship, or from one body to another.
+        float distance = (float) SableUtils.projectedDistance(level, runEnd.getExactPosition(level), hub.getExactPosition(level));
         if(distance > entry.maximumLength()) {
             message(player, "message.connection_too_long", ChatFormatting.RED);
             return InteractionResultHolder.fail(null);

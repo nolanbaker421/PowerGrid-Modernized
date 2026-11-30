@@ -28,6 +28,9 @@ import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.patryk3211.powergrid.collections.ModdedTags;
 import org.patryk3211.powergrid.electricity.base.IElectric;
+import org.patryk3211.powergrid.compat.sable.SableUtils;
+import dev.ryanhcode.sable.companion.SableCompanion;
+import com.nolanbaker.pgmodernized.util.BodySpace;
 import org.patryk3211.powergrid.electricity.wire.BlockWireEndpoint;
 import org.patryk3211.powergrid.electricity.wire.BlockWireEntity;
 import org.patryk3211.powergrid.electricity.wire.IWire;
@@ -443,8 +446,8 @@ public class ConduitRunEntity extends BlockWireEntity implements BodyRider {
         var level = level();
         int terminalA = ends.hostA().conductorTerminal(ends.hubA(), slot);
         int terminalB = ends.hostB().conductorTerminal(ends.hubB(), slot);
-        var start = IElectric.getTerminalPos(level, ends.e1().getPos(), terminalA);
-        var end = IElectric.getTerminalPos(level, ends.e2().getPos(), terminalB);
+        var start = inMySpace(IElectric.getTerminalPos(level, ends.e1().getPos(), terminalA));
+        var end = inMySpace(IElectric.getTerminalPos(level, ends.e2().getPos(), terminalB));
         var entity = ConductorEntity.create(level, this, slot, wire,
                 new BlockWireEndpoint(ends.e1().getPos(), terminalA), new BlockWireEndpoint(ends.e2().getPos(), terminalB), start, conductorPath(start, end));
         SubLevelStick.stick(entity);
@@ -739,6 +742,18 @@ public class ConduitRunEntity extends BlockWireEntity implements BodyRider {
     }
 
     /** The route a pulled wire takes from its first terminal to its second: into the run, along it, and out. */
+    /**
+     * A point in this run's own coordinates. A whipped run may close on a knockout on another body,
+     * whose terminal position is in that body's coordinates and would send the conductor's path
+     * across the world: it is taken to where the body holds it now, then into this run's space.
+     */
+    public Vec3 inMySpace(Vec3 p) {
+        if(SableUtils.sameSubLevel(level(), position(), p))
+            return p;
+        var world = SableCompanion.INSTANCE.projectOutOfSubLevel(level(), p);
+        return BodySpace.local(this, world != null ? world : p);
+    }
+
     protected List<Point> conductorPath(Vec3 start, Vec3 end) {
         var path = new ArrayList<Point>();
         path.addAll(manhattan(start, position()));
