@@ -248,6 +248,7 @@ public class ChasewayBlockEntity extends ElectricBlockEntity implements IDeviceS
         var theirs = new BlockWireEndpoint(there, theirTerminal);
         var nipple = ConduitRunEntity.createNipple(server, mine, theirs);
         if(nipple != null)
+            com.nolanbaker.pgmodernized.util.SubLevelStick.stick(nipple);
             server.tryAddFreshEntityWithPassengers(nipple);
     }
 

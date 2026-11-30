@@ -1,0 +1,9 @@
+{
+  "replace": false,
+  "values": [
+    "powergrid_modernized:conduit_run",
+    "powergrid_modernized:conductor",
+    "powergrid_modernized:cat6_block_cable",
+    "powergrid_modernized:tray_run"
+  ]
+}

@@ -235,6 +235,13 @@ public class ConductorEntity extends BlockWireEntity implements BodyRider {
         return ride;
     }
 
+    /** Assembly or disassembly moved this run's endpoints (Power Grid) and the entity (Sable): the ride lets go and finds the body again. */
+    @Override
+    public void sublevelMove(org.patryk3211.powergrid.electricity.wire.IWireEndpoint a, org.patryk3211.powergrid.electricity.wire.IWireEndpoint b) {
+        super.sublevelMove(a, b);
+        ride.reset();
+    }
+
     @Override
     public void onEntityDataPacket(CompoundTag tag) {
         super.onEntityDataPacket(tag);

@@ -694,6 +694,8 @@ public class ConduitBenderItem extends Item {
             second.setEndpoint2(e2);
         first.setColor(color);
         second.setColor(color);
+        first.ride().inherit(run.ride(), level, first.position());
+        second.ride().inherit(run.ride(), level, second.position());
         SubLevelStick.stick(first);
         SubLevelStick.stick(second);
         ((ServerLevel) level).tryAddFreshEntityWithPassengers(first);

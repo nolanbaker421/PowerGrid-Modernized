@@ -111,6 +111,7 @@ public final class Cat6TrayRouting {
             }
             var cable = Cat6BlockWireEntity.create(level, pending, stack.copyWithCount(items), points);
             SubLevelStick.stick(cable);
+            com.nolanbaker.pgmodernized.util.SubLevelStick.stick(cable);
             if(!((ServerLevel) level).tryAddFreshEntityWithPassengers(cable)) {
                 PowerGridModernized.LOGGER.error("Failed to spawn Cat6 cable through tray");
                 message(player, "message.connection_failed", ChatFormatting.RED);

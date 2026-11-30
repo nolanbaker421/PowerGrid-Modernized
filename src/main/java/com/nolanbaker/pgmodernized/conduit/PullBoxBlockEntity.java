@@ -118,6 +118,7 @@ public class PullBoxBlockEntity extends ElectricBlockEntity implements ISpliceHo
         var theirs = new BlockWireEndpoint(panelPos, PanelLayout.hubTerminal(panel.spec(), panelHub));
         var nipple = ConduitRunEntity.createNipple(server, mine, theirs);
         if(nipple != null)
+            com.nolanbaker.pgmodernized.util.SubLevelStick.stick(nipple);
             server.tryAddFreshEntityWithPassengers(nipple);
     }
 

@@ -838,6 +838,7 @@ public class ConduitRunEntity extends BlockWireEntity implements BodyRider {
         entity.setXRot(0);
         entity.setOldPosAndRot();
         entity.reapplyPosition();
+        entity.ride.inherit(ride, level(), entity.position());
         discard();
         SubLevelStick.stick(entity);
         ((ServerLevel) level()).tryAddFreshEntityWithPassengers(entity);
@@ -906,6 +907,14 @@ public class ConduitRunEntity extends BlockWireEntity implements BodyRider {
     public BodyRide ride() {
         return ride;
     }
+
+    /** Assembly or disassembly moved this run's endpoints (Power Grid) and the entity (Sable): the ride lets go and finds the body again. */
+    @Override
+    public void sublevelMove(org.patryk3211.powergrid.electricity.wire.IWireEndpoint a, org.patryk3211.powergrid.electricity.wire.IWireEndpoint b) {
+        super.sublevelMove(a, b);
+        ride.reset();
+    }
+
 
     @Override
     public void onEntityDataPacket(CompoundTag tag) {

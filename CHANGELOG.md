@@ -4,6 +4,20 @@ Every release of PowerGrid: Modernized, newest first. Versions follow the jar na
 `powergrid-modernized-mc1.21.1-<version>.jar`. The user guide in `docs/USER_GUIDE.md` describes
 each feature in full; this file says what changed and when.
 
+## 0.112.1 — 2026-11-29
+
+### Fixed
+- Conduit, pulled conductors, Cat6 routes and tray runs on Sable ships (GitHub #9, first pass):
+  - A run laid on a ship is adopted by the ship the moment it is made, instead of up to a second
+    later, and the clients are told, so it draws turned with the ship from the first frame.
+  - The mod's run entities are in Sable's retain-in-sub-level tag, as Power Grid's block wire is,
+    so assembling a ship carries them aboard and disassembling it sets them down, while Power
+    Grid moves their endpoints; the run then finds its ship again from where Sable put it.
+  - A run flipped or cut with the bender keeps its ship; nipples the boxes lay, and routes laid
+    through a tray, are stuck to the ship like a player's runs.
+  Needs testing on a ship: lay a run across its deck, assemble and disassemble, cut a run, and
+  land conduit on a box aboard; report what still floats.
+
 ## 0.112.0 — 2026-11-29
 
 ### Added

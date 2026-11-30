@@ -7,7 +7,9 @@ public final class SubLevelStick {
     private SubLevelStick() {}
 
     public static void stick(BlockWireEntity entity) {
-        if(entity instanceof BodyRider rider)
+        if(entity instanceof BodyRider rider) {
+            rider.ride().adopt(entity);
             rider.ride().tick(entity);
+        }
     }
 }

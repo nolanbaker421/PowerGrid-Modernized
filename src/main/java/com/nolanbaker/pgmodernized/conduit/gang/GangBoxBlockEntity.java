@@ -1058,8 +1058,10 @@ public class GangBoxBlockEntity extends ElectricBlockEntity implements ISpliceHo
                 var mine = new org.patryk3211.powergrid.electricity.wire.BlockWireEndpoint(worldPosition, GangLayout.hubTerminal(free));
                 var theirs = new org.patryk3211.powergrid.electricity.wire.BlockWireEndpoint(there, layout.hubTerminal(mount));
                 var nipple = ConduitRunEntity.createNipple(server, mine, theirs);
-                if(nipple != null)
+                if(nipple != null) {
+                    com.nolanbaker.pgmodernized.util.SubLevelStick.stick(nipple);
                     server.tryAddFreshEntityWithPassengers(nipple);
+                }
                 continue;
             }
             if(!run.isNipple())
