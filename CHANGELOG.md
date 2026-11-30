@@ -4,6 +4,18 @@ Every release of PowerGrid: Modernized, newest first. Versions follow the jar na
 `powergrid-modernized-mc1.21.1-<version>.jar`. The user guide in `docs/USER_GUIDE.md` describes
 each feature in full; this file says what changed and when.
 
+## 0.112.4 — 2026-11-29
+
+### Fixed
+- Conduit that existed before a ship was assembled stayed behind in the world while its boxes
+  sailed off (GitHub #9, follow-up). Sable moves only hanging entities with the blocks; its
+  retain-in-sub-level tag, which the mod relied on, only keeps an entity from being kicked out of
+  a ship's chunks. The assembler hook now sets the run, and the conductors pulled through it, down
+  at the new place itself, on assembly and on disassembly, and a conductor remembers where its run
+  now stands so it is not mistaken for lost when the old chunk unloads. A run taken off a ship is
+  also un-stuck from it. Needs testing: lay a run with wire between two boxes, assemble, sail,
+  disassemble; the run and wire should go along both ways and the lights should keep working.
+
 ## 0.112.3 — 2026-11-29
 
 ### Fixed

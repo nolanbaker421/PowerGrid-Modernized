@@ -19,10 +19,10 @@ import org.patryk3211.powergrid.electricity.wire.BlockWireEntity;
  * <p>
  * A run meets a body three ways. Laid on one, it is created at the body's own coordinates (block
  * positions, terminal positions and click points on a body are all in that space), and is adopted
- * the moment it is made. Carried into one by assembly, Sable moves it with the blocks and sticks
- * it, and Power Grid moves its endpoints; the ride then learns the body from Sable and the origin
- * from the entity's new place. Taken out of one by disassembly, Power Grid moves the endpoints
- * again and the ride lets go, to look afresh.
+ * the moment it is made. Carried into one by assembly, the mod's assembler hook moves the
+ * entity and its endpoints with the blocks (Sable moves only hanging entities); the ride lets go
+ * and finds the body again from the entity's new place. Taken out of one by disassembly, the hook
+ * moves it back and the ride lets go for good.
  */
 public final class BodyRide {
     @Nullable
@@ -70,34 +70,34 @@ public final class BodyRide {
 
     /**
      * Looks for the body now, without waiting for the timer: the entity's position is in a body's
-     * own coordinates (just laid there), or Sable already holds the entity on a body (carried in
-     * by assembly). True when a body was found; the server then tells the clients, whose renderer
-     * needs the origin to turn the run with the body.
+     * own coordinates, whether it was just laid there or carried there by assembly. True when a
+     * body was found; the server then tells the clients, whose renderer needs the origin to turn
+     * the run with the body.
      */
     public boolean adopt(BlockWireEntity entity) {
         if(disabled || origin != null)
             return origin != null;
         var level = entity.level();
         var position = entity.position();
-        if(SableCompanion.INSTANCE.getContaining(level, position) != null) {
-            origin = position;
-        } else {
-            var stuck = SableCompanion.INSTANCE.getContaining(entity);
-            if(stuck == null)
-                return false;
-            origin = stuck.logicalPose().transformPositionInverse(position);
-        }
+        if(SableCompanion.INSTANCE.getContaining(level, position) == null)
+            return false;
+        origin = position;
         tracked = false;
         if(!level.isClientSide && entity.isAddedToLevel())
             entity.sendExtraData();
         return true;
     }
 
-    /** Forgets the body, after assembly or disassembly moved the run: the next tick looks afresh. */
-    public void reset() {
+    /**
+     * Forgets the body, after assembly or disassembly moved the run, and un-sticks the entity from
+     * the body Sable had it on: the next tick looks afresh from where the run now stands.
+     */
+    public void reset(BlockWireEntity entity) {
         origin = null;
-        tracked = false;
         lookTimer = LOOK_EVERY;
+        if(tracked && !entity.level().isClientSide)
+            SableUtils.PROXY.setSubLevelTracking(entity, null);
+        tracked = false;
     }
 
     /** A new entity made out of a riding one, flipped or cut, takes the same body: its origin is where it now stands, in the body's coordinates. */

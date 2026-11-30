@@ -184,7 +184,7 @@ public class Cat6BlockWireEntity extends BlockWireEntity implements ICat6Cable, 
     @Override
     public void sublevelMove(org.patryk3211.powergrid.electricity.wire.IWireEndpoint a, org.patryk3211.powergrid.electricity.wire.IWireEndpoint b) {
         super.sublevelMove(a, b);
-        ride.reset();
+        ride.reset(this);
     }
 
     @Override

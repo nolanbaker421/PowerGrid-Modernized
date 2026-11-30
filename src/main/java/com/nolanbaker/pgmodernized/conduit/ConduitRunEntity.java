@@ -915,7 +915,7 @@ public class ConduitRunEntity extends BlockWireEntity implements BodyRider {
     @Override
     public void sublevelMove(org.patryk3211.powergrid.electricity.wire.IWireEndpoint a, org.patryk3211.powergrid.electricity.wire.IWireEndpoint b) {
         super.sublevelMove(a, b);
-        ride.reset();
+        ride.reset(this);
     }
 
 

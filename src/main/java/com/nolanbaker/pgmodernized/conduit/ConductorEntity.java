@@ -117,6 +117,11 @@ public class ConductorEntity extends BlockWireEntity implements BodyRider {
         entityData.set(COLOR_INDEX, index < 0 ? -1 : Math.floorMod(index, ConductorColors.COUNT));
     }
 
+    /** Its run was carried onto or off a ship: remember where it stands now. */
+    public void runMoved(ConduitRunEntity run) {
+        runPos = run.blockPosition();
+    }
+
     /** Its run was bent: take the run's new path between the same two landings. Server side. */
     public void follow(ConduitRunEntity run) {
         if(!(getEndpoint2() instanceof BlockWireEndpoint b))
@@ -242,7 +247,7 @@ public class ConductorEntity extends BlockWireEntity implements BodyRider {
     @Override
     public void sublevelMove(org.patryk3211.powergrid.electricity.wire.IWireEndpoint a, org.patryk3211.powergrid.electricity.wire.IWireEndpoint b) {
         super.sublevelMove(a, b);
-        ride.reset();
+        ride.reset(this);
     }
 
     @Override
