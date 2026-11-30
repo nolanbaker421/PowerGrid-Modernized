@@ -304,7 +304,13 @@ public class SpliceScreen extends Screen {
     private Centre panelCentre(BreakerPanelBlockEntity panel, Map<Integer, SplicePoint> points) {
         var c = new Centre();
         var spec = panel.spec();
-        int mainX = BAR_W + BAR_GAP, mainW = COL_W * 2 + BUS_GAP;
+        // A GFCI space carries a second pin on its outer edge; with any fitted, both columns widen by a pin so the
+        // rating keeps the room it has in a plain panel instead of being squeezed under the pins (GitHub #5).
+        boolean anyGfci = false;
+        for(int slot = 0; slot < panel.slotCount(); ++slot)
+            anyGfci |= points.get(PanelLayout.gfciNeutralTerminal(spec, slot)) != null;
+        int colW = COL_W + (anyGfci ? PIN + 3 : 0);
+        int mainX = BAR_W + BAR_GAP, mainW = colW * 2 + BUS_GAP;
         c.w = mainW + 2 * (BAR_W + BAR_GAP);
         int y = 0;
 
@@ -332,7 +338,7 @@ public class SpliceScreen extends Screen {
             if(breaker.isCovered())
                 continue;
             boolean rightCol = PanelLayout.rightColumn(slot);
-            int bx = rightCol ? mainX + COL_W + BUS_GAP : mainX;
+            int bx = rightCol ? mainX + colW + BUS_GAP : mainX;
             int by = rowsTop + (slot / 2) * ROW_H;
             int span = 1;
             for(int s = slot + 2; s < slots && panel.branch(s).head() == slot; s += 2)
@@ -353,25 +359,25 @@ public class SpliceScreen extends Screen {
             // A GFCI space carries two pins on its outer edge; the rating moves over to clear them.
             boolean gfci = points.get(PanelLayout.gfciNeutralTerminal(spec, slot)) != null;
             int reserve = gfci ? 2 * PIN + 5 : PIN + 2;
-            c.boxes.add(new Box(bx, by, COL_W, span * ROW_H - 1, label, fill, BOX_BORDER, text,
-                    rightCol ? bx + 1 : bx + reserve, rightCol ? bx + COL_W - reserve : bx + COL_W - 1));
+            c.boxes.add(new Box(bx, by, colW, span * ROW_H - 1, label, fill, BOX_BORDER, text,
+                    rightCol ? bx + 1 : bx + reserve, rightCol ? bx + colW - reserve : bx + colW - 1));
         }
         // The bus between the columns.
-        c.boxes.add(new Box(mainX + COL_W + 4, rowsTop, BUS_GAP - 8, rows * ROW_H - 1, null, BUS_FILL, BUS_FILL, TEXT));
+        c.boxes.add(new Box(mainX + colW + 4, rowsTop, BUS_GAP - 8, rows * ROW_H - 1, null, BUS_FILL, BUS_FILL, TEXT));
         for(int slot = 0; slot < slots; ++slot) {
             int terminal = PanelLayout.branchTerminal(spec, slot);
             var point = points.get(terminal);
             if(point == null)
                 continue;
             boolean rightCol = PanelLayout.rightColumn(slot);
-            int bx = rightCol ? mainX + COL_W + BUS_GAP : mainX;
+            int bx = rightCol ? mainX + colW + BUS_GAP : mainX;
             int by = rowsTop + (slot / 2) * ROW_H;
-            c.pin(terminal, rightCol ? bx + COL_W - PIN - 1 : bx + 1, by + (ROW_H - PIN) / 2, PIN, PIN, point, rightCol ? Side.RIGHT : Side.LEFT, false);
+            c.pin(terminal, rightCol ? bx + colW - PIN - 1 : bx + 1, by + (ROW_H - PIN) / 2, PIN, PIN, point, rightCol ? Side.RIGHT : Side.LEFT, false);
             // A GFCI breaker's load neutral, a white pin beside its hot.
             int neutralTerminal = PanelLayout.gfciNeutralTerminal(spec, slot);
             var neutralPoint = points.get(neutralTerminal);
             if(neutralPoint != null)
-                c.pin(neutralTerminal, rightCol ? bx + COL_W - 2 * PIN - 3 : bx + PIN + 3, by + (ROW_H - PIN) / 2, PIN, PIN, neutralPoint, rightCol ? Side.RIGHT : Side.LEFT, false);
+                c.pin(neutralTerminal, rightCol ? bx + colW - 2 * PIN - 3 : bx + PIN + 3, by + (ROW_H - PIN) / 2, PIN, PIN, neutralPoint, rightCol ? Side.RIGHT : Side.LEFT, false);
         }
         int rowsH = Math.max(ROW_H, rows * ROW_H - 1);
         var neutral = points.get(spec.neutralTerminal());

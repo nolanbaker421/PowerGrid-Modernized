@@ -4,6 +4,14 @@ Every release of PowerGrid: Modernized, newest first. Versions follow the jar na
 `powergrid-modernized-mc1.21.1-<version>.jar`. The user guide in `docs/USER_GUIDE.md` describes
 each feature in full; this file says what changed and when.
 
+## 0.111.4 — 2026-11-29
+
+### Fixed
+- In the breaker panel's splice editor a GFCI breaker's neutral pin crowded its rating off the
+  space: the rating was squeezed into what was left beside two pins and cut short. With any GFCI
+  fitted both columns are now a pin wider, so every rating has the room it has in a plain panel
+  (GitHub #5).
+
 ## 0.111.3 — 2026-11-28
 
 ### Changed
