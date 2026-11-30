@@ -14,7 +14,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-import java.util.HashSet;
+import java.util.LinkedHashSet;
 
 /**
  * Power Grid moves the wires of blocks a ship is assembled from, or taken apart into, by walking
@@ -29,25 +29,26 @@ import java.util.HashSet;
 public class SubLevelAssemblerMixin {
     @Inject(method = "moveBlocks", at = @At("HEAD"), remap = false)
     private static void pgm$moveRuns(ServerLevel level, SubLevelAssemblyHelper.AssemblyTransform transform, Iterable<BlockPos> positions, CallbackInfo ci) {
-        var seen = new HashSet<BaseWireEntity>();
+        // Gather first, move after: moving a run re-registers it with its boxes, which edits the very maps walked here.
+        var runs = new LinkedHashSet<BaseWireEntity>();
         for(var pos : positions) {
             var behaviour = ElectricBehaviour.get(level, pos, ElectricBehaviour.TYPE);
             if(behaviour == null)
                 continue;
-            for(var wires : behaviour.getConnections().values()) {
-                for(var wire : wires) {
+            for(var wires : behaviour.getConnections().values())
+                for(var wire : wires)
                     // Power Grid handles anything with a current-carrying wire, the pulled conductors among them.
-                    if(!(wire instanceof BodyRider) || wire instanceof ConductorEntity || wire.isRemoved() || !seen.add(wire))
-                        continue;
-                    var a = wire.getEndpoint1();
-                    var b = wire.getEndpoint2();
-                    // A run still being laid, or one with a block end that stays behind, is not carried: it comes down as it always did.
-                    if(a == null || b == null || stays(level, a, positions) || stays(level, b, positions))
-                        continue;
-                    wire.sublevelMove(a.makeOffset(level, transform), b.makeOffset(level, transform));
-                    wire.sublevelRotate(transform.getRotation());
-                }
-            }
+                    if(wire instanceof BodyRider && !(wire instanceof ConductorEntity) && !wire.isRemoved())
+                        runs.add(wire);
+        }
+        for(var wire : runs) {
+            var a = wire.getEndpoint1();
+            var b = wire.getEndpoint2();
+            // A run still being laid, or one with a block end that stays behind, is not carried: it comes down as it always did.
+            if(a == null || b == null || stays(level, a, positions) || stays(level, b, positions))
+                continue;
+            wire.sublevelMove(a.makeOffset(level, transform), b.makeOffset(level, transform));
+            wire.sublevelRotate(transform.getRotation());
         }
     }
 

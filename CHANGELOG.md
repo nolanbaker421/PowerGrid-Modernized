@@ -4,6 +4,16 @@ Every release of PowerGrid: Modernized, newest first. Versions follow the jar na
 `powergrid-modernized-mc1.21.1-<version>.jar`. The user guide in `docs/USER_GUIDE.md` describes
 each feature in full; this file says what changed and when.
 
+## 0.112.3 — 2026-11-29
+
+### Fixed
+- Assembling or disassembling a Sable ship with conduit aboard threw a concurrent modification
+  error from the mod's assembler hook, which cut Sable's assembly short: the ship came apart, and
+  the wire in the conduit was left stranded (GitHub #9, follow-up to 0.112.2). The hook now
+  gathers the runs to carry before it moves any of them, since moving one re-registers it with
+  its boxes. Needs testing: the same assemble, sail, disassemble round with wire pulled through
+  the conduit.
+
 ## 0.112.2 — 2026-11-29
 
 ### Fixed
