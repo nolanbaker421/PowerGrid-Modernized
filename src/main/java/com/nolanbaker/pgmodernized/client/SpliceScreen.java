@@ -10,6 +10,8 @@ import com.nolanbaker.pgmodernized.device.breaker.BreakerPanelBlockEntity;
 import com.nolanbaker.pgmodernized.device.breaker.BreakerState;
 import com.nolanbaker.pgmodernized.device.breaker.PanelLayout;
 import com.nolanbaker.pgmodernized.device.controls.CabinetLayout;
+import com.nolanbaker.pgmodernized.device.controls.ControlModule;
+import com.nolanbaker.pgmodernized.device.controls.PanelDevice;
 import com.nolanbaker.pgmodernized.device.controls.ControlsCabinetBlock;
 import com.nolanbaker.pgmodernized.device.controls.ControlsCabinetBlockEntity;
 import com.nolanbaker.pgmodernized.network.packets.SplicePayload;
@@ -36,9 +38,12 @@ import java.util.Set;
  * them the host's own terminals are laid out the way the box is built: a breaker panel as its
  * main, its two columns of breakers with a lug pin on the outer edge of each space, and a neutral
  * bar on the left and a ground bar on the right with a landing slot per wire; a controls cabinet
- * as its supply and its rail of modules with their channel pins; anything else as a plain column.
- * Wires run orthogonally through a duct down each side and a gutter above and below, every wire
- * in a lane of its own, so nothing crosses that does not have to.
+ * as its DIN rail, the modules side by side with their terminals above and below each one, a
+ * wireway between one rail and the next, and the door's cells under it; anything else as a plain
+ * column. Wires run orthogonally through a duct down each side and the horizontal raceways (a
+ * gutter above and below, and the wireways between rails), every wire in a lane of its own, so
+ * nothing crosses that does not have to. On a cabinet, a module or a door cell is clickable and
+ * opens its settings: this is the cabinet's one screen.
  * <p>
  * Click a pin, then another, to draw a splice; click the pair again to remove it. Right-click a
  * pulled wire's pin to cycle its colour, shift and right-click to label it. Click a knockout's
@@ -57,9 +62,22 @@ public class SpliceScreen extends Screen {
     /** Which duct a pin's wires use: the one it faces. */
     private enum Side { LEFT, RIGHT }
 
-    private record Pin(int terminal, int x, int y, int w, int h, int rgb, boolean usable, boolean conductor, Component name, Side duct, boolean bar) {
+    /**
+     * A pin's wires leave sideways toward its duct, or, with {@code raceway} set, straight up or
+     * down into that horizontal raceway (0 the top gutter, the wireways between rails after it,
+     * the bottom gutter last). {@code label} is the short terminal number drawn beside a rail pin.
+     */
+    private record Pin(int terminal, int x, int y, int w, int h, int rgb, boolean usable, boolean conductor, Component name, Side duct, boolean bar, int raceway, @Nullable String label) {
+        Pin(int terminal, int x, int y, int w, int h, int rgb, boolean usable, boolean conductor, Component name, Side duct, boolean bar) {
+            this(terminal, x, y, w, h, rgb, usable, conductor, name, duct, bar, -1, null);
+        }
+
         boolean contains(double mx, double my) {
             return mx >= x && mx < x + w && my >= y && my < y + h;
+        }
+
+        boolean vertical() {
+            return raceway >= 0;
         }
 
         int cx() {
@@ -89,14 +107,36 @@ public class SpliceScreen extends Screen {
 
     private record Route(int a, int b, int[][] points, int rgb) {}
 
+    /** Free text on the panel: a rail label, a pin number. */
+    private record Text(int x, int y, String text, int color) {}
+
+    /** A clickable module or door cell of a controls cabinet: it opens that item's settings. */
+    private record Target(int slot, int cell, int x, int y, int w, int h, List<Component> tooltip) {
+        boolean contains(double mx, double my) {
+            return mx >= x && mx < x + w && my >= y && my < y + h;
+        }
+    }
+
     /** Local layout of the centre column, before it is placed. */
     private static final class Centre {
         int w, h;
         final List<Pin> pins = new ArrayList<>();
         final List<Box> boxes = new ArrayList<>();
+        final List<Text> texts = new ArrayList<>();
+        final List<Target> targets = new ArrayList<>();
+        /** Local y of each wireway inside the centre, between one rail and the next. */
+        final List<Integer> raceways = new ArrayList<>();
 
         Pin pin(int terminal, int x, int y, int w, int h, SplicePoint point, Side duct, boolean bar) {
             var pin = new Pin(terminal, x, y, w, h, point.rgb(), true, false, point.name(), duct, bar);
+            pins.add(pin);
+            return pin;
+        }
+
+        /** A rail terminal: its wires go into a raceway, and it shows its number. A null point is a terminal in use elsewhere, drawn but not usable. */
+        Pin railPin(int terminal, int x, int y, @Nullable SplicePoint point, Component fallbackName, int raceway, String label) {
+            var pin = point == null ? new Pin(terminal, x, y, PIN, PIN, 0x555555, false, false, fallbackName, Side.LEFT, false, raceway, label)
+                    : new Pin(terminal, x, y, PIN, PIN, point.rgb(), true, false, point.name(), Side.LEFT, false, raceway, label);
             pins.add(pin);
             return pin;
         }
@@ -108,9 +148,16 @@ public class SpliceScreen extends Screen {
     private final List<Box> boxes = new ArrayList<>();
     private final List<Header> headers = new ArrayList<>();
     private final List<Component> columnNotes = new ArrayList<>();
+    private final List<Text> texts = new ArrayList<>();
+    private final List<Target> targets = new ArrayList<>();
     private List<Route> routes = List.of();
     private int panelX, panelY, panelW, panelH, headerHeight;
     private int ductLX, ductRX, contentTop, contentBottom, gutterTopY, gutterBottomY;
+    /** Top y of every horizontal raceway: the top gutter, the wireways between rails, the bottom gutter. */
+    private int[] racewayY = new int[0];
+    /** The "List view" link of a cabinet, or null. */
+    @Nullable
+    private Header listLink;
     private int selected = -1;
     private int scroll;
     private long layoutKey = -1, splicesKey = -1;
@@ -131,6 +178,8 @@ public class SpliceScreen extends Screen {
     /** Changes whenever a hub gains or loses a run, a run's pulled set or colours change, or the host's own structure does. */
     private static long layoutKey(ISpliceHost host) {
         long key = host.points().size() * 131L + host.hubCount();
+        if(host instanceof ControlsCabinetBlockEntity cabinet)
+            key = key * 31 + ControlsCabinetScreen.keyOf(cabinet);
         for(int h = 0; h < host.hubCount(); ++h) {
             var run = host.hubRun(h);
             int pulled = 0;
@@ -176,6 +225,9 @@ public class SpliceScreen extends Screen {
         boxes.clear();
         headers.clear();
         columnNotes.clear();
+        texts.clear();
+        targets.clear();
+        listLink = null;
         layoutKey = layoutKey(host);
         splicesKey = -1;
 
@@ -219,9 +271,22 @@ public class SpliceScreen extends Screen {
         ductRX = centreX + centre.w;
 
         for(var pin : centre.pins)
-            addPin(new Pin(pin.terminal, pin.x + centreX, pin.y + contentTop, pin.w, pin.h, pin.rgb, pin.usable, pin.conductor, pin.name, pin.duct, pin.bar));
+            addPin(new Pin(pin.terminal, pin.x + centreX, pin.y + contentTop, pin.w, pin.h, pin.rgb, pin.usable, pin.conductor, pin.name, pin.duct, pin.bar, pin.raceway, pin.label));
         for(var box : centre.boxes)
-            boxes.add(new Box(box.x + centreX, box.y + contentTop, box.w, box.h, box.label, box.fill, box.border, box.textColor));
+            boxes.add(new Box(box.x + centreX, box.y + contentTop, box.w, box.h, box.label, box.fill, box.border, box.textColor, box.textLeft + centreX, box.textRight + centreX));
+        for(var text : centre.texts)
+            texts.add(new Text(text.x + centreX, text.y + contentTop, text.text, text.color));
+        for(var target : centre.targets)
+            targets.add(new Target(target.slot, target.cell, target.x + centreX, target.y + contentTop, target.w, target.h, target.tooltip));
+        racewayY = new int[centre.raceways.size() + 2];
+        racewayY[0] = gutterTopY;
+        for(int i = 0; i < centre.raceways.size(); ++i)
+            racewayY[i + 1] = contentTop + centre.raceways.get(i);
+        racewayY[racewayY.length - 1] = gutterBottomY;
+        if(host instanceof ControlsCabinetBlockEntity) {
+            var label = Component.translatable("powergrid.gui.splice.list_view");
+            listLink = new Header(-1, panelX + panelW - PADDING - font.width(label), panelY + PADDING, font.width(label), 10, label);
+        }
         placeHubs(host, left, Side.LEFT, panelX + PADDING, contentTop);
         placeHubs(host, right, Side.RIGHT, ductRX + DUCT_W, contentTop);
         if(left.isEmpty() && right.isEmpty())
@@ -398,77 +463,206 @@ public class SpliceScreen extends Screen {
         };
     }
 
-    /** The controls cabinet: its supply, then the rail, one box per slot with the module's channel pins. */
-    private Centre cabinetCentre(ControlsCabinetBlockEntity cabinet, Map<Integer, SplicePoint> points) {
-        var c = new Centre();
-        // Wide enough for the longest module name on the rail, so a module reads whole.
-        int w = MOD_W;
-        for(int slot = 0; slot < cabinet.sections() * ControlsCabinetBlock.RAIL; ++slot) {
-            var module = cabinet.module(slot);
-            if(module != null)
-                w = Math.max(w, font.width((slot + 1) + " ") + font.width(Component.translatable("item.powergrid_modernized." + module.id())) + 2 * (PIN + 8));
-        }
-        c.w = w;
-        int y = 0;
-        var placed = new HashSet<Integer>();
+    /** A rail terminal as laid out: which terminal, and the short number printed by it. */
+    private record Term(int terminal, String label) {}
 
-        c.boxes.add(new Box(0, y, c.w, MOD_ROW * 2 - 1, Component.translatable("powergrid.gui.splice.supply"), BOX_FILL, BOX_BORDER, TEXT));
-        for(int terminal : new int[] {ControlsCabinetBlock.TERMINAL_LINE, ControlsCabinetBlock.TERMINAL_NEUTRAL}) {
-            var point = points.get(terminal);
-            if(point == null)
-                continue;
-            c.pin(terminal, 1, y + terminal * MOD_ROW + (MOD_ROW - PIN) / 2, PIN, PIN, point, Side.LEFT, false);
-            placed.add(terminal);
-        }
-        y += MOD_ROW * 2 + 4;
-
-        int slots = cabinet.sections() * ControlsCabinetBlock.RAIL;
-        for(int slot = 0; slot < slots; ++slot) {
-            var module = cabinet.module(slot);
-            int rowCount = module == null ? 1 : switch(module) {
-                case RELAY -> ControlsCabinetBlock.RELAY_CHANNELS;
-                case DIGITAL_IN, DIGITAL_OUT -> ControlsCabinetBlock.IO_CHANNELS / 2;
-                case ANALOG_IN -> ControlsCabinetBlock.ANALOG_CHANNELS / 2;
-                default -> 1;
-            };
-            Component label = module == null
-                    ? Component.translatable("powergrid.gui.splice.empty_module", slot + 1)
-                    : Component.literal((slot + 1) + " ").append(Component.translatable("item.powergrid_modernized." + module.id()));
-            c.boxes.add(new Box(0, y, c.w, rowCount * MOD_ROW - 1, label, module == null ? BOX_EMPTY : BOX_FILL, BOX_BORDER, module == null ? DIM : TEXT));
-            if(module != null) {
-                switch(module) {
-                    case RELAY -> {
-                        for(int ch = 0; ch < ControlsCabinetBlock.RELAY_CHANNELS; ++ch) {
-                            modulePin(c, points, placed, CabinetLayout.relayTerminal(slot, ch, 0), y + ch * MOD_ROW, Side.LEFT);
-                            modulePin(c, points, placed, CabinetLayout.relayTerminal(slot, ch, 1), y + ch * MOD_ROW, Side.RIGHT);
-                        }
-                    }
-                    case DIGITAL_IN, DIGITAL_OUT -> {
-                        int half = ControlsCabinetBlock.IO_CHANNELS / 2;
-                        for(int ch = 0; ch < ControlsCabinetBlock.IO_CHANNELS; ++ch)
-                            modulePin(c, points, placed, CabinetLayout.ioTerminal(slot, ch), y + (ch % half) * MOD_ROW, ch < half ? Side.LEFT : Side.RIGHT);
-                    }
-                    case ANALOG_IN -> {
-                        int half = ControlsCabinetBlock.ANALOG_CHANNELS / 2;
-                        for(int ch = 0; ch < ControlsCabinetBlock.ANALOG_CHANNELS; ++ch)
-                            modulePin(c, points, placed, CabinetLayout.aiTerminal(slot, ch), y + (ch % half) * MOD_ROW, ch < half ? Side.LEFT : Side.RIGHT);
-                    }
-                    default -> {}
+    /** The terminals along the top or the bottom of a module, left to right, as on the device. */
+    private static List<Term> railTerminals(ControlsCabinetBlockEntity cabinet, int slot, boolean top) {
+        var module = cabinet.module(slot);
+        var out = new ArrayList<Term>();
+        if(module == null)
+            return out;
+        switch(module) {
+            case DIGITAL_IN, DIGITAL_OUT -> {
+                for(int ch = top ? 0 : 4; ch < (top ? 4 : 8); ++ch)
+                    out.add(new Term(CabinetLayout.ioTerminal(slot, ch), String.valueOf(ch + 1)));
+            }
+            case RELAY -> {
+                for(int ch = 0; ch < ControlsCabinetBlock.RELAY_CHANNELS; ++ch)
+                    out.add(new Term(CabinetLayout.relayTerminal(slot, ch, top ? 0 : 1), (top ? "C" : "N") + (ch + 1)));
+            }
+            case ANALOG_IN -> {
+                for(int ch = top ? 0 : 2; ch < (top ? 2 : 4); ++ch)
+                    out.add(new Term(CabinetLayout.aiTerminal(slot, ch), String.valueOf(ch + 1)));
+            }
+            case CONTACTOR -> {
+                for(int p = 0; p < cabinet.poles(slot); ++p)
+                    out.add(new Term(CabinetLayout.ioTerminal(slot, top ? p : ControlsCabinetBlockEntity.SLOT_CONTACTS + p), (top ? "L" : "T") + (p + 1)));
+            }
+            case CONTROL_RELAY -> {
+                String[] labels = top ? new String[] {"13", "23", "31", "41"} : new String[] {"14", "24", "32", "42"};
+                for(int k = 0; k < 4; ++k)
+                    out.add(new Term(CabinetLayout.ioTerminal(slot, 2 * k + (top ? 0 : 1)), labels[k]));
+            }
+            case TIMER_RELAY -> {
+                String[] labels = top ? new String[] {"15", "25"} : new String[] {"18", "26"};
+                for(int k = 0; k < 2; ++k)
+                    out.add(new Term(CabinetLayout.ioTerminal(slot, 2 * k + (top ? 0 : 1)), labels[k]));
+            }
+            case VOLTAGE_MONITOR -> {
+                if(top)
+                    for(int ph = 0; ph < 3; ++ph)
+                        out.add(new Term(CabinetLayout.aiTerminal(slot, ph), "L" + (ph + 1)));
+                else {
+                    String[] labels = {"11", "14", "21", "22"};
+                    for(int k = 0; k < 4; ++k)
+                        out.add(new Term(CabinetLayout.ioTerminal(slot, k), labels[k]));
                 }
             }
-            y += rowCount * MOD_ROW + 3;
+            default -> {}
         }
+        return out;
+    }
+
+    /** The short code printed on a module's face. */
+    static String moduleCode(ControlModule module) {
+        return switch(module) {
+            case POWER_SUPPLY -> "PSU";
+            case DIGITAL_IN -> "DI";
+            case DIGITAL_OUT -> "DO";
+            case RELAY -> "RLY";
+            case VFD -> "VFD";
+            case PLC -> "PLC";
+            case ANALOG_IN -> "AI";
+            case ANALOG_OUT -> "AO";
+            case CONTACTOR -> "K";
+            case CONTROL_RELAY -> "CR";
+            case TIMER_RELAY -> "TR";
+            case VOLTAGE_MONITOR -> "VM";
+        };
+    }
+
+    /** The short code printed on a door device. */
+    static String deviceCode(PanelDevice device) {
+        return switch(device) {
+            case E_STOP -> "E-STOP";
+            case TOGGLE -> "TOG";
+            case MOMENTARY -> "PB";
+            case SELECTOR -> "SEL";
+            case LED -> "LED";
+            case DISPLAY -> "DISP";
+            case DIAL -> "DIAL";
+            case UP -> "UP";
+            case DOWN -> "DN";
+            case BUZZER -> "BUZ";
+        };
+    }
+
+    private static final int RAIL_PITCH = 14, MODULE_H = 46, MODULE_MIN_W = 36, RAIL_GAP = 6, CELL_W = 44, CELL_H = 22, CELL_GAP = 4;
+
+    /**
+     * The controls cabinet as it is built: for each section a DIN rail of modules side by side,
+     * the supply's terminals first, every module with its terminals along its top and bottom
+     * edges and its slot number and code on its face; a wireway between one rail and the next;
+     * then the door, a row of cells per section. Modules and cells are clickable.
+     */
+    private Centre cabinetCentre(ControlsCabinetBlockEntity cabinet, Map<Integer, SplicePoint> points) {
+        var c = new Centre();
+        var placed = new HashSet<Integer>();
+        int y = 0;
+        int sections = cabinet.sections();
+        for(int section = 0; section < sections; ++section) {
+            if(section > 0) {
+                c.raceways.add(y);
+                y += GUTTER_H;
+            }
+            int above = section, below = section + 1;    // raceway indices: 0 the top gutter, then the wireways, the bottom gutter last
+            int x = 0;
+            c.texts.add(new Text(0, y, Component.translatable("powergrid.gui.splice.rail", section + 1).getString(), DIM));
+            y += 10;
+            if(section == 0) {
+                // The supply's terminal block at the left end of the rail.
+                int w = Math.max(MODULE_MIN_W, 2 * RAIL_PITCH + 6);
+                c.boxes.add(new Box(x, y, w, MODULE_H, null, BOX_FILL, BOX_BORDER, TEXT));
+                c.texts.add(new Text(x + (w - font.width("L N")) / 2, y + MODULE_H / 2 - 4, "L N", TEXT));
+                int tx = x + 3;
+                for(int terminal : new int[] {ControlsCabinetBlock.TERMINAL_LINE, ControlsCabinetBlock.TERMINAL_NEUTRAL}) {
+                    var point = points.get(terminal);
+                    String label = terminal == ControlsCabinetBlock.TERMINAL_LINE ? "L" : "N";
+                    c.railPin(terminal, tx, y + 2, point, Component.translatable("powergrid.gui.splice.supply"), above, label);
+                    placed.add(terminal);
+                    tx += RAIL_PITCH;
+                }
+                x += w + RAIL_GAP;
+            }
+            for(int local = 0; local < ControlsCabinetBlock.RAIL; ++local) {
+                int slot = section * ControlsCabinetBlock.RAIL + local;
+                var module = cabinet.module(slot);
+                var top = railTerminals(cabinet, slot, true);
+                var bottom = railTerminals(cabinet, slot, false);
+                int across = Math.max(top.size(), bottom.size());
+                int w = Math.max(MODULE_MIN_W, across * RAIL_PITCH + 6);
+                int fill = module == null ? BOX_EMPTY : BOX_FILL;
+                if(module != null && module.isRelayDevice()) {
+                    boolean fault = (module == ControlModule.CONTACTOR && cabinet.overloadFitted(slot) && cabinet.overload(slot).tripped)
+                            || (module == ControlModule.VOLTAGE_MONITOR && cabinet.monitor(slot).fault != 0);
+                    fill = fault ? TRIPPED_FILL : cabinet.closed(slot) ? ON_FILL : OFF_FILL;
+                } else if(module == ControlModule.VFD && cabinet.vfdRunning(slot)) {
+                    fill = ON_FILL;
+                }
+                c.boxes.add(new Box(x, y, w, MODULE_H, null, fill, BOX_BORDER, TEXT));
+                String face = module == null ? String.valueOf(slot + 1) : (slot + 1) + " " + moduleCode(module);
+                c.texts.add(new Text(x + (w - font.width(face)) / 2, y + MODULE_H / 2 - 4, face, module == null ? DIM : TEXT));
+                var tooltip = new ArrayList<Component>();
+                tooltip.add(module == null ? Component.translatable("powergrid.gui.splice.empty_module", slot + 1)
+                        : Component.literal((slot + 1) + " ").append(Component.translatable("item.powergrid_modernized." + module.id())));
+                if(module != null && module.isRelayDevice())
+                    tooltip.add(ControlsCabinetScreen.status(cabinet, slot, module).copy().withStyle(ChatFormatting.GRAY));
+                if(module == ControlModule.VFD)
+                    tooltip.add(Component.translatable(cabinet.vfdRunning(slot) ? "powergrid.gui.controls.running" : "powergrid.gui.controls.stopped").withStyle(ChatFormatting.GRAY));
+                tooltip.add(Component.translatable("powergrid.gui.splice.setup_hint").withStyle(ChatFormatting.DARK_GRAY));
+                c.targets.add(new Target(slot, -1, x, y, w, MODULE_H, tooltip));
+                int tx = x + 3;
+                for(var term : top) {
+                    c.railPin(term.terminal, tx, y + 2, points.get(term.terminal), Component.literal(term.label), above, term.label);
+                    placed.add(term.terminal);
+                    tx += RAIL_PITCH;
+                }
+                tx = x + 3;
+                for(var term : bottom) {
+                    c.railPin(term.terminal, tx, y + MODULE_H - PIN - 2, points.get(term.terminal), Component.literal(term.label), below, term.label);
+                    placed.add(term.terminal);
+                    tx += RAIL_PITCH;
+                }
+                x += w + RAIL_GAP;
+            }
+            c.w = Math.max(c.w, x - RAIL_GAP);
+            y += MODULE_H + 4;
+        }
+        // The door: its cells as they sit, three across and two down per section.
+        y += 2;
+        c.texts.add(new Text(0, y, Component.translatable("powergrid.gui.splice.door").getString(), DIM));
+        y += 10;
+        for(int section = 0; section < sections; ++section) {
+            for(int row = 0; row < 2; ++row) {
+                for(int column = 0; column < 3; ++column) {
+                    int cell = section * ControlsCabinetBlock.CELLS + row * 3 + column;
+                    var device = cabinet.device(cell);
+                    int x = column * (CELL_W + CELL_GAP);
+                    int fill = device == null ? BOX_EMPTY : cabinet.deviceState(cell) != 0 && device != PanelDevice.DISPLAY && device != PanelDevice.DIAL ? ON_FILL : BOX_FILL;
+                    c.boxes.add(new Box(x, y, CELL_W, CELL_H, null, fill, BOX_BORDER, TEXT));
+                    String face = device == null ? String.valueOf(cell + 1) : deviceCode(device);
+                    c.texts.add(new Text(x + (CELL_W - font.width(face)) / 2, y + 3, face, device == null ? DIM : TEXT));
+                    var label = cabinet.labelOf(cell);
+                    if(!label.isEmpty()) {
+                        var shown = font.plainSubstrByWidth(label, CELL_W - 4);
+                        c.texts.add(new Text(x + (CELL_W - font.width(shown)) / 2, y + 12, shown, LABEL));
+                    }
+                    var tooltip = new ArrayList<Component>();
+                    tooltip.add(device == null ? Component.translatable("powergrid.gui.splice.empty_cell", cell + 1) : Component.translatable("item.powergrid_modernized." + device.id()));
+                    if(device != null)
+                        tooltip.add(ControlsCabinetScreen.wireNameFor(cabinet, device, cabinet.wireOf(cell)).copy().withStyle(ChatFormatting.GRAY));
+                    tooltip.add(Component.translatable("powergrid.gui.splice.setup_hint").withStyle(ChatFormatting.DARK_GRAY));
+                    c.targets.add(new Target(-1, cell, x, y, CELL_W, CELL_H, tooltip));
+                }
+                y += CELL_H + CELL_GAP;
+            }
+            y += 4;
+        }
+        c.w = Math.max(c.w, 3 * (CELL_W + CELL_GAP) - CELL_GAP);
         y = leftovers(c, points, placed, y);
         c.h = y;
         return c;
-    }
-
-    private static void modulePin(Centre c, Map<Integer, SplicePoint> points, Set<Integer> placed, int terminal, int rowY, Side duct) {
-        var point = points.get(terminal);
-        if(point == null)
-            return;
-        c.pin(terminal, duct == Side.LEFT ? 1 : c.w - PIN - 1, rowY + (MOD_ROW - PIN) / 2, PIN, PIN, point, duct, false);
-        placed.add(terminal);
     }
 
     /** Points the structured layout did not place, so nothing a host offers is ever unreachable. */
@@ -514,6 +708,20 @@ public class SpliceScreen extends Screen {
         return pin.cx() < ductX ? pin.x + pin.w : pin.x;
     }
 
+    /** A rail pin's wire leaves straight up or down, whichever way its raceway lies. */
+    private int exitY(Pin pin) {
+        return racewayY[pin.raceway] < pin.y ? pin.y : pin.y + pin.h;
+    }
+
+    private int racewayLane(int raceway, int lane) {
+        int lanesAcross = Math.max(1, (GUTTER_H - 6) / LANE);
+        return racewayY[raceway] + 3 + (lane % lanesAcross) * LANE;
+    }
+
+    private int ductX(Side duct) {
+        return duct == Side.LEFT ? ductLX : ductRX;
+    }
+
     private record Demand(int route, int lo, int hi) {}
 
     /** Greedy interval colouring: wires whose spans overlap get different lanes, the rest share. */
@@ -545,9 +753,18 @@ public class SpliceScreen extends Screen {
         return (duct == Side.LEFT ? ductLX : ductRX) + 3 + (lane % lanesAcross) * LANE;
     }
 
-    private int gutterLane(boolean top, int lane) {
-        int lanesAcross = Math.max(1, (GUTTER_H - 6) / LANE);
-        return (top ? gutterTopY : gutterBottomY) + 3 + (lane % lanesAcross) * LANE;
+    /**
+     * One wire's plan: a side pin attaches to its duct at a y; a rail pin attaches to its raceway
+     * at an x. Two side pins on one duct run down it; on different ducts they cross by the top or
+     * bottom gutter. Two rail pins on one raceway run along it; on different raceways they go
+     * along the first, down a duct, along the second. A rail pin and a side pin meet through the
+     * rail pin's raceway and the side pin's duct.
+     */
+    private static final class Plan {
+        Pin a, b;
+        int ya, yb;          // side pins: where they attach to their duct
+        int gutter = -1;     // side-side across: which gutter (0 top, last bottom)
+        Side via;            // rail-rail across raceways: which duct
     }
 
     private void route(ISpliceHost host) {
@@ -556,50 +773,104 @@ public class SpliceScreen extends Screen {
         var out = new ArrayList<Route>(list.size());
         var barUse = new HashMap<Integer, Integer>();
         var ductDemands = new ArrayList<List<Demand>>(List.of(new ArrayList<>(), new ArrayList<>()));
-        var gutterDemands = new ArrayList<List<Demand>>(List.of(new ArrayList<>(), new ArrayList<>()));
-        var ends = new ArrayList<int[]>();   // per route: ya, yb, gutter (0 top, 1 bottom, -1 none)
-        var pairs = new ArrayList<Pin[]>();
+        var racewayDemands = new ArrayList<List<Demand>>();
+        for(int r = 0; r < racewayY.length; ++r)
+            racewayDemands.add(new ArrayList<>());
+        int last = racewayY.length - 1;
+        var plans = new ArrayList<Plan>();
         int mid = (contentTop + contentBottom) / 2;
+        int centreMid = (ductLX + DUCT_W + ductRX) / 2;
         for(var splice : list) {
             var a = pinByTerminal.get(splice[0]);
             var b = pinByTerminal.get(splice[1]);
             if(a == null || b == null)
                 continue;
-            int i = pairs.size();
-            pairs.add(new Pin[] {a, b});
-            int ya = a.bar ? barSlotY(a, barUse) : a.cy();
-            int yb = b.bar ? barSlotY(b, barUse) : b.cy();
-            int gutter = -1;
-            if(a.duct == b.duct) {
-                ductDemands.get(a.duct.ordinal()).add(new Demand(i, Math.min(ya, yb), Math.max(ya, yb)));
+            int i = plans.size();
+            var plan = new Plan();
+            plan.a = a;
+            plan.b = b;
+            plan.ya = a.vertical() ? exitY(a) : a.bar ? barSlotY(a, barUse) : a.cy();
+            plan.yb = b.vertical() ? exitY(b) : b.bar ? barSlotY(b, barUse) : b.cy();
+            if(!a.vertical() && !b.vertical()) {
+                if(a.duct == b.duct) {
+                    ductDemands.get(a.duct.ordinal()).add(new Demand(i, Math.min(plan.ya, plan.yb), Math.max(plan.ya, plan.yb)));
+                } else {
+                    plan.gutter = (plan.ya + plan.yb) / 2 < mid ? 0 : last;
+                    int gy = plan.gutter == 0 ? gutterTopY : gutterBottomY + GUTTER_H;
+                    ductDemands.get(a.duct.ordinal()).add(new Demand(i, Math.min(plan.ya, gy), Math.max(plan.ya, gy)));
+                    ductDemands.get(b.duct.ordinal()).add(new Demand(i, Math.min(plan.yb, gy), Math.max(plan.yb, gy)));
+                    racewayDemands.get(plan.gutter).add(new Demand(i, ductLX, ductRX + DUCT_W));
+                }
+            } else if(a.vertical() && b.vertical()) {
+                if(a.raceway == b.raceway) {
+                    racewayDemands.get(a.raceway).add(new Demand(i, Math.min(a.cx(), b.cx()), Math.max(a.cx(), b.cx())));
+                } else {
+                    plan.via = (a.cx() + b.cx()) / 2 < centreMid ? Side.LEFT : Side.RIGHT;
+                    int dx = ductX(plan.via);
+                    racewayDemands.get(a.raceway).add(new Demand(i, Math.min(a.cx(), dx), Math.max(a.cx(), dx)));
+                    racewayDemands.get(b.raceway).add(new Demand(i, Math.min(b.cx(), dx), Math.max(b.cx(), dx)));
+                    int y1 = racewayY[a.raceway], y2 = racewayY[b.raceway];
+                    ductDemands.get(plan.via.ordinal()).add(new Demand(i, Math.min(y1, y2), Math.max(y1, y2) + GUTTER_H));
+                }
             } else {
-                gutter = (ya + yb) / 2 < mid ? 0 : 1;
-                int gy = gutter == 0 ? gutterTopY : gutterBottomY + GUTTER_H;
-                ductDemands.get(a.duct.ordinal()).add(new Demand(i, Math.min(ya, gy), Math.max(ya, gy)));
-                ductDemands.get(b.duct.ordinal()).add(new Demand(i, Math.min(yb, gy), Math.max(yb, gy)));
-                gutterDemands.get(gutter).add(new Demand(i, ductLX, ductRX + DUCT_W));
+                var rail = a.vertical() ? a : b;
+                var side = a.vertical() ? b : a;
+                int sy = a.vertical() ? plan.yb : plan.ya;
+                int dx = ductX(side.duct);
+                racewayDemands.get(rail.raceway).add(new Demand(i, Math.min(rail.cx(), dx), Math.max(rail.cx(), dx)));
+                int ry = racewayY[rail.raceway];
+                ductDemands.get(side.duct.ordinal()).add(new Demand(i, Math.min(sy, ry), Math.max(sy, ry + GUTTER_H)));
             }
-            ends.add(new int[] {ya, yb, gutter});
+            plans.add(plan);
         }
         var laneL = lanes(ductDemands.get(0));
         var laneR = lanes(ductDemands.get(1));
-        var laneTop = lanes(gutterDemands.get(0));
-        var laneBottom = lanes(gutterDemands.get(1));
-        for(int i = 0; i < pairs.size(); ++i) {
-            var a = pairs.get(i)[0];
-            var b = pairs.get(i)[1];
-            int ya = ends.get(i)[0], yb = ends.get(i)[1], gutter = ends.get(i)[2];
+        var racewayLanes = new ArrayList<Map<Integer, Integer>>();
+        for(var demands : racewayDemands)
+            racewayLanes.add(lanes(demands));
+        for(int i = 0; i < plans.size(); ++i) {
+            var plan = plans.get(i);
+            var a = plan.a;
+            var b = plan.b;
+            int ya = plan.ya, yb = plan.yb;
             int rgb = a.conductor ? a.rgb : b.conductor ? b.rgb : a.rgb;
             int[][] points;
-            if(gutter < 0) {
-                int lane = (a.duct == Side.LEFT ? laneL : laneR).getOrDefault(i, 0);
-                int lx = ductLane(a.duct, lane);
-                points = new int[][] {{exitX(a), ya}, {lx, ya}, {lx, yb}, {exitX(b), yb}};
+            if(!a.vertical() && !b.vertical()) {
+                if(plan.gutter < 0) {
+                    int lx = ductLane(a.duct, (a.duct == Side.LEFT ? laneL : laneR).getOrDefault(i, 0));
+                    points = new int[][] {{exitX(a), ya}, {lx, ya}, {lx, yb}, {exitX(b), yb}};
+                } else {
+                    int lxa = ductLane(a.duct, (a.duct == Side.LEFT ? laneL : laneR).getOrDefault(i, 0));
+                    int lxb = ductLane(b.duct, (b.duct == Side.LEFT ? laneL : laneR).getOrDefault(i, 0));
+                    int gy = racewayLane(plan.gutter, racewayLanes.get(plan.gutter).getOrDefault(i, 0));
+                    points = new int[][] {{exitX(a), ya}, {lxa, ya}, {lxa, gy}, {lxb, gy}, {lxb, yb}, {exitX(b), yb}};
+                }
+            } else if(a.vertical() && b.vertical()) {
+                if(a.raceway == b.raceway) {
+                    int gy = racewayLane(a.raceway, racewayLanes.get(a.raceway).getOrDefault(i, 0));
+                    points = new int[][] {{a.cx(), ya}, {a.cx(), gy}, {b.cx(), gy}, {b.cx(), yb}};
+                } else {
+                    int lx = ductLane(plan.via, (plan.via == Side.LEFT ? laneL : laneR).getOrDefault(i, 0));
+                    int gya = racewayLane(a.raceway, racewayLanes.get(a.raceway).getOrDefault(i, 0));
+                    int gyb = racewayLane(b.raceway, racewayLanes.get(b.raceway).getOrDefault(i, 0));
+                    points = new int[][] {{a.cx(), ya}, {a.cx(), gya}, {lx, gya}, {lx, gyb}, {b.cx(), gyb}, {b.cx(), yb}};
+                }
             } else {
-                int lxa = ductLane(a.duct, (a.duct == Side.LEFT ? laneL : laneR).getOrDefault(i, 0));
-                int lxb = ductLane(b.duct, (b.duct == Side.LEFT ? laneL : laneR).getOrDefault(i, 0));
-                int gy = gutterLane(gutter == 0, (gutter == 0 ? laneTop : laneBottom).getOrDefault(i, 0));
-                points = new int[][] {{exitX(a), ya}, {lxa, ya}, {lxa, gy}, {lxb, gy}, {lxb, yb}, {exitX(b), yb}};
+                var rail = a.vertical() ? a : b;
+                var side = a.vertical() ? b : a;
+                int ry = a.vertical() ? ya : yb;
+                int sy = a.vertical() ? yb : ya;
+                int gy = racewayLane(rail.raceway, racewayLanes.get(rail.raceway).getOrDefault(i, 0));
+                int lx = ductLane(side.duct, (side.duct == Side.LEFT ? laneL : laneR).getOrDefault(i, 0));
+                var path = new int[][] {{rail.cx(), ry}, {rail.cx(), gy}, {lx, gy}, {lx, sy}, {exitX(side), sy}};
+                if(!a.vertical()) {
+                    // Keep the route's points running from a to b.
+                    var reversed = new int[path.length][];
+                    for(int k = 0; k < path.length; ++k)
+                        reversed[k] = path[path.length - 1 - k];
+                    path = reversed;
+                }
+                points = path;
             }
             out.add(new Route(a.terminal, b.terminal, points, rgb));
         }
@@ -657,11 +928,13 @@ public class SpliceScreen extends Screen {
                 ry += 10;
             }
         }
-        // Ducts and gutters: the raceways the wires run in.
+        // Ducts and raceways: the ways the wires run in.
         graphics.fill(ductLX, gutterTopY, ductLX + DUCT_W, gutterBottomY + GUTTER_H, DUCT_FILL);
         graphics.fill(ductRX, gutterTopY, ductRX + DUCT_W, gutterBottomY + GUTTER_H, DUCT_FILL);
-        graphics.fill(ductLX, gutterTopY, ductRX + DUCT_W, gutterTopY + GUTTER_H, DUCT_FILL);
-        graphics.fill(ductLX, gutterBottomY, ductRX + DUCT_W, gutterBottomY + GUTTER_H, DUCT_FILL);
+        for(int ry : racewayY)
+            graphics.fill(ductLX, ry, ductRX + DUCT_W, ry + GUTTER_H, DUCT_FILL);
+        if(listLink != null)
+            graphics.drawString(font, listLink.label, listLink.x, listLink.y, listLink.contains(mouseX, my) ? LINE : 0xFF6FD3E8, false);
 
         for(var box : boxes) {
             graphics.fill(box.x, box.y, box.x + box.w, box.y + box.h, box.fill);
@@ -682,6 +955,23 @@ public class SpliceScreen extends Screen {
         }
         for(var note : columnNotes)
             graphics.drawString(font, note, panelX + PADDING, contentTop, DIM);
+        for(var text : texts)
+            graphics.drawString(font, text.text, text.x, text.y, text.color, false);
+        for(var target : targets)
+            if(target.contains(mouseX, my))
+                graphics.renderOutline(target.x - 1, target.y - 1, target.w + 2, target.h + 2, LINE);
+        // Rail terminal numbers, printed beyond the pin, away from the module's face.
+        for(var pin : pins) {
+            if(pin.label == null)
+                continue;
+            boolean up = racewayY[pin.raceway] < pin.y;
+            int tw = font.width(pin.label);
+            graphics.pose().pushPose();
+            graphics.pose().translate(pin.cx() - tw / 4.0, up ? pin.y - 6 : pin.y + pin.h + 1, 0);
+            graphics.pose().scale(0.5f, 0.5f, 1);
+            graphics.drawString(font, pin.label, 0, 0, pin.usable ? TEXT : DIM, false);
+            graphics.pose().popPose();
+        }
         if(host instanceof BreakerPanelBlockEntity == false && host instanceof ControlsCabinetBlockEntity == false) {
             // Generic hosts: the point names beside their pins.
             for(var pin : pins) {
@@ -762,6 +1052,13 @@ public class SpliceScreen extends Screen {
             if(header.contains(mouseX, my))
                 graphics.renderComponentTooltip(font, List.of(header.label, Component.translatable("powergrid.gui.splice.land_hint")), mouseX, mouseY);
         }
+        boolean overPin = false;
+        for(var pin : pins)
+            overPin |= pin.contains(mouseX, my);
+        if(!overPin)
+            for(var target : targets)
+                if(target.contains(mouseX, my))
+                    graphics.renderComponentTooltip(font, target.tooltip, mouseX, mouseY);
     }
 
     /** A wire colour as drawn: black and brown are lifted off the dark panel, so a black wire is not a hole in it. */
@@ -824,6 +1121,17 @@ public class SpliceScreen extends Screen {
                 if(header.contains(mouseX, my)) {
                     PacketDistributor.sendToServer(new SplicePayload(pos, SplicePayload.LAND, header.hub, 0));
                     selected = -1;
+                    return true;
+                }
+            }
+            if(listLink != null && listLink.contains(mouseX, my)) {
+                ControlsCabinetScreen.forgetFocus();
+                Minecraft.getInstance().setScreen(new ControlsCabinetScreen(pos));
+                return true;
+            }
+            for(var target : targets) {
+                if(target.contains(mouseX, my)) {
+                    Minecraft.getInstance().setScreen(new ControlsCabinetScreen(pos, target.slot, target.cell));
                     return true;
                 }
             }

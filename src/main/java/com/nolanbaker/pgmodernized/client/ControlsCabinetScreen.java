@@ -39,6 +39,11 @@ public class ControlsCabinetScreen extends Screen {
     private static final String[] VFD_CHANNELS = {"vfd_start", "vfd_stop", "vfd_reverse", "vfd_speed"};
 
     private final BlockPos pos;
+    /** Only this slot's or this cell's rows, when opened from the cabinet view; -1 for the whole list. */
+    private final int focusSlot, focusCell;
+    /** What the cabinet view last opened, so the label, rung and PLC screens come back to the same item. */
+    private static BlockPos lastFocusPos;
+    private static int lastFocusSlot = -1, lastFocusCell = -1;
     private int panelX, panelY, panelH;
     private int contentTop, contentH, contentFull, scroll;
     private long key = -1;
@@ -49,8 +54,36 @@ public class ControlsCabinetScreen extends Screen {
     private record Line(Component text, int x, int y, int color) {}
 
     public ControlsCabinetScreen(BlockPos pos) {
+        this(pos, pos.equals(lastFocusPos) ? lastFocusSlot : -1, pos.equals(lastFocusPos) ? lastFocusCell : -1);
+    }
+
+    public ControlsCabinetScreen(BlockPos pos, int focusSlot, int focusCell) {
         super(Component.translatable("powergrid.gui.controls.title"));
         this.pos = pos;
+        this.focusSlot = focusSlot;
+        this.focusCell = focusCell;
+        lastFocusPos = pos;
+        lastFocusSlot = focusSlot;
+        lastFocusCell = focusCell;
+    }
+
+    /** The next plain opening lists everything. */
+    public static void forgetFocus() {
+        lastFocusPos = null;
+        lastFocusSlot = -1;
+        lastFocusCell = -1;
+    }
+
+    private boolean focused() {
+        return focusSlot >= 0 || focusCell >= 0;
+    }
+
+    private boolean showSlot(int slot) {
+        return focusCell < 0 && (focusSlot < 0 || focusSlot == slot);
+    }
+
+    private boolean showCell(int cell) {
+        return focusSlot < 0 && (focusCell < 0 || focusCell == cell);
     }
 
     @Nullable
@@ -59,7 +92,7 @@ public class ControlsCabinetScreen extends Screen {
         return level != null && level.getBlockEntity(pos) instanceof ControlsCabinetBlockEntity cabinet ? cabinet : null;
     }
 
-    private static long keyOf(ControlsCabinetBlockEntity cabinet) {
+    static long keyOf(ControlsCabinetBlockEntity cabinet) {
         long k = (cabinet.isPowered() ? 1 : 0) + cabinet.slots() * 2L;
         for(int slot = 0; slot < cabinet.slots(); ++slot) {
             var module = cabinet.module(slot);
@@ -242,9 +275,12 @@ public class ControlsCabinetScreen extends Screen {
         super.init();
         lines.clear();
         var cabinet = cabinet();
-        int vfds = 0, plcs = 0;
+        int vfds = 0, plcs = 0, slotsShown = 0, cellsShown = 0;
         if(cabinet != null) {
             for(int slot = 0; slot < cabinet.slots(); ++slot) {
+                if(!showSlot(slot))
+                    continue;
+                ++slotsShown;
                 if(cabinet.module(slot) == ControlModule.VFD)
                     ++vfds;
                 if(cabinet.module(slot) == ControlModule.PLC)
@@ -253,20 +289,25 @@ public class ControlsCabinetScreen extends Screen {
         }
         int fitted = 0;
         if(cabinet != null)
-            for(int cell = 0; cell < cabinet.cells(); ++cell)
+            for(int cell = 0; cell < cabinet.cells(); ++cell) {
+                if(!showCell(cell))
+                    continue;
+                ++cellsShown;
                 if(cabinet.device(cell) != null)
                     ++fitted;
+            }
         int relayRows = 0;
         if(cabinet != null)
             for(int slot = 0; slot < cabinet.slots(); ++slot) {
                 var module = cabinet.module(slot);
-                if(module == null || !module.isRelayDevice())
+                if(module == null || !module.isRelayDevice() || !showSlot(slot))
                     continue;
                 relayRows += module == ControlModule.CONTACTOR || module == ControlModule.TIMER_RELAY ? 3 : 2;
                 if(!cabinet.rungError(slot).isEmpty())
                     ++relayRows;
             }
-        int rows = 2 + (cabinet == null ? RAIL : cabinet.slots()) + vfds * 2 + plcs + relayRows + 1 + (cabinet == null ? CELLS : cabinet.cells()) + fitted;
+        int rows = 1 + (focusCell < 0 ? 1 : 0) + (cabinet == null ? RAIL : slotsShown) + vfds * 2 + plcs + relayRows
+                + (focusSlot < 0 ? 1 : 0) + (cabinet == null ? CELLS : cellsShown) + fitted + (focused() ? 1 : 0);
         contentFull = rows * ROW;
         panelH = Math.min(height - 8, PADDING * 2 + HEADER + contentFull + FOOTER);
         contentH = panelH - PADDING * 2 - HEADER - FOOTER;
@@ -283,9 +324,13 @@ public class ControlsCabinetScreen extends Screen {
         lines.add(new Line(Component.translatable(cabinet.isPowered() ? "powergrid.gui.controls.powered" : "powergrid.gui.controls.unpowered", String.format("%.0f", cabinet.volts())),
                 left, y + 6, cabinet.isPowered() ? 0xFF60E060 : 0xFFE06060));
         y += ROW;
-        lines.add(new Line(Component.translatable("powergrid.gui.controls.rail"), left, y + 6, DIM));
-        y += ROW;
+        if(focusCell < 0) {
+            lines.add(new Line(Component.translatable("powergrid.gui.controls.rail"), left, y + 6, DIM));
+            y += ROW;
+        }
         for(int slot = 0; slot < cabinet.slots(); ++slot) {
+            if(!showSlot(slot))
+                continue;
             var module = cabinet.module(slot);
             var text = Component.translatable("powergrid.gui.controls.slot", slot + 1).append(": ")
                     .append(module == null ? Component.translatable("powergrid.gui.controls.empty") : moduleName(module));
@@ -324,9 +369,13 @@ public class ControlsCabinetScreen extends Screen {
             if(module != null && module.isRelayDevice())
                 y = relayRows(cabinet, slot, module, left, right, y);
         }
-        lines.add(new Line(Component.translatable("powergrid.gui.controls.door"), left, y + 6, DIM));
-        y += ROW;
+        if(focusSlot < 0) {
+            lines.add(new Line(Component.translatable("powergrid.gui.controls.door"), left, y + 6, DIM));
+            y += ROW;
+        }
         for(int cell = 0; cell < cabinet.cells(); ++cell) {
+            if(!showCell(cell))
+                continue;
             var device = cabinet.device(cell);
             var text = cellName(cell).append(": ")
                     .append(device == null ? Component.translatable("powergrid.gui.controls.empty") : deviceName(device));
@@ -360,6 +409,11 @@ public class ControlsCabinetScreen extends Screen {
             }
             y += ROW;
         }
+        if(focused())
+            button(Component.translatable("powergrid.gui.controls.focus_back"), left, y, 120, b -> {
+                forgetFocus();
+                Minecraft.getInstance().setScreen(new SpliceScreen(pos));
+            });
         setScroll(scroll);
     }
 
@@ -377,7 +431,7 @@ public class ControlsCabinetScreen extends Screen {
     }
 
     /** What a relay device is doing: its contacts, its current, its fault. */
-    private static Component status(ControlsCabinetBlockEntity cabinet, int slot, ControlModule module) {
+    static Component status(ControlsCabinetBlockEntity cabinet, int slot, ControlModule module) {
         boolean on = cabinet.closed(slot);
         return switch(module) {
             case CONTACTOR -> {

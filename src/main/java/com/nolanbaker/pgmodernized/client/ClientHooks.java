@@ -33,7 +33,8 @@ public final class ClientHooks {
 
     /** Opens a controls cabinet: its rail, its door and the wiring between them. */
     public static void openControls(BlockPos pos) {
-        Minecraft.getInstance().setScreen(new ControlsCabinetScreen(pos));
+        ControlsCabinetScreen.forgetFocus();
+        Minecraft.getInstance().setScreen(new SpliceScreen(pos));
     }
 
     /** Opens an HMI panel large, buttons live. */

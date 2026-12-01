@@ -4,6 +4,21 @@ Every release of PowerGrid: Modernized, newest first. Versions follow the jar na
 `powergrid-modernized-mc1.21.1-<version>.jar`. The user guide in `docs/USER_GUIDE.md` describes
 each feature in full; this file says what changed and when.
 
+## 0.114.0 — 2026-11-30
+
+### Changed
+- The controls cabinet has one screen. An empty hand on the door (or sneaking) opens the cabinet
+  drawn as it is built: the DIN rail with the modules side by side, each with its terminals
+  along its top and bottom edges numbered as on the device (`L1`..`L4` over and `T1`..`T4`
+  under a contactor, `13`/`14` and the rest on a relay, `1` to `8` on an I/O module, the
+  supply's `L` and `N` at the left end), a wireway between one rail and the next, the knockouts
+  either side and the door's cells underneath, lit by what they are doing. Click a module or a
+  cell to open its settings; a **List view** link shows the old full list. Wires from rail
+  terminals run straight up or down into the nearest raceway and along it to the ducts, so a
+  cabinet's wiring reads like a panel. Needs testing: splice a run onto a contactor's poles and
+  onto an I/O module's channels across two rails and check the wires draw cleanly; open each
+  module's and cell's settings from the view and come back.
+
 ## 0.113.0 — 2026-11-30
 
 ### Added

@@ -2085,9 +2085,11 @@ computer network as `powergrid_controls`.
    module. They take the next free rail slots: slot 2 and slot 3.
 4. Right-click a door cell with a **Momentary Button**, and another cell with a **Pilot Light**.
    Each wires itself to the first free channel of the first module that fits it: the button to
-   input 2.1, the light to output 3.1. Open the cabinet's screen (empty hand on the door, off a
-   device) to see those assignments, and change them with the arrows if you like.
-5. Right-click the cabinet with a **PLC Module**. In the cabinet's screen, open the PLC. Put
+   input 2.1, the light to output 3.1. Open the cabinet (empty hand on the door, off a device):
+   it is drawn as it is built, the rail of modules with their terminals above and below each one
+   and the door's cells under it. Click a module or a cell to see its settings and change them
+   with the arrows if you like; the **List view** link at the top right shows everything at once.
+5. Right-click the cabinet with a **PLC Module**. Click it in the cabinet and open the PLC. Put
    down a **Tag** block and set its name to `X2.1` (input module in slot 2, channel 1), a **Set
    tag** block set to `Y3.1` (output module in slot 3, channel 1), and drag a wire from the
    Tag's output pin to the Set tag's input pin. Press **Apply**. The top bar says "PLC running";
@@ -2127,12 +2129,17 @@ computer network as `powergrid_controls`.
   **colour** from the pilot light's five, which colours a button's cap or a toggle's rocker. A
   button can be **backlit**: pick an output channel on its second row and its cap glows while that
   output is on, dims while it is off, so a start button can show the machine running.
-- **Wiring** is done in the cabinet's screen (empty hand on the door off a device): each input
-  device is wired to one channel of an input module, each light to one channel of an output
-  module, with the arrow buttons; a selector takes two channels, its left position on the first,
-  its right on the next. A new device wires itself to the first free channel of the first fitting
-  module, so a small cabinet needs no editing at all. Sneak with an empty hand for the splice
-  editor, where Line, Neutral and the relay contacts meet the conduit.
+- **The cabinet view** (empty hand on the door off a device, or sneaking) is the one screen: the
+  DIN rail drawn as it is built, every module side by side with its terminals along its top and
+  bottom edges, numbered as on the device (`L1`..`T1`.. on a contactor, `13`/`14` on a relay, `1`
+  to `8` on an I/O module), the supply's `L` and `N` at the left end, a wireway between one rail
+  and the next, the conduit knockouts in two columns either side, and the door's cells below.
+  Click a pin and another to splice, as in any box. Click a module or a door cell for its
+  settings: each input device is wired to one channel of an input module, each light to one
+  channel of an output module, with the arrow buttons; a selector takes two channels, its left
+  position on the first, its right on the next. A new device wires itself to the first free
+  channel of the first fitting module, so a small cabinet needs no editing at all. The **List
+  view** link shows every slot and cell on one page.
 - **Computers** see `powergrid_controls`, with slots, channels and cells numbered from 1:
   isPowered, getVoltage, isEStopped, getModules, getDevices, getInput(slot, ch), getInputs(slot),
   setOutput(slot, ch, on), getOutput, setRelay(slot, ch, closed), getRelay, setDisplay(cell, value),
