@@ -55,7 +55,7 @@ public class SpliceScreen extends Screen {
     private static final int COL_W = 42, ROW_H = 12, BUS_GAP = 14, BAR_W = 10, BAR_GAP = 10, MAIN_H = 20, BAR_SLOT = 6;
     private static final int MOD_W = 112, MOD_ROW = 11;
     private static final int PANEL_BG = 0xF0202225, PANEL_BORDER = 0xFF5A5E66, TEXT = 0xFFE8E8E8, DIM = 0xFF9A9A9A, LINE = 0xFFE0C060;
-    private static final int GLOW = 0xFFFFF4A0, LABEL = 0xFFE8D060;
+    private static final int GLOW = 0xFFFFF4A0, CHAIN = 0xFFFFA040, LABEL = 0xFFE8D060;
     private static final int BOX_FILL = 0xFF2A2D32, BOX_EMPTY = 0xFF232528, BOX_BORDER = 0xFF4A4E56, DUCT_FILL = 0xFF191B1E, BUS_FILL = 0xFF3A3326;
     private static final int ON_FILL = 0xFF2C4A30, OFF_FILL = 0xFF383B40, TRIPPED_FILL = 0xFF5A2A2A;
 
@@ -949,6 +949,18 @@ public class SpliceScreen extends Screen {
         return Math.min(bar.y + bar.h - 4, bar.y + 10 + n * BAR_SLOT);
     }
 
+    /** The terminals one splice away from the given one. */
+    private static Set<Integer> neighbours(ISpliceHost host, int start) {
+        var out = new HashSet<Integer>();
+        for(var splice : host.splices().list()) {
+            if(splice[0] == start)
+                out.add(splice[1]);
+            else if(splice[1] == start)
+                out.add(splice[0]);
+        }
+        return out;
+    }
+
     /** Every terminal electrically joined to the given one through splices, including itself. */
     private static Set<Integer> group(ISpliceHost host, int start) {
         var seen = new HashSet<Integer>();
@@ -1070,11 +1082,14 @@ public class SpliceScreen extends Screen {
                     focus = pin.terminal;
             }
         }
+        // Everything joined to the pin in focus lights up: what is spliced straight to it in yellow, what is reached through further splices in orange.
         Set<Integer> lit = focus < 0 ? Set.of() : group(host, focus);
+        Set<Integer> direct = focus < 0 ? Set.of() : neighbours(host, focus);
 
         for(var route : routes) {
+            boolean touches = route.a == focus || route.b == focus;
             boolean joined = lit.contains(route.a);
-            int color = lit.isEmpty() ? 0xFF000000 | shown(route.rgb) : joined ? GLOW : dim(route.rgb);
+            int color = lit.isEmpty() ? 0xFF000000 | shown(route.rgb) : touches ? GLOW : joined ? CHAIN : dim(route.rgb);
             for(int i = 0; i + 1 < route.points.length; ++i)
                 line(graphics, route.points[i][0], route.points[i][1], route.points[i + 1][0], route.points[i + 1][1], color);
         }
@@ -1082,7 +1097,7 @@ public class SpliceScreen extends Screen {
         for(var pin : pins) {
             boolean glow = lit.contains(pin.terminal) && pin.terminal != focus;
             boolean hot = pin.usable && pin.contains(mouseX, my);
-            int outline = pin.terminal == selected ? LINE : glow ? GLOW : hot ? 0xFFFFFFFF : 0xFF3A3D42;
+            int outline = pin.terminal == selected ? LINE : glow ? (direct.contains(pin.terminal) ? GLOW : CHAIN) : hot ? 0xFFFFFFFF : 0xFF3A3D42;
             if(pin.bar) {
                 graphics.fill(pin.x, pin.y, pin.x + pin.w, pin.y + pin.h, 0xFF000000 | dim(pin.rgb));
                 graphics.fill(pin.x + 2, pin.y + 8, pin.x + pin.w - 2, pin.y + pin.h - 2, 0xFF000000 | shown(pin.rgb));

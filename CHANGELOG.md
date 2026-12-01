@@ -4,6 +4,13 @@ Every release of PowerGrid: Modernized, newest first. Versions follow the jar na
 `powergrid-modernized-mc1.21.1-<version>.jar`. The user guide in `docs/USER_GUIDE.md` describes
 each feature in full; this file says what changed and when.
 
+## 0.118.2 — 2026-12-01
+
+### Changed
+- In the splice editor, hovering or picking a pin lights what is spliced straight to it in
+  yellow and what is reached through further splices in orange, wires and pins alike, so a
+  chain of landings reads at a glance.
+
 ## 0.118.1 — 2026-12-01
 
 ### Fixed
