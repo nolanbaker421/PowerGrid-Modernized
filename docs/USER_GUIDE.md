@@ -2153,7 +2153,8 @@ the door off again once its cells are empty.
   channels the arrows reach **wired by hand**: the device then has terminals of its own on its
   cell in the cabinet view (`1` and `2` of a button's or toggle's contact, an E-stop's contact
   that opens when it is pressed, `C`, `L`, `R` of a selector, `A1` and `A2` of a pilot light or
-  buzzer, which light or sound on 12 V or more across them), and you splice it into whatever
+  buzzer, which light or sound on 5 V or more across them, and `X1` and `X2` of a button's lamp
+  when its backlight is set to wired by hand), and you splice it into whatever
   circuit you like, a contactor's coil or a line to show it is live. Every pin of every module
   is listed in [docs/CONTROLS_CABINET_PINOUT.md](CONTROLS_CABINET_PINOUT.md). The **List view**
   link shows every slot and cell on one page.

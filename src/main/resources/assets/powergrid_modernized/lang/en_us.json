@@ -939,6 +939,7 @@
   "powergrid.gui.controls.rung_error_short": ", rung error",
   "powergrid.gui.controls.focus_back": "Back to the cabinet",
   "powergrid.gui.controls.wire_manual": "wired by hand: terminals %1$s",
+  "powergrid.gui.controls.backlight_manual": "lamp wired by hand: X1, X2",
   "powergrid.gui.controls.psu_volts": "DC output %1$s V",
   "powergrid.gui.controls.psu_pins": "L, N in on top; +, - out below",
   "powergrid.gui.controls.plc_unpowered": "PLC unpowered: wire its + and - from the supply's + and -",

@@ -152,6 +152,8 @@ public class ControlsCabinetScreen extends Screen {
     }
 
     static Component backlightName(ControlsCabinetBlockEntity cabinet, int target) {
+        if(target == ControlsCabinetBlockEntity.MANUAL)
+            return Component.translatable("powergrid.gui.controls.backlight_manual");
         return target < 0 ? Component.translatable("powergrid.gui.controls.no_backlight")
                 : Component.translatable("powergrid.gui.controls.backlight", wireNameFor(cabinet, PanelDevice.LED, target));
     }

@@ -33,7 +33,24 @@ public final class CabinetLayout {
     /** A door cell's own terminals, for a device wired by hand: numbered after everything else, so older splices keep their numbers. */
     public static final int CELL_TERMINALS = 3;
     public static final int CELL_BASE = EXT_END;
-    public static final int TERMINAL_COUNT = CELL_BASE + MAX_CELLS * CELL_TERMINALS;
+    public static final int CELL_END = CELL_BASE + MAX_CELLS * CELL_TERMINALS;
+    /** A lit button's lamp, X1 and X2, when its backlight is wired by hand. */
+    public static final int LAMP_TERMINALS = 2;
+    public static final int LAMP_BASE = CELL_END;
+    public static final int TERMINAL_COUNT = LAMP_BASE + MAX_CELLS * LAMP_TERMINALS;
+
+    public static int lampTerminal(int cell, int pin) {
+        return LAMP_BASE + cell * LAMP_TERMINALS + pin;
+    }
+
+    /** The door cell whose lamp a terminal belongs to, or -1. */
+    public static int cellOfLamp(int terminal) {
+        return terminal >= LAMP_BASE && terminal < TERMINAL_COUNT ? (terminal - LAMP_BASE) / LAMP_TERMINALS : -1;
+    }
+
+    public static int lampPin(int terminal) {
+        return (terminal - LAMP_BASE) % LAMP_TERMINALS;
+    }
 
     public static int cellTerminal(int cell, int pin) {
         return CELL_BASE + cell * CELL_TERMINALS + pin;
@@ -41,7 +58,7 @@ public final class CabinetLayout {
 
     /** The door cell a terminal belongs to, or -1. */
     public static int cellOfTerminal(int terminal) {
-        return terminal >= CELL_BASE && terminal < TERMINAL_COUNT ? (terminal - CELL_BASE) / CELL_TERMINALS : -1;
+        return terminal >= CELL_BASE && terminal < CELL_END ? (terminal - CELL_BASE) / CELL_TERMINALS : -1;
     }
 
     public static int cellPin(int terminal) {
@@ -58,6 +75,8 @@ public final class CabinetLayout {
 
     /** Section a terminal belongs to: 0 the head, 1.. the extensions below. */
     public static int sectionOf(int terminal) {
+        if(terminal >= LAMP_BASE)
+            return Math.min(MAX_EXT, cellOfLamp(terminal) / CELLS);
         if(terminal >= CELL_BASE)
             return Math.min(MAX_EXT, cellOfTerminal(terminal) / CELLS);
         return terminal < EXT_BASE ? 0 : Math.min(MAX_EXT, 1 + (terminal - EXT_BASE) / EXT_SIZE);
@@ -172,7 +191,7 @@ public final class CabinetLayout {
     /** Every splice point a cabinet with that many sections has: the head's, then each extension's. */
     public static int[] points(int sections) {
         var head = LAYOUT.points();
-        var out = Arrays.copyOf(head, head.length + (sections - 1) * EXT_HUB_OFF + sections * CELLS * CELL_TERMINALS);
+        var out = Arrays.copyOf(head, head.length + (sections - 1) * EXT_HUB_OFF + sections * CELLS * (CELL_TERMINALS + LAMP_TERMINALS));
         int at = head.length;
         for(int section = 1; section < sections; ++section)
             for(int local = 0; local < EXT_HUB_OFF; ++local)
@@ -180,6 +199,9 @@ public final class CabinetLayout {
         for(int cell = 0; cell < sections * CELLS; ++cell)
             for(int pin = 0; pin < CELL_TERMINALS; ++pin)
                 out[at++] = cellTerminal(cell, pin);
+        for(int cell = 0; cell < sections * CELLS; ++cell)
+            for(int pin = 0; pin < LAMP_TERMINALS; ++pin)
+                out[at++] = lampTerminal(cell, pin);
         return out;
     }
 
@@ -239,6 +261,10 @@ public final class CabinetLayout {
             for(int pin = 0; pin < CELL_TERMINALS; ++pin)
                 terminals[cellTerminal(cell, pin)] = terminal(Lang.builder().translate("controls.device_terminal", "D" + (cell + 1), String.valueOf(pin + 1)).style(ChatFormatting.LIGHT_PURPLE).component(), HIDDEN)
                         .withColor(0xD080E0);
+        for(int cell = 0; cell < MAX_CELLS; ++cell)
+            for(int pin = 0; pin < LAMP_TERMINALS; ++pin)
+                terminals[lampTerminal(cell, pin)] = terminal(Lang.builder().translate("controls.device_terminal", "D" + (cell + 1), "X" + (pin + 1)).style(ChatFormatting.LIGHT_PURPLE).component(), HIDDEN)
+                        .withColor(0xF0D060);
         return terminals;
     }
 }

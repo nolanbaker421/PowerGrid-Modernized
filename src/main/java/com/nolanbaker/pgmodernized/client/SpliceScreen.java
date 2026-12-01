@@ -593,7 +593,7 @@ public class SpliceScreen extends Screen {
         };
     }
 
-    private static final int RAIL_PITCH = 14, MODULE_H = 46, MODULE_MIN_W = 36, RAIL_GAP = 6, CELL_W = 46, CELL_H = 32, CELL_GAP = 4;
+    private static final int RAIL_PITCH = 14, MODULE_H = 46, MODULE_MIN_W = 36, RAIL_GAP = 6, CELL_W = 62, CELL_H = 32, CELL_GAP = 4;
 
     /**
      * The controls cabinet as it is built: for each section a DIN rail of modules side by side,
@@ -675,14 +675,22 @@ public class SpliceScreen extends Screen {
                     int cell = section * ControlsCabinetBlock.CELLS + column;
                     var device = cabinet.device(cell);
                     int x = column * (CELL_W + CELL_GAP);
+                    int tx = x + 3;
                     if(device != null && cabinet.wireOf(cell) == ControlsCabinetBlockEntity.MANUAL) {
-                        int tx = x + 3;
                         for(int pin = 0; pin < CabinetLayout.CELL_TERMINALS; ++pin) {
                             var label = ControlsCabinetBlockEntity.cellPinLabel(device, pin);
                             if(label == null)
                                 continue;
                             int terminal = CabinetLayout.cellTerminal(cell, pin);
                             c.railPin(terminal, tx, y + 2, points.get(terminal), Component.literal("D" + (cell + 1) + " " + label), doorRaceway, label);
+                            placed.add(terminal);
+                            tx += RAIL_PITCH;
+                        }
+                    }
+                    if(device != null && ControlsCabinetBlockEntity.hasLamp(device) && cabinet.backlightOf(cell) == ControlsCabinetBlockEntity.MANUAL) {
+                        for(int pin = 0; pin < CabinetLayout.LAMP_TERMINALS; ++pin) {
+                            int terminal = CabinetLayout.lampTerminal(cell, pin);
+                            c.railPin(terminal, tx, y + 2, points.get(terminal), Component.literal("D" + (cell + 1) + " X" + (pin + 1)), doorRaceway, "X" + (pin + 1));
                             placed.add(terminal);
                             tx += RAIL_PITCH;
                         }

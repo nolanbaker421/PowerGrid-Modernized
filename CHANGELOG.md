@@ -4,6 +4,15 @@ Every release of PowerGrid: Modernized, newest first. Versions follow the jar na
 `powergrid-modernized-mc1.21.1-<version>.jar`. The user guide in `docs/USER_GUIDE.md` describes
 each feature in full; this file says what changed and when.
 
+## 0.117.1 — 2026-11-30
+
+### Added
+- A button's lamp can be wired by hand: set a momentary, up, down or toggle button's backlight to
+  *wired by hand* (the last choice past the output channels) and its cell gains `X1` and `X2` in
+  the cabinet view; the cap lights at 5 V or more across them, as do pilot lights and buzzers
+  wired by hand now. Numbered after every other terminal, so nothing spliced so far moves. Needs
+  testing: a start button's lamp across the contactor's T1 and neutral.
+
 ## 0.117.0 — 2026-11-30
 
 ### Changed
@@ -19,7 +28,7 @@ each feature in full; this file says what changed and when.
   and a lost phase are ticked. **Door devices** can be *wired by hand* (the last choice past the
   module channels): the device then has terminals on its own cell in the cabinet view, `1`-`2` of
   a button or toggle, an E-stop's contact that opens when pressed, `C`, `L`, `R` of a selector,
-  `A1`-`A2` of a pilot light or buzzer that comes on at 12 V, and splices into any circuit.
+  `A1`-`A2` of a pilot light or buzzer that comes on at 5 V, and splices into any circuit.
   Older splices keep their numbers; a cabinet's old Line and Neutral splices are simply unused
   and the supply must be spliced to the PSU's `L` and `N`.
 - A pin reference for every module and device, `docs/CONTROLS_CABINET_PINOUT.md`.

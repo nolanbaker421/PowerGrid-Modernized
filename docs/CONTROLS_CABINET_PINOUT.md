@@ -175,7 +175,8 @@ cell in the cabinet view, and splices into any circuit.
 | Toggle button | `1`, `2` | closed while on |
 | E-Stop | `1`, `2` | closed until pressed, open while latched |
 | Selector switch | `C`, `L`, `R` | `C`-`L` closed in the left position, `C`-`R` in the right, neither in the centre |
-| Pilot light, Buzzer | `A1`, `A2` | lit, or sounding, at 12 V or more across them (5 kΩ) |
+| Pilot light, Buzzer | `A1`, `A2` | lit, or sounding, at 5 V or more across them (5 kΩ) |
+| Lamp in a button's cap | `X1`, `X2` | on a momentary, up, down or toggle button whose backlight is set to *wired by hand*: lit at 5 V or more |
 | Number display, Speed dial | none | always wired to a channel |
 
 A pressed device still reads as `D<cell>` in rungs and to computers whichever way it is wired.

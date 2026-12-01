@@ -82,7 +82,7 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
     public static final float OPEN = 1_000_000f;
     public static final float MIN_VOLTS = 50;
     /** An input turns on above this many volts against its module's COM; the PLC runs above this across its + and -. */
-    public static final float INPUT_VOLTS = 12, PLC_VOLTS = 10, INDICATOR_VOLTS = 12;
+    public static final float INPUT_VOLTS = 12, PLC_VOLTS = 10, INDICATOR_VOLTS = 5;
     public static final float LINE_VOLTS = 120;
     private static final float CONTROL_WINDING = 0.02f, BOND = 0.5f, INDICATOR_OHMS = 5000;
     /** The power supply's DC output settings, volts. */
@@ -191,6 +191,9 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
     private ElectricWire[] cellLoad;
     private AcReadings.Filter[] cellReading;
     private final boolean[] manualLit = new boolean[MAX_CELLS];
+    private ElectricWire[] lampLoad;
+    private AcReadings.Filter[] lampReading;
+    private final boolean[] manualBacklit = new boolean[MAX_CELLS];
     /** Analog inputs: volts on the terminal, or a dial's percent; analog outputs as set. */
     private final float[] aiVolts = new float[MAX_RAIL * ANALOG_CHANNELS];
     private final float[] analogIn = new float[MAX_RAIL * ANALOG_CHANNELS];
@@ -405,6 +408,13 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
             int relaySlot = CabinetLayout.relaySlot(terminal);
             if(relaySlot >= 0 && rail[relaySlot] != ControlModule.RELAY)
                 continue;
+            int lampCell = CabinetLayout.cellOfLamp(terminal);
+            if(lampCell >= 0) {
+                var device = panel[lampCell];
+                if(device != null && hasLamp(device) && backlight[lampCell] == MANUAL)
+                    shown.add(new SplicePoint(terminal, Lang.builder().translate("controls.device_terminal", "D" + (lampCell + 1), "X" + (CabinetLayout.lampPin(terminal) + 1)).style(ChatFormatting.YELLOW).component(), 0xF0D060));
+                continue;
+            }
             int cell = CabinetLayout.cellOfTerminal(terminal);
             if(cell >= 0) {
                 var device = panel[cell];
@@ -614,6 +624,8 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         cellSwitch = new SwitchedWire[MAX_CELLS * 2];
         cellLoad = new ElectricWire[MAX_CELLS];
         cellReading = new AcReadings.Filter[MAX_CELLS];
+        lampLoad = new ElectricWire[MAX_CELLS];
+        lampReading = new AcReadings.Filter[MAX_CELLS];
         driveCores = new DriveCore[MAX_RAIL];
         for(int slot = 0; slot < MAX_RAIL; ++slot) {
             var module = modules[slot];
@@ -693,6 +705,10 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         var cells = panel == null ? new PanelDevice[MAX_CELLS] : panel;
         for(int cell = 0; cell < MAX_CELLS; ++cell) {
             var device = cells[cell];
+            if(device != null && hasLamp(device) && backlight[cell] == MANUAL) {
+                lampLoad[cell] = builder.connect(INDICATOR_OHMS, builder.terminalNode(CabinetLayout.lampTerminal(cell, 0)), builder.terminalNode(CabinetLayout.lampTerminal(cell, 1)));
+                lampReading[cell] = new AcReadings.Filter();
+            }
             if(device == null || wire[cell] != MANUAL)
                 continue;
             var t0 = builder.terminalNode(CabinetLayout.cellTerminal(cell, 0));
@@ -729,6 +745,11 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
     /** Whether a device may be wired by hand onto its cell's terminals. */
     public static boolean canWireManually(PanelDevice device) {
         return device != PanelDevice.DISPLAY && device != PanelDevice.DIAL;
+    }
+
+    /** A button with a lamp in its cap: momentary, up, down and toggle. */
+    public static boolean hasLamp(PanelDevice device) {
+        return device == PanelDevice.MOMENTARY || device == PanelDevice.UP || device == PanelDevice.DOWN || device == PanelDevice.TOGGLE;
     }
 
     /** The rail changed: the circuit gets the fitted modules' wires. */
@@ -801,7 +822,17 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         }
         for(int cell = 0; cell < MAX_CELLS; ++cell) {
             var device = panel[cell];
-            if(device == null || wire[cell] != MANUAL)
+            if(device == null)
+                continue;
+            if(lampLoad[cell] != null) {
+                lampReading[cell].sample(lampLoad[cell]);
+                boolean lit = lampReading[cell].rmsVoltage() >= INDICATOR_VOLTS;
+                if(lit != manualBacklit[cell]) {
+                    manualBacklit[cell] = lit;
+                    dirty = true;
+                }
+            }
+            if(wire[cell] != MANUAL)
                 continue;
             var first = cellSwitch[cell * 2];
             if(first != null) {
@@ -2083,6 +2114,8 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
     /** -1 with no backlight wired, else 0 or 1 for the wired output's state. */
     public int backlitState(int cell) {
         int target = backlightOf(cell);
+        if(target == MANUAL)
+            return manualBacklit[cell] ? 1 : 0;
         return target < 0 ? -1 : powered && outputs[target] ? 1 : 0;
     }
 
@@ -2100,7 +2133,12 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
     public void setBacklight(int cell, int target) {
         if(cell < 0 || cell >= MAX_CELLS || (target >= 0 && !canWireDevice(PanelDevice.LED, target)))
             return;
+        if(target == MANUAL && (panel[cell] == null || !hasLamp(panel[cell])))
+            return;
+        boolean rebuild = backlight[cell] == MANUAL || target == MANUAL;
         backlight[cell] = target;
+        if(rebuild)
+            rebuildCircuit();
         dirty = true;
         syncTimer = 2;
         setChanged();
@@ -2488,7 +2526,7 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         if(cell < 0 || cell >= MAX_CELLS || panel[cell] == null || level == null)
             return;
         drop(ModItems.PANEL_DEVICES.get(panel[cell]).asStack());
-        boolean manual = wire[cell] == MANUAL;
+        boolean manual = wire[cell] == MANUAL || backlight[cell] == MANUAL;
         panel[cell] = null;
         if(manual)
             rebuildCircuit();
@@ -3219,6 +3257,7 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         if(clientPacket) {
             tag.putBoolean("PlcPowered", plcPowered);
             tag.putByteArray("ManualLit", bytes(manualLit));
+            tag.putByteArray("ManualBacklit", bytes(manualBacklit));
             var cv = new int[MAX_RAIL];
             for(int slot = 0; slot < MAX_RAIL; ++slot)
                 cv[slot] = (int) Math.round(coilVolts[slot]);
@@ -3309,6 +3348,7 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         if(clientPacket) {
             plcPowered = tag.getBoolean("PlcPowered");
             fill(manualLit, tag.getByteArray("ManualLit"));
+            fill(manualBacklit, tag.getByteArray("ManualBacklit"));
             var cv = tag.getIntArray("CoilVolts");
             for(int slot = 0; slot < MAX_RAIL; ++slot)
                 coilVolts[slot] = slot < cv.length ? cv[slot] : 0;
