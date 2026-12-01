@@ -4,6 +4,16 @@ Every release of PowerGrid: Modernized, newest first. Versions follow the jar na
 `powergrid-modernized-mc1.21.1-<version>.jar`. The user guide in `docs/USER_GUIDE.md` describes
 each feature in full; this file says what changed and when.
 
+## 0.112.10 — 2026-11-30
+
+### Fixed
+- Three recipe load errors with Create: Power Plant Grid 0.1.4 installed: the recipes this mod
+  supplies for its synchroscope, alternator clutch and alternator terminals named items that
+  the 0.1.4 release edition declares but never registers, so every world load logged a parsing
+  error for each. The recipes and their advancements now also require the item to exist, so
+  they stay out until a Power Plant Grid build registers it. Needs testing: no
+  `powergrid_modernized:ppg/...` errors in the log on world load.
+
 ## 0.112.9 — 2026-11-30
 
 ### Changed
