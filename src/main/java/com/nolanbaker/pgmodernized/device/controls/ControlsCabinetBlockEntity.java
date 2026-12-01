@@ -38,6 +38,9 @@ import org.patryk3211.powergrid.electricity.base.IElectric;
 import org.patryk3211.powergrid.electricity.sim.ElectricWire;
 import org.patryk3211.powergrid.electricity.sim.node.IElectricNode;
 import org.patryk3211.powergrid.electricity.sim.SwitchedWire;
+import com.nolanbaker.pgmodernized.conduit.ConductorColors;
+import com.nolanbaker.pgmodernized.device.controls.plc.PlcProgram;
+import com.nolanbaker.pgmodernized.fork.ForkHooks;
 import org.patryk3211.powergrid.utility.Lang;
 
 import java.util.ArrayList;
@@ -59,6 +62,13 @@ import static com.nolanbaker.pgmodernized.device.controls.ControlsCabinetBlock.*
  * its Start, Stop and Reverse inputs and its speed dial, between the minimum and maximum set in
  * the cabinet's screen; a pressed E-stop stops every drive. The computer bindings listen through
  * {@link Listener}.
+ * <p>
+ * The relay-panel devices (contactor, control relay, timer relay, voltage monitor) need neither a
+ * computer nor a PLC: each coil is closed by one rung of ladder text, scanned every tick in slot
+ * order against the same names the PLC sees, plus the devices' own tags (K3, K3.13, CR2.NC,
+ * TR1, VM4). Their poles and contacts are real switched wires on the slot's I/O terminals, so
+ * a motor circuit runs through a contactor's poles and an overload relay under it reads the
+ * current. A coil wants its supply: the 24 V bus, or Line within its rating's window.
  */
 public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements ISpliceHost, INetworkJack, IHaveGoggleInformation {
     /** Replaced by the computer bridges with their network-node subclasses. */
@@ -121,6 +131,34 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
     private final boolean[] inputs = new boolean[MAX_RAIL * CHANNELS];
     /** Input channels driven from their terminal, by voltage against neutral. */
     private final boolean[] external = new boolean[MAX_RAIL * CHANNELS];
+    // Relay-panel devices by slot: their settings, their state machines and the rung that closes each coil.
+    private final int[] poles = new int[MAX_RAIL];
+    private final ControlLogic.Coil[] coils = new ControlLogic.Coil[MAX_RAIL];
+    private final String[] rungs = new String[MAX_RAIL];
+    private final String[] rungErrors = new String[MAX_RAIL];
+    private final PlcProgram[] rungPrograms = new PlcProgram[MAX_RAIL];
+    private final boolean[] rungCompiled = new boolean[MAX_RAIL];
+    /** The coil is energised: its rung true or the PLC driving it, its supply right, no E-stop and no tripped overload. */
+    private final boolean[] energised = new boolean[MAX_RAIL];
+    /** The PLC or a computer wrote the coil's tag; it is OR'd with the rung. */
+    private final boolean[] driven = new boolean[MAX_RAIL];
+    private final boolean[] overloadFitted = new boolean[MAX_RAIL];
+    private final ControlLogic.Overload[] overloads = new ControlLogic.Overload[MAX_RAIL];
+    private final ControlLogic.Timer[] timers = new ControlLogic.Timer[MAX_RAIL];
+    private final ControlLogic.Monitor[] monitors = new ControlLogic.Monitor[MAX_RAIL];
+    /** How a monitor reads the phase order on its three senses: 0 does not, 1 wants L1, L2, L3 rising in turn, 2 wants L1, L3, L2. */
+    private final int[] vmSequenceMode = new int[MAX_RAIL];
+    private final boolean[] vmSequence = new boolean[MAX_RAIL];
+    private final double[] vmVolts = new double[MAX_RAIL * 3];
+    private final double[] poleAmps = new double[MAX_RAIL];
+    // Their wires: up to four poles or contacts on the slot's I/O terminals, a monitor's three phase senses on its analog terminals.
+    public static final int SLOT_CONTACTS = 4;
+    private SwitchedWire[] slotContacts;
+    private AcReadings.Filter[] poleReading;
+    private ElectricWire[] vmSense;
+    private AcReadings.Filter[] vmReading;
+    private ElectricWire coilLoad;
+    private float appliedCoilLoad = -1;
     /** Analog inputs: volts on the terminal, or a dial's percent; analog outputs as set. */
     private final float[] aiVolts = new float[MAX_RAIL * ANALOG_CHANNELS];
     private final float[] analogIn = new float[MAX_RAIL * ANALOG_CHANNELS];
@@ -180,6 +218,16 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         Arrays.fill(plcSpeed, -1);
         Arrays.fill(labels, "");
         Arrays.fill(backlight, -1);
+        Arrays.fill(poles, 1);
+        Arrays.fill(coils, ControlLogic.Coil.V120);
+        Arrays.fill(rungs, "");
+        Arrays.fill(rungErrors, "");
+        Arrays.fill(vmSequence, true);
+        for(int slot = 0; slot < MAX_RAIL; ++slot) {
+            overloads[slot] = new ControlLogic.Overload();
+            timers[slot] = new ControlLogic.Timer();
+            monitors[slot] = new ControlLogic.Monitor();
+        }
         setLazyTickRate(10);
     }
 
@@ -226,6 +274,7 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
             if(behaviour != null)
                 behaviour.rebuildCircuit(false);
             plcCompiled = false;
+            recompileRungs();
             dirty = true;
             syncTimer = 2;
             notifyUpdate();
@@ -310,12 +359,24 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
             int channel = CabinetLayout.ioChannel(terminal);
             if(channel >= 0) {
                 var module = rail[channel / CHANNELS];
+                if(module != null && module.isRelayDevice()) {
+                    var name = relayTerminalName(channel / CHANNELS, channel % CHANNELS);
+                    if(name != null)
+                        shown.add(new SplicePoint(terminal, name, relayTerminalColor(module, channel % CHANNELS)));
+                    continue;
+                }
                 if((module != ControlModule.DIGITAL_IN && module != ControlModule.DIGITAL_OUT) || channelWired(channel))
                     continue;
             }
             int analog = CabinetLayout.aiIndex(terminal);
             if(analog >= 0) {
                 int slot = analog / ANALOG_CHANNELS, ch = analog % ANALOG_CHANNELS;
+                if(rail[slot] == ControlModule.VOLTAGE_MONITOR) {
+                    if(ch < 3)
+                        shown.add(new SplicePoint(terminal, Lang.builder().translate("controls.device_terminal", tagOf(slot), "L" + (ch + 1)).style(ChatFormatting.GREEN).component(),
+                                ConductorColors.hotRgb(ch)));
+                    continue;
+                }
                 if(rail[slot] != ControlModule.ANALOG_IN || channelWired(slot * CHANNELS + ch))
                     continue;
             }
@@ -326,6 +387,36 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
             shown.add(new SplicePoint(terminal, name, rgb));
         }
         return shown;
+    }
+
+    /** K3, CR2, TR1, VM4: the tag a relay device in that slot answers to. */
+    public String tagOf(int slot) {
+        var module = slot >= 0 && slot < MAX_RAIL ? rail[slot] : null;
+        return module == null ? "" : module.prefix() + (slot + 1);
+    }
+
+    /**
+     * What a relay device's I/O terminal is: a contactor's L1..L4 in and T1..T4 out, a control
+     * relay's 13-14, 23-24 (NO) and 31-32, 41-42 (NC), a timer's 15-18 and 25-26, a monitor's
+     * 11-14 and 21-22; null for a terminal the device does not use.
+     */
+    @Nullable
+    public Component relayTerminalName(int slot, int channel) {
+        var module = rail[slot];
+        String label = switch(module) {
+            case CONTACTOR -> channel < poles[slot] ? "L" + (channel + 1) : channel >= SLOT_CONTACTS && channel < SLOT_CONTACTS + poles[slot] ? "T" + (channel - SLOT_CONTACTS + 1) : null;
+            case CONTROL_RELAY -> new String[] {"13", "14", "23", "24", "31", "32", "41", "42"}[channel];
+            case TIMER_RELAY -> channel < 4 ? new String[] {"15", "18", "25", "26"}[channel] : null;
+            case VOLTAGE_MONITOR -> channel < 4 ? new String[] {"11", "14", "21", "22"}[channel] : null;
+            default -> null;
+        };
+        return label == null ? null : Lang.builder().translate("controls.device_terminal", tagOf(slot), label).style(module == ControlModule.CONTACTOR ? ChatFormatting.RED : ChatFormatting.YELLOW).component();
+    }
+
+    private int relayTerminalColor(ControlModule module, int channel) {
+        if(module == ControlModule.CONTACTOR)
+            return ConductorColors.hotRgb(channel % SLOT_CONTACTS);
+        return channel < 2 || (module == ControlModule.CONTROL_RELAY && channel < 4) ? 0xF0E060 : 0xE0A030;
     }
 
     /** Whether a door device is wired to that channel index (a selector takes the next channel too). */
@@ -364,6 +455,7 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         var neutral = builder.terminalNode(TERMINAL_NEUTRAL);
         sense = builder.connect(SENSE, line, neutral);
         psuLoad = builder.connect(OPEN, line, neutral);
+        coilLoad = builder.connect(OPEN, line, neutral);
         var modules = rail == null ? new ControlModule[MAX_RAIL] : rail;
         // The 24 V control bus: an ideal step-down from Line to Neutral, there while an output module is.
         IElectricNode control = null;
@@ -385,9 +477,31 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         ioReading = new AcReadings.Filter[MAX_RAIL * CHANNELS];
         aiSense = new ElectricWire[MAX_RAIL * ANALOG_CHANNELS];
         aiReading = new AcReadings.Filter[MAX_RAIL * ANALOG_CHANNELS];
+        slotContacts = new SwitchedWire[MAX_RAIL * SLOT_CONTACTS];
+        poleReading = new AcReadings.Filter[MAX_RAIL * SLOT_CONTACTS];
+        vmSense = new ElectricWire[MAX_RAIL * 3];
+        vmReading = new AcReadings.Filter[MAX_RAIL * 3];
         for(int slot = 0; slot < MAX_RAIL; ++slot) {
             var module = modules[slot];
-            if(module == ControlModule.RELAY) {
+            if(module == ControlModule.CONTACTOR) {
+                // Pole p runs from L(p + 1) on channel p to T(p + 1) on channel 4 + p.
+                for(int p = 0; p < Math.max(1, Math.min(SLOT_CONTACTS, poles[slot])); ++p) {
+                    slotContacts[slot * SLOT_CONTACTS + p] = builder.connectSwitch(resistance("contact"),
+                            builder.terminalNode(CabinetLayout.ioTerminal(slot, p)), builder.terminalNode(CabinetLayout.ioTerminal(slot, SLOT_CONTACTS + p)), false);
+                    poleReading[slot * SLOT_CONTACTS + p] = new AcReadings.Filter();
+                }
+            } else if(module == ControlModule.CONTROL_RELAY || module == ControlModule.TIMER_RELAY || module == ControlModule.VOLTAGE_MONITOR) {
+                // Contact k is the pair of channels 2k and 2k + 1; the NC ones start closed.
+                int count = module == ControlModule.CONTROL_RELAY ? 4 : 2;
+                for(int k = 0; k < count; ++k)
+                    slotContacts[slot * SLOT_CONTACTS + k] = builder.connectSwitch(resistance("contact"),
+                            builder.terminalNode(CabinetLayout.ioTerminal(slot, 2 * k)), builder.terminalNode(CabinetLayout.ioTerminal(slot, 2 * k + 1)), !contactClosesWhenOn(module, k));
+                if(module == ControlModule.VOLTAGE_MONITOR)
+                    for(int ph = 0; ph < 3; ++ph) {
+                        vmSense[slot * 3 + ph] = ForkHooks.get().phaseSense(builder, SENSE, builder.terminalNode(CabinetLayout.aiTerminal(slot, ph)), neutral);
+                        vmReading[slot * 3 + ph] = new AcReadings.Filter();
+                    }
+            } else if(module == ControlModule.RELAY) {
                 for(int ch = 0; ch < RELAY_CHANNELS; ++ch) {
                     contacts[slot * RELAY_CHANNELS + ch] = builder.connectSwitch(resistance("contact"),
                             builder.terminalNode(CabinetLayout.relayTerminal(slot, ch, 0)), builder.terminalNode(CabinetLayout.relayTerminal(slot, ch, 1)), false);
@@ -488,7 +602,93 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
                     aiVolts[i] = 0;
                 }
             }
+            var module = rail[slot];
+            if(module != null && module.isRelayDevice())
+                electricalRelayTick(slot, module);
         }
+        float coilWatts = 0;
+        for(int slot = 0; slot < MAX_RAIL; ++slot) {
+            var module = rail[slot];
+            if(module == null)
+                continue;
+            if(module.hasRung() && energised[slot])
+                coilWatts += coils[slot].watts(module == ControlModule.CONTACTOR);
+            else if(module == ControlModule.VOLTAGE_MONITOR)
+                coilWatts += 1;
+        }
+        float coilOhms = coilWatts > 0 && volts > 1 ? Math.max(50, volts * volts / coilWatts) : OPEN;
+        if(Math.abs(coilOhms - appliedCoilLoad) > appliedCoilLoad * 0.01f) {
+            coilLoad.setResistance(coilOhms);
+            appliedCoilLoad = coilOhms;
+        }
+    }
+
+    /** Whether contact k of that device is closed while the device is on (an NO contact) rather than while it is off. */
+    private static boolean contactClosesWhenOn(ControlModule module, int k) {
+        return module == ControlModule.CONTROL_RELAY ? k < 2 : k == 0;
+    }
+
+    /** Whether the device's contacts are in their "on" position: a coil energised, a timer timed out, a monitor satisfied. */
+    public boolean closed(int slot) {
+        var module = slot >= 0 && slot < MAX_RAIL ? rail[slot] : null;
+        if(module == null)
+            return false;
+        return switch(module) {
+            case CONTACTOR, CONTROL_RELAY -> energised[slot];
+            case TIMER_RELAY -> timers[slot].out;
+            case VOLTAGE_MONITOR -> monitors[slot].ok;
+            default -> false;
+        };
+    }
+
+    private void electricalRelayTick(int slot, ControlModule module) {
+        boolean on = closed(slot);
+        for(int k = 0; k < SLOT_CONTACTS; ++k) {
+            var contact = slotContacts[slot * SLOT_CONTACTS + k];
+            if(contact == null)
+                continue;
+            if(module == ControlModule.CONTACTOR) {
+                contact.setState(on);
+                poleReading[slot * SLOT_CONTACTS + k].sample(contact);
+            } else {
+                contact.setState(contactClosesWhenOn(module, k) == on);
+            }
+        }
+        if(module == ControlModule.CONTACTOR) {
+            double max = 0;
+            for(int p = 0; p < SLOT_CONTACTS; ++p)
+                if(poleReading[slot * SLOT_CONTACTS + p] != null)
+                    max = Math.max(max, poleReading[slot * SLOT_CONTACTS + p].rmsCurrent());
+            poleAmps[slot] = on ? max : 0;
+        } else if(module == ControlModule.VOLTAGE_MONITOR) {
+            for(int ph = 0; ph < 3; ++ph) {
+                int i = slot * 3 + ph;
+                if(vmSense[i] == null)
+                    continue;
+                vmReading[i].sample(vmSense[i]);
+                vmVolts[i] = vmReading[i].rmsVoltage();
+            }
+            vmSequence[slot] = sequenceReads(slot);
+        }
+    }
+
+    /**
+     * Whether the three senses rise in the order the monitor is set to want. Each sense knows
+     * where in its cycle it is on the fork; a third of a cycle from L1 to L2 and again to L3 is
+     * mode 1, two thirds is mode 2. Stock Power Grid cannot tell, and reads as right.
+     */
+    private boolean sequenceReads(int slot) {
+        int mode = vmSequenceMode[slot];
+        if(mode == 0)
+            return true;
+        double f1 = ForkHooks.get().phaseFraction(vmSense[slot * 3]);
+        double f2 = ForkHooks.get().phaseFraction(vmSense[slot * 3 + 1]);
+        double f3 = ForkHooks.get().phaseFraction(vmSense[slot * 3 + 2]);
+        if(f1 < 0 || f2 < 0 || f3 < 0)
+            return true;
+        double want = mode == 1 ? 1 / 3.0 : 2 / 3.0;
+        double d12 = ((f1 - f2) % 1 + 1) % 1, d23 = ((f2 - f3) % 1 + 1) % 1;
+        return Math.abs(d12 - want) < 0.12 && Math.abs(d23 - want) < 0.12;
     }
 
     @Override
@@ -511,6 +711,7 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
                     level.playSound(null, worldPosition, SoundEvents.NOTE_BLOCK_BIT.value(), SoundSource.BLOCKS, 0.7f, 0.55f);
         refreshInputs();
         refreshAnalog();
+        scanRelays();
         scanPlc();
         commandDrives();
         boolean estop = isEStopped();
@@ -616,6 +817,208 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
                 }
             }
         }
+    }
+
+    // ---- the relay-panel devices ----
+
+    /**
+     * Every relay device in slot order: a monitor reads its phases; a coil follows its rung (or
+     * the PLC driving it) while its supply is right, no E-stop is in and, under a contactor, the
+     * overload has not tripped; a timer relay's rung is its input. Each device's result is there
+     * for the rungs after it in the same tick, and for all of them next tick.
+     */
+    private void scanRelays() {
+        boolean estop = isEStopped();
+        for(int slot = 0; slot < MAX_RAIL; ++slot) {
+            var module = rail[slot];
+            if(module == null || !module.isRelayDevice())
+                continue;
+            if(module == ControlModule.VOLTAGE_MONITOR) {
+                var monitor = monitors[slot];
+                boolean was = monitor.ok;
+                int wasFault = monitor.fault;
+                monitor.tick(monitorVolts(slot), monitorPhases(slot) < 3 || vmSequence[slot]);
+                if(was != monitor.ok || wasFault != monitor.fault)
+                    dirty = true;
+                continue;
+            }
+            boolean want = (evalRung(slot) || driven[slot]) && !estop && coils[slot].supplied(powered, volts);
+            if(module == ControlModule.CONTACTOR && overloadFitted[slot]) {
+                var overload = overloads[slot];
+                boolean wasTripped = overload.tripped;
+                overload.tick(energised[slot] ? poleAmps[slot] : 0);
+                if(overload.tripped) {
+                    want = false;
+                    if(!wasTripped) {
+                        dirty = true;
+                        level.playSound(null, worldPosition, SoundEvents.IRON_TRAPDOOR_OPEN, SoundSource.BLOCKS, 0.5f, 1.4f);
+                    }
+                }
+            }
+            if(module == ControlModule.TIMER_RELAY) {
+                boolean was = timers[slot].out;
+                timers[slot].tick(want);
+                if(was != timers[slot].out)
+                    dirty = true;
+                energised[slot] = want;
+                continue;
+            }
+            if(want != energised[slot]) {
+                energised[slot] = want;
+                dirty = true;
+                if(module == ControlModule.CONTACTOR)
+                    level.playSound(null, worldPosition, want ? SoundEvents.METAL_PRESSURE_PLATE_CLICK_ON : SoundEvents.METAL_PRESSURE_PLATE_CLICK_OFF, SoundSource.BLOCKS, 0.6f, 0.6f);
+                else
+                    level.playSound(null, worldPosition, SoundEvents.LEVER_CLICK, SoundSource.BLOCKS, 0.2f, 1.6f);
+            }
+        }
+    }
+
+    /** How many of a monitor's three sense terminals see a voltage. */
+    private int monitorPhases(int slot) {
+        int seen = 0;
+        for(int ph = 0; ph < 3; ++ph)
+            if(vmVolts[slot * 3 + ph] > 10)
+                ++seen;
+        return seen;
+    }
+
+    /** The volts a monitor judges: its sense terminals that see something, or the cabinet's own Line when none does. */
+    private double[] monitorVolts(int slot) {
+        int seen = monitorPhases(slot);
+        if(seen == 0)
+            return new double[] {volts};
+        var out = new double[seen];
+        int n = 0;
+        for(int ph = 0; ph < 3; ++ph)
+            if(vmVolts[slot * 3 + ph] > 10)
+                out[n++] = vmVolts[slot * 3 + ph];
+        return out;
+    }
+
+    private boolean evalRung(int slot) {
+        if(!rungCompiled[slot])
+            compileRung(slot);
+        var program = rungPrograms[slot];
+        if(program == null)
+            return false;
+        program.scan(plcIo);
+        var error = program.lastError();
+        if(!error.equals(rungErrors[slot])) {
+            rungErrors[slot] = error;
+            dirty = true;
+        }
+        return error.isEmpty() && program.bit("C1") != 0;
+    }
+
+    /** The rung is compiled as the one line {@code C1 = <rung>} against the cabinet's names; the error, if any, is kept for the screen. */
+    private void compileRung(int slot) {
+        rungCompiled[slot] = true;
+        rungPrograms[slot] = null;
+        var text = rungs[slot].strip();
+        String error = "";
+        if(!text.isEmpty()) {
+            try {
+                rungPrograms[slot] = PlcProgram.compile("C1 = " + text, plcIo);
+            } catch(PlcProgram.CompileError e) {
+                error = e.getMessage();
+            }
+        }
+        if(!error.equals(rungErrors[slot])) {
+            rungErrors[slot] = error;
+            dirty = true;
+        }
+    }
+
+    /** The rail changed: every rung is checked again, since a rung may name a device that just came or went. */
+    private void recompileRungs() {
+        Arrays.fill(rungCompiled, false);
+    }
+
+    /** Slot of a relay device's tag (K3, CR2.NC, VM1.V), or -1 for any other name or a slot without that device. */
+    private int relaySlot(String name) {
+        int letters = 0;
+        while(letters < name.length() && Character.isLetter(name.charAt(letters)))
+            ++letters;
+        if(letters == 0 || letters > 2)
+            return -1;
+        int dot = name.indexOf('.');
+        int slot;
+        try {
+            slot = Integer.parseInt(name.substring(letters, dot < 0 ? name.length() : dot)) - 1;
+        } catch(NumberFormatException e) {
+            return -1;
+        }
+        if(slot < 0 || slot >= MAX_RAIL || rail[slot] == null || !rail[slot].prefix().equals(name.substring(0, letters)))
+            return -1;
+        return slot;
+    }
+
+    private static String tagPart(String name) {
+        int dot = name.indexOf('.');
+        return dot < 0 ? "" : name.substring(dot + 1);
+    }
+
+    /**
+     * A relay device's tags. Any device: K3 (or .13, .14, .NO) its contacts' on position, .21,
+     * .22, .NC the opposite. A contactor: .COIL, .OL tripped, .95 and .96 the overload's NC,
+     * .97 and .98 its NO, .A the hottest pole's amps, .POLES. A timer: .IN its rung, .ELAPSED
+     * seconds. A monitor: .V the lowest phase it sees, .FAULT 0 fine, 1 under, 2 over, 3 sequence.
+     */
+    private double readRelayTag(int slot, String name) {
+        var what = tagPart(name);
+        boolean on = closed(slot);
+        switch(what) {
+            case "", "13", "14", "NO" -> { return on ? 1 : 0; }
+            case "21", "22", "NC" -> { return on ? 0 : 1; }
+            default -> {}
+        }
+        return switch(rail[slot]) {
+            case CONTACTOR -> switch(what) {
+                case "COIL" -> energised[slot] ? 1 : 0;
+                case "OL" -> overloadFitted[slot] && overloads[slot].tripped ? 1 : 0;
+                case "95", "96" -> overloadFitted[slot] && overloads[slot].tripped ? 0 : 1;
+                case "97", "98" -> overloadFitted[slot] && overloads[slot].tripped ? 1 : 0;
+                case "A" -> poleAmps[slot];
+                case "POLES" -> poles[slot];
+                default -> Double.NaN;
+            };
+            case CONTROL_RELAY -> what.equals("COIL") ? (energised[slot] ? 1 : 0) : Double.NaN;
+            case TIMER_RELAY -> switch(what) {
+                case "IN", "COIL" -> energised[slot] ? 1 : 0;
+                case "ELAPSED" -> timers[slot].elapsed / (double) ControlLogic.TICKS;
+                default -> Double.NaN;
+            };
+            case VOLTAGE_MONITOR -> switch(what) {
+                case "V" -> {
+                    double low = Double.MAX_VALUE;
+                    for(double v : monitorVolts(slot))
+                        low = Math.min(low, v);
+                    yield low == Double.MAX_VALUE ? 0 : low;
+                }
+                case "FAULT" -> monitors[slot].fault;
+                default -> Double.NaN;
+            };
+            default -> Double.NaN;
+        };
+    }
+
+    /** K3, K3.COIL, CR2, TR1 drive the coil from the PLC or a computer; K3.RESET resets its overload. A NaN only asks. */
+    private boolean writeRelayTag(int slot, String name, double value) {
+        boolean probe = Double.isNaN(value);
+        var what = tagPart(name);
+        var module = rail[slot];
+        if(module.hasRung() && (what.isEmpty() || what.equals("COIL") || (module == ControlModule.TIMER_RELAY && what.equals("IN")))) {
+            if(!probe)
+                driven[slot] = value != 0;
+            return true;
+        }
+        if(module == ControlModule.CONTACTOR && what.equals("RESET")) {
+            if(!probe && value != 0)
+                resetOverload(slot, null);
+            return true;
+        }
+        return false;
     }
 
     // ---- drives ----
@@ -1084,6 +1487,9 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         public double read(String name) {
             if(name.equals("E"))
                 return isEStopped() ? 1 : 0;
+            int relay = relaySlot(name);
+            if(relay >= 0)
+                return readRelayTag(relay, name);
             if(name.startsWith("FA"))
                 return readFireTag(name);
             if(name.startsWith("RS")) {
@@ -1165,6 +1571,9 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         @Override
         public boolean write(String name, double value) {
             boolean probe = Double.isNaN(value);
+            int relay = relaySlot(name);
+            if(relay >= 0)
+                return writeRelayTag(relay, name, value);
             if(name.startsWith("FA"))
                 return writeFireTag(name, value);
             if(name.startsWith("RS")) {
@@ -1494,6 +1903,8 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         for(int slot = 0; slot < slots(); ++slot) {
             if(rail[slot] == null) {
                 rail[slot] = module;
+                clearRelaySlot(slot);
+                recompileRungs();
                 rebuildCircuit();
                 vfdTarget[slot] = null;
                 vfdMin[slot] = 5;
@@ -1622,7 +2033,10 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
                 DriveLink.command(be, false, false, 0);
         }
         drop(ModItems.CONTROL_MODULES.get(rail[slot]).asStack());
+        dropAccessories(slot);
         rail[slot] = null;
+        clearRelaySlot(slot);
+        recompileRungs();
         rebuildCircuit();
         vfdTarget[slot] = null;
         vfdRun[slot] = false;
@@ -1642,6 +2056,221 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         syncTimer = 2;
     }
 
+    /** A contactor's extra poles and its overload relay, as items. */
+    private void dropAccessories(int slot) {
+        if(rail[slot] != ControlModule.CONTACTOR)
+            return;
+        for(int p = 1; p < poles[slot]; ++p)
+            drop(ModItems.CONTROL_ACCESSORIES.get(ControlAccessory.POLE).asStack());
+        if(overloadFitted[slot])
+            drop(ModItems.CONTROL_ACCESSORIES.get(ControlAccessory.OVERLOAD).asStack());
+    }
+
+    /** A slot's relay-device settings and state back to new, with the module coming or going. */
+    private void clearRelaySlot(int slot) {
+        poles[slot] = 1;
+        coils[slot] = ControlLogic.Coil.V120;
+        rungs[slot] = "";
+        rungErrors[slot] = "";
+        rungPrograms[slot] = null;
+        energised[slot] = false;
+        driven[slot] = false;
+        overloadFitted[slot] = false;
+        overloads[slot].clear();
+        overloads[slot].flaTenths = 100;
+        timers[slot].reset();
+        timers[slot].mode = ControlLogic.TimerMode.ON_DELAY;
+        timers[slot].tenths = 50;
+        monitors[slot].reset();
+        monitors[slot].nominal = 120;
+        monitors[slot].underPercent = 85;
+        monitors[slot].overPercent = 110;
+        monitors[slot].delayTenths = 20;
+        vmSequenceMode[slot] = 0;
+        poleAmps[slot] = 0;
+    }
+
+    /** Server side: a pole onto the first contactor short of four, an overload relay under the first without one. */
+    public boolean installAccessory(ControlAccessory accessory, Player player) {
+        boolean anyContactor = false;
+        for(int slot = 0; slot < slots(); ++slot) {
+            if(rail[slot] != ControlModule.CONTACTOR)
+                continue;
+            anyContactor = true;
+            if(accessory == ControlAccessory.POLE && poles[slot] < SLOT_CONTACTS) {
+                ++poles[slot];
+                rebuildCircuit();
+                dirty = true;
+                syncTimer = 2;
+                return true;
+            }
+            if(accessory == ControlAccessory.OVERLOAD && !overloadFitted[slot]) {
+                overloadFitted[slot] = true;
+                overloads[slot].clear();
+                dirty = true;
+                syncTimer = 2;
+                return true;
+            }
+        }
+        player.displayClientMessage(Lang.builder().translate(!anyContactor ? "message.controls.needs_contactor"
+                : accessory == ControlAccessory.POLE ? "message.controls.poles_full" : "message.controls.overloads_full").style(ChatFormatting.RED).component(), true);
+        return false;
+    }
+
+    /** Server side, from the screen: a contactor's last added pole comes off as an item. */
+    public void removePole(int slot) {
+        if(slot < 0 || slot >= MAX_RAIL || rail[slot] != ControlModule.CONTACTOR || poles[slot] <= 1 || level == null)
+            return;
+        --poles[slot];
+        drop(ModItems.CONTROL_ACCESSORIES.get(ControlAccessory.POLE).asStack());
+        rebuildCircuit();
+        dirty = true;
+        syncTimer = 2;
+    }
+
+    /** Server side, from the screen: the overload relay comes off as an item. */
+    public void removeOverload(int slot) {
+        if(slot < 0 || slot >= MAX_RAIL || rail[slot] != ControlModule.CONTACTOR || !overloadFitted[slot] || level == null)
+            return;
+        overloadFitted[slot] = false;
+        overloads[slot].clear();
+        drop(ModItems.CONTROL_ACCESSORIES.get(ControlAccessory.OVERLOAD).asStack());
+        dirty = true;
+        syncTimer = 2;
+    }
+
+    // ---- relay-device settings, server side from the screen ----
+
+    public int poles(int slot) {
+        return slot >= 0 && slot < MAX_RAIL ? poles[slot] : 1;
+    }
+
+    public ControlLogic.Coil coil(int slot) {
+        return slot >= 0 && slot < MAX_RAIL ? coils[slot] : ControlLogic.Coil.V120;
+    }
+
+    public void setCoil(int slot, int ordinal) {
+        if(slot < 0 || slot >= MAX_RAIL || rail[slot] == null || !rail[slot].hasRung())
+            return;
+        coils[slot] = ControlLogic.Coil.of(ordinal);
+        dirty = true;
+        syncTimer = 2;
+    }
+
+    public String rung(int slot) {
+        return slot >= 0 && slot < MAX_RAIL ? rungs[slot] : "";
+    }
+
+    public String rungError(int slot) {
+        return slot >= 0 && slot < MAX_RAIL ? rungErrors[slot] : "";
+    }
+
+    public void setRung(int slot, String text) {
+        if(slot < 0 || slot >= MAX_RAIL || rail[slot] == null || !rail[slot].hasRung())
+            return;
+        if(text == null)
+            text = "";
+        if(text.length() > 200)
+            text = text.substring(0, 200);
+        rungs[slot] = text.strip();
+        rungCompiled[slot] = false;
+        dirty = true;
+        syncTimer = 2;
+        setChanged();
+    }
+
+    public boolean energised(int slot) {
+        return slot >= 0 && slot < MAX_RAIL && energised[slot];
+    }
+
+    public boolean overloadFitted(int slot) {
+        return slot >= 0 && slot < MAX_RAIL && overloadFitted[slot];
+    }
+
+    public ControlLogic.Overload overload(int slot) {
+        return overloads[Math.max(0, Math.min(MAX_RAIL - 1, slot))];
+    }
+
+    public double poleAmps(int slot) {
+        return slot >= 0 && slot < MAX_RAIL ? poleAmps[slot] : 0;
+    }
+
+    public void setFla(int slot, int tenths) {
+        if(slot < 0 || slot >= MAX_RAIL || rail[slot] != ControlModule.CONTACTOR)
+            return;
+        overloads[slot].flaTenths = Math.max(1, Math.min(99990, tenths));
+        dirty = true;
+        syncTimer = 2;
+    }
+
+    /** The overload's reset button; a still-hot relay says so to the player, when there is one. */
+    public void resetOverload(int slot, @Nullable Player player) {
+        if(slot < 0 || slot >= MAX_RAIL || rail[slot] != ControlModule.CONTACTOR || !overloadFitted[slot])
+            return;
+        boolean done = overloads[slot].reset();
+        if(player != null)
+            player.displayClientMessage(Lang.builder().translate(done ? "message.controls.overload_reset" : "message.controls.overload_hot").style(done ? ChatFormatting.GREEN : ChatFormatting.RED).component(), true);
+        if(done && level != null)
+            level.playSound(null, worldPosition, SoundEvents.STONE_BUTTON_CLICK_ON, SoundSource.BLOCKS, 0.4f, 0.9f);
+        dirty = true;
+        syncTimer = 2;
+    }
+
+    public ControlLogic.Timer timer(int slot) {
+        return timers[Math.max(0, Math.min(MAX_RAIL - 1, slot))];
+    }
+
+    public void setTimer(int slot, int modeOrdinal, int tenths) {
+        if(slot < 0 || slot >= MAX_RAIL || rail[slot] != ControlModule.TIMER_RELAY)
+            return;
+        var timer = timers[slot];
+        var mode = ControlLogic.TimerMode.of(modeOrdinal);
+        if(mode != timer.mode) {
+            timer.mode = mode;
+            timer.reset();
+        }
+        timer.tenths = Math.max(1, Math.min(9999, tenths));
+        dirty = true;
+        syncTimer = 2;
+    }
+
+    public ControlLogic.Monitor monitor(int slot) {
+        return monitors[Math.max(0, Math.min(MAX_RAIL - 1, slot))];
+    }
+
+    public int monitorSequenceMode(int slot) {
+        return slot >= 0 && slot < MAX_RAIL ? vmSequenceMode[slot] : 0;
+    }
+
+    /** The monitor's settings: nominal volts, under and over percent, delay in tenths, sequence mode. */
+    public void setMonitor(int slot, int nominal, int under, int over, int delayTenths, int sequence) {
+        if(slot < 0 || slot >= MAX_RAIL || rail[slot] != ControlModule.VOLTAGE_MONITOR)
+            return;
+        var monitor = monitors[slot];
+        monitor.nominal = ControlLogic.Monitor.NOMINALS[Math.floorMod(ControlLogic.Monitor.nominalIndex(nominal), ControlLogic.Monitor.NOMINALS.length)];
+        monitor.underPercent = Math.max(50, Math.min(99, under));
+        monitor.overPercent = Math.max(101, Math.min(150, over));
+        monitor.delayTenths = Math.max(1, Math.min(9999, delayTenths));
+        vmSequenceMode[slot] = Math.floorMod(sequence, 3);
+        monitor.reset();
+        dirty = true;
+        syncTimer = 2;
+    }
+
+    /** The lowest phase a monitor sees, for the screen. */
+    public double monitorVoltsSeen(int slot) {
+        if(slot < 0 || slot >= MAX_RAIL || rail[slot] != ControlModule.VOLTAGE_MONITOR)
+            return 0;
+        double low = Double.MAX_VALUE;
+        for(double v : monitorVolts(slot))
+            low = Math.min(low, v);
+        return low == Double.MAX_VALUE ? 0 : low;
+    }
+
+    public int monitorPhasesSeen(int slot) {
+        return slot >= 0 && slot < MAX_RAIL ? monitorPhases(slot) : 0;
+    }
+
     private void drop(net.minecraft.world.item.ItemStack stack) {
         var at = Vec3.atCenterOf(worldPosition).add(Vec3.atLowerCornerOf(facing(getBlockState()).getNormal()).scale(0.6));
         Containers.dropItemStack(level, at.x, at.y, at.z, stack);
@@ -1656,8 +2285,10 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
             if(panel[cell] != null)
                 drop(ModItems.PANEL_DEVICES.get(panel[cell]).asStack());
         for(int slot = 0; slot < MAX_RAIL; ++slot)
-            if(rail[slot] != null)
+            if(rail[slot] != null) {
                 drop(ModItems.CONTROL_MODULES.get(rail[slot]).asStack());
+                dropAccessories(slot);
+            }
     }
 
     // ---- jack ----
@@ -1790,6 +2421,7 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         for(int i = 0; i < aoBits.length; ++i)
             aoBits[i] = Float.floatToIntBits(analogOut[i]);
         tag.putIntArray("AnalogOut", aoBits);
+        writeRelays(tag, clientPacket);
         tag.put("Graph", graphTag.copy());
         if(!clientPacket) {
             var bitsTag = new CompoundTag();
@@ -1868,6 +2500,7 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         var aoBits = tag.getIntArray("AnalogOut");
         for(int i = 0; i < Math.min(aoBits.length, analogOut.length); ++i)
             analogOut[i] = Float.intBitsToFloat(aoBits[i]);
+        readRelays(tag, clientPacket);
         if(!clientPacket && tag.contains("PlcText")) {
             var textTag = tag.getCompound("PlcText");
             for(var key : textTag.getAllKeys())
@@ -1926,6 +2559,149 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         }
     }
 
+    private void writeRelays(CompoundTag tag, boolean clientPacket) {
+        tag.putIntArray("Poles", poles);
+        var coilTag = new int[MAX_RAIL];
+        var fla = new int[MAX_RAIL];
+        var heat = new int[MAX_RAIL];
+        var timerMode = new int[MAX_RAIL];
+        var timerTenths = new int[MAX_RAIL];
+        var timerElapsed = new int[MAX_RAIL];
+        var timerOut = new boolean[MAX_RAIL];
+        var tripped = new boolean[MAX_RAIL];
+        var vmNominal = new int[MAX_RAIL];
+        var vmUnder = new int[MAX_RAIL];
+        var vmOver = new int[MAX_RAIL];
+        var vmDelay = new int[MAX_RAIL];
+        var vmOk = new boolean[MAX_RAIL];
+        var vmFault = new int[MAX_RAIL];
+        var amps = new int[MAX_RAIL];
+        var seen = new int[MAX_RAIL];
+        var phases = new int[MAX_RAIL];
+        var rungList = new net.minecraft.nbt.ListTag();
+        var errorList = new net.minecraft.nbt.ListTag();
+        for(int slot = 0; slot < MAX_RAIL; ++slot) {
+            coilTag[slot] = coils[slot].ordinal();
+            fla[slot] = overloads[slot].flaTenths;
+            heat[slot] = (int) Math.round(overloads[slot].heat);
+            tripped[slot] = overloads[slot].tripped;
+            timerMode[slot] = timers[slot].mode.ordinal();
+            timerTenths[slot] = timers[slot].tenths;
+            timerElapsed[slot] = timers[slot].elapsed;
+            timerOut[slot] = timers[slot].out;
+            vmNominal[slot] = monitors[slot].nominal;
+            vmUnder[slot] = monitors[slot].underPercent;
+            vmOver[slot] = monitors[slot].overPercent;
+            vmDelay[slot] = monitors[slot].delayTenths;
+            vmOk[slot] = monitors[slot].ok;
+            vmFault[slot] = monitors[slot].fault;
+            amps[slot] = (int) Math.round(poleAmps[slot] * 10);
+            seen[slot] = (int) Math.round(rail[slot] == ControlModule.VOLTAGE_MONITOR ? monitorVoltsSeen(slot) : 0);
+            phases[slot] = rail[slot] == ControlModule.VOLTAGE_MONITOR ? monitorPhases(slot) : 0;
+            rungList.add(net.minecraft.nbt.StringTag.valueOf(rungs[slot]));
+            errorList.add(net.minecraft.nbt.StringTag.valueOf(rungErrors[slot]));
+        }
+        tag.putIntArray("Coils", coilTag);
+        tag.put("Rungs", rungList);
+        tag.putByteArray("Energised", bytes(energised));
+        tag.putByteArray("Driven", bytes(driven));
+        tag.putByteArray("Overloads", bytes(overloadFitted));
+        tag.putIntArray("Fla", fla);
+        tag.putIntArray("OlHeat", heat);
+        tag.putByteArray("OlTripped", bytes(tripped));
+        tag.putIntArray("TimerMode", timerMode);
+        tag.putIntArray("TimerTenths", timerTenths);
+        tag.putIntArray("TimerElapsed", timerElapsed);
+        tag.putByteArray("TimerOut", bytes(timerOut));
+        tag.putIntArray("VmNominal", vmNominal);
+        tag.putIntArray("VmUnder", vmUnder);
+        tag.putIntArray("VmOver", vmOver);
+        tag.putIntArray("VmDelay", vmDelay);
+        tag.putIntArray("VmSequence", vmSequenceMode);
+        tag.putByteArray("VmOk", bytes(vmOk));
+        if(clientPacket) {
+            tag.put("RungErrors", errorList);
+            tag.putIntArray("VmFault", vmFault);
+            tag.putIntArray("PoleAmps", amps);
+            tag.putIntArray("VmSeen", seen);
+            tag.putIntArray("VmPhases", phases);
+        }
+    }
+
+    /** Client-side mirrors of what the server computes, for the screen and goggles. */
+    private final int[] clientVmFault = new int[MAX_RAIL], clientVmSeen = new int[MAX_RAIL], clientVmPhases = new int[MAX_RAIL];
+
+    private void readRelays(CompoundTag tag, boolean clientPacket) {
+        if(!tag.contains("Poles"))
+            return;
+        fill(poles, tag.getIntArray("Poles"), 1);
+        var coilTag = tag.getIntArray("Coils");
+        var rungList = tag.getList("Rungs", net.minecraft.nbt.Tag.TAG_STRING);
+        var fla = tag.getIntArray("Fla");
+        var heat = tag.getIntArray("OlHeat");
+        var tripped = tag.getByteArray("OlTripped");
+        var timerMode = tag.getIntArray("TimerMode");
+        var timerTenths = tag.getIntArray("TimerTenths");
+        var timerElapsed = tag.getIntArray("TimerElapsed");
+        var timerOut = tag.getByteArray("TimerOut");
+        var vmNominal = tag.getIntArray("VmNominal");
+        var vmUnder = tag.getIntArray("VmUnder");
+        var vmOver = tag.getIntArray("VmOver");
+        var vmDelay = tag.getIntArray("VmDelay");
+        var vmOk = tag.getByteArray("VmOk");
+        for(int slot = 0; slot < MAX_RAIL; ++slot) {
+            coils[slot] = ControlLogic.Coil.of(slot < coilTag.length ? coilTag[slot] : 1);
+            var rung = slot < rungList.size() ? rungList.getString(slot) : "";
+            if(!rung.equals(rungs[slot])) {
+                rungs[slot] = rung;
+                rungCompiled[slot] = false;
+            }
+            overloads[slot].flaTenths = slot < fla.length ? Math.max(1, fla[slot]) : 100;
+            overloads[slot].heat = slot < heat.length ? heat[slot] : 0;
+            overloads[slot].tripped = slot < tripped.length && tripped[slot] != 0;
+            timers[slot].mode = ControlLogic.TimerMode.of(slot < timerMode.length ? timerMode[slot] : 0);
+            timers[slot].tenths = slot < timerTenths.length ? Math.max(1, timerTenths[slot]) : 50;
+            timers[slot].elapsed = slot < timerElapsed.length ? timerElapsed[slot] : 0;
+            timers[slot].out = slot < timerOut.length && timerOut[slot] != 0;
+            monitors[slot].nominal = slot < vmNominal.length ? vmNominal[slot] : 120;
+            monitors[slot].underPercent = slot < vmUnder.length ? vmUnder[slot] : 85;
+            monitors[slot].overPercent = slot < vmOver.length ? vmOver[slot] : 110;
+            monitors[slot].delayTenths = slot < vmDelay.length ? vmDelay[slot] : 20;
+            monitors[slot].ok = slot < vmOk.length && vmOk[slot] != 0;
+        }
+        fill(energised, tag.getByteArray("Energised"));
+        fill(driven, tag.getByteArray("Driven"));
+        fill(overloadFitted, tag.getByteArray("Overloads"));
+        fill(vmSequenceMode, tag.getIntArray("VmSequence"), 0);
+        if(clientPacket) {
+            var errorList = tag.getList("RungErrors", net.minecraft.nbt.Tag.TAG_STRING);
+            for(int slot = 0; slot < MAX_RAIL; ++slot)
+                rungErrors[slot] = slot < errorList.size() ? errorList.getString(slot) : "";
+            fill(clientVmFault, tag.getIntArray("VmFault"), 0);
+            fill(clientVmSeen, tag.getIntArray("VmSeen"), 0);
+            fill(clientVmPhases, tag.getIntArray("VmPhases"), 0);
+            var amps = tag.getIntArray("PoleAmps");
+            for(int slot = 0; slot < MAX_RAIL; ++slot) {
+                poleAmps[slot] = slot < amps.length ? amps[slot] / 10.0 : 0;
+                monitors[slot].fault = clientVmFault[slot];
+                overloads[slot].amps = poleAmps[slot];
+            }
+        }
+    }
+
+    /** The lowest phase a monitor sees, as the server last sent it; the screen's number. */
+    public double monitorVoltsShown(int slot) {
+        if(level != null && !level.isClientSide)
+            return monitorVoltsSeen(slot);
+        return slot >= 0 && slot < MAX_RAIL ? clientVmSeen[slot] : 0;
+    }
+
+    public int monitorPhasesShown(int slot) {
+        if(level != null && !level.isClientSide)
+            return monitorPhasesSeen(slot);
+        return slot >= 0 && slot < MAX_RAIL ? clientVmPhases[slot] : 0;
+    }
+
     // ---- goggles ----
 
     @Override
@@ -1945,6 +2721,23 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
             if(rail[slot] == ControlModule.VFD)
                 Lang.builder().translate(vfdRun[slot] ? "gui.controls.vfd_running" : "gui.controls.vfd_stopped", slot + 1)
                         .style(vfdRun[slot] ? ChatFormatting.AQUA : ChatFormatting.DARK_GRAY).forGoggles(tooltip, 1);
+            var module = rail[slot];
+            if(module == null || !module.isRelayDevice())
+                continue;
+            boolean on = closed(slot);
+            var line = Lang.builder().text(tagOf(slot) + ": ").style(ChatFormatting.WHITE)
+                    .add(Lang.builder().translate(on ? "gui.controls.contacts_on" : "gui.controls.contacts_off").style(on ? ChatFormatting.GREEN : ChatFormatting.DARK_GRAY));
+            if(module == ControlModule.CONTACTOR) {
+                if(on)
+                    line.add(Lang.builder().text(String.format(", %.1f A", poleAmps[slot])).style(ChatFormatting.AQUA));
+                if(overloadFitted[slot] && overloads[slot].tripped)
+                    line.add(Lang.builder().translate("gui.controls.overload_tripped_short").style(ChatFormatting.RED));
+            } else if(module == ControlModule.VOLTAGE_MONITOR && monitors[slot].fault != 0) {
+                line.add(Lang.builder().translate("gui.controls.vm_fault_" + monitors[slot].fault).style(ChatFormatting.RED));
+            }
+            if(!rungErrors[slot].isEmpty())
+                line.add(Lang.builder().translate("gui.controls.rung_error_short").style(ChatFormatting.RED));
+            line.forGoggles(tooltip, 1);
         }
         splices().addGoggleLines(tooltip, isPlayerSneaking);
         return true;

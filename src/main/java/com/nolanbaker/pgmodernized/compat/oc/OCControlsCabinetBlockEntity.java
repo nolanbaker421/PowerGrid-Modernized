@@ -387,7 +387,18 @@ public class OCControlsCabinetBlockEntity extends ControlsCabinetBlockEntity imp
         return result((double) analogOut(args.checkInteger(0) - 1, args.checkInteger(1) - 1));
     }
 
-    @Callback(direct = true, doc = "function():table -- Module in each rail slot, 1 to 6: power_supply, digital_in, digital_out, relay, vfd, plc, analog_in, analog_out, or nil.")
+    @Callback(direct = true, doc = "function(name:string):number -- Read any name the rungs and the PLC see: X1.1, D3, K3, K3.OL, K3.A, CR2.NC, TR1.ELAPSED, VM4.V. NaN for a name that is not there.")
+    public Object[] readTag(Context context, Arguments args) {
+        return result(plcRead(args.checkString(0)));
+    }
+
+    @Callback(doc = "function(name:string, value:number|boolean):boolean -- Drive a contactor's, relay's or timer's coil (K3, CR2, TR1), reset an overload (K3.RESET), or write anything the PLC may.")
+    public Object[] writeTag(Context context, Arguments args) {
+        double value = args.isBoolean(1) ? (args.checkBoolean(1) ? 1 : 0) : args.checkDouble(1);
+        return result(plcWrite(args.checkString(0), value));
+    }
+
+    @Callback(direct = true, doc = "function():table -- Module in each rail slot, 1 to 6: power_supply, digital_in, digital_out, relay, vfd, plc, analog_in, analog_out, contactor, control_relay, timer_relay, voltage_monitor, or nil.")
     public Object[] getModules(Context context, Arguments args) {
         Map<Integer, String> map = new HashMap<>();
         for(int slot = 0; slot < slots(); ++slot)

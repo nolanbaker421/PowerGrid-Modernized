@@ -15,6 +15,7 @@ public final class ModPackets {
         registrar.playToServer(ControlsPayload.TYPE, ControlsPayload.STREAM_CODEC, ControlsPayload::handle);
         registrar.playToServer(ControlsVfdPayload.TYPE, ControlsVfdPayload.STREAM_CODEC, ControlsVfdPayload::handle);
         registrar.playToServer(ControlsGraphPayload.TYPE, ControlsGraphPayload.STREAM_CODEC, ControlsGraphPayload::handle);
+        registrar.playToServer(ControlsRungPayload.TYPE, ControlsRungPayload.STREAM_CODEC, ControlsRungPayload::handle);
         registrar.playToServer(HmiLayoutPayload.TYPE, HmiLayoutPayload.STREAM_CODEC, HmiLayoutPayload::handle);
         registrar.playToServer(HmiPressPayload.TYPE, HmiPressPayload.STREAM_CODEC, HmiPressPayload::handle);
         registrar.playToServer(StationPayload.TYPE, StationPayload.STREAM_CODEC, StationPayload::handle);

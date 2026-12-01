@@ -20,7 +20,15 @@ public enum ControlModule {
     /** Four analog inputs: a terminal's volts against neutral, or a dial's percent. */
     ANALOG_IN("analog_in_module", 4),
     /** Four analog values set by the PLC or a computer, shown on displays wired to them. */
-    ANALOG_OUT("analog_out_module", 4);
+    ANALOG_OUT("analog_out_module", 4),
+    /** A coil closed by its rung, one to four power poles on the slot's terminals, an overload relay under it if fitted. */
+    CONTACTOR("contactor", 0),
+    /** A coil closed by its rung with two NO and two NC dry contacts on the slot's terminals. */
+    CONTROL_RELAY("control_relay", 0),
+    /** On delay, off delay, interval or flasher on its rung, with a NO and an NC contact. */
+    TIMER_RELAY("timer_relay", 0),
+    /** Watches Line against Neutral, or three phases on its sense terminals, and closes a contact while they are right. */
+    VOLTAGE_MONITOR("voltage_monitor", 0);
 
     /** The VFD module's channels. */
     public static final int VFD_START = 0, VFD_STOP = 1, VFD_REVERSE = 2, VFD_SPEED = 3;
@@ -44,6 +52,27 @@ public enum ControlModule {
     /** Lower-case key the computers see. */
     public String key() {
         return name().toLowerCase();
+    }
+
+    /** A device with a coil its rung closes: a contactor, a control relay or a timer relay. */
+    public boolean hasRung() {
+        return this == CONTACTOR || this == CONTROL_RELAY || this == TIMER_RELAY;
+    }
+
+    /** A relay-panel device: one that works with no computer and no PLC. */
+    public boolean isRelayDevice() {
+        return hasRung() || this == VOLTAGE_MONITOR;
+    }
+
+    /** The letters its tags start with: K3 is the contactor in slot 3. */
+    public String prefix() {
+        return switch(this) {
+            case CONTACTOR -> "K";
+            case CONTROL_RELAY -> "CR";
+            case TIMER_RELAY -> "TR";
+            case VOLTAGE_MONITOR -> "VM";
+            default -> "";
+        };
     }
 
     public static ControlModule fromOrdinal(int ordinal) {

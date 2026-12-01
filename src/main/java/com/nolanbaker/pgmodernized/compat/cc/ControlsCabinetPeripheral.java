@@ -158,6 +158,18 @@ public class ControlsCabinetPeripheral implements IPeripheral, ControlsCabinetBl
         return cell >= 1 && cell <= cabinet.cells() ? cabinet.deviceState(cell - 1) : 0;
     }
 
+    /** Any name the rungs and the PLC see: X1.1, D3, K3, K3.OL, K3.A, CR2.NC, TR1.ELAPSED, VM4.V; NaN for one that is not there. */
+    @LuaFunction
+    public double readTag(String name) {
+        return cabinet.plcRead(name);
+    }
+
+    /** Drive a contactor's, relay's or timer's coil (K3, CR2, TR1), reset an overload (K3.RESET), or write anything the PLC may. */
+    @LuaFunction(mainThread = true)
+    public boolean writeTag(String name, double value) {
+        return cabinet.plcWrite(name, value);
+    }
+
     @Override
     public @NotNull String getType() {
         return "powergrid_controls";

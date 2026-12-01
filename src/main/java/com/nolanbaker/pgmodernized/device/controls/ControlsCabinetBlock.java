@@ -343,6 +343,12 @@ public class ControlsCabinetBlock extends HorizontalElectricBlock implements IBE
                 stack.shrink(1);
             return ItemInteractionResult.sidedSuccess(level.isClientSide);
         }
+        var accessory = ControlAccessory.AccessoryItem.of(stack);
+        if(accessory != null) {
+            if(!level.isClientSide && cabinet.installAccessory(accessory, player) && !player.isCreative())
+                stack.shrink(1);
+            return ItemInteractionResult.sidedSuccess(level.isClientSide);
+        }
         if(stack.is(ModdedTags.Item.WIRE_CUTTERS.tag) || stack.is(ModdedTags.Item.BAD_WIRE_CUTTERS.tag)) {
             if(!level.isClientSide) {
                 int cell = cellOf(state, pos, hit);

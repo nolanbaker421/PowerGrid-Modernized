@@ -20,6 +20,7 @@ import com.nolanbaker.pgmodernized.conduit.BuildingWireItem;
 import com.nolanbaker.pgmodernized.conduit.ConduitBenderItem;
 import com.nolanbaker.pgmodernized.conduit.ConduitItem;
 import com.nolanbaker.pgmodernized.conduit.FlexConduitItem;
+import com.nolanbaker.pgmodernized.device.controls.ControlAccessory;
 import com.nolanbaker.pgmodernized.device.controls.ControlModule;
 import com.nolanbaker.pgmodernized.device.controls.PanelDevice;
 import com.nolanbaker.pgmodernized.conduit.WireGauge;
@@ -423,6 +424,7 @@ public class ModItems {
     /** What clips onto a controls cabinet's rail, and what mounts in its door. */
     public static final ItemEntry<RadioRemoteItem> RADIO_REMOTE;
     public static final Map<ControlModule, ItemEntry<ControlModule.ModuleItem>> CONTROL_MODULES;
+    public static final Map<ControlAccessory, ItemEntry<ControlAccessory.AccessoryItem>> CONTROL_ACCESSORIES;
     public static final Map<PanelDevice, ItemEntry<PanelDevice.DeviceItem>> PANEL_DEVICES;
 
     /** THHN building wire per gauge. Wire stats in wire_types/wire_<gauge>.json. */
@@ -488,7 +490,8 @@ public class ModItems {
                 .register();
 
         var modules = new EnumMap<ControlModule, ItemEntry<ControlModule.ModuleItem>>(ControlModule.class);
-        String[] moduleNames = {"24 V Power Supply Module", "8-Channel Input Module", "8-Channel Output Module", "2-Channel Relay Module", "VFD Control Module", "PLC Module", "4-Channel Analog Input Module", "4-Channel Analog Output Module"};
+        String[] moduleNames = {"24 V Power Supply Module", "8-Channel Input Module", "8-Channel Output Module", "2-Channel Relay Module", "VFD Control Module", "PLC Module", "4-Channel Analog Input Module", "4-Channel Analog Output Module",
+                "Contactor", "Control Relay", "Timer Relay", "Voltage Monitor"};
         for(var module : ControlModule.values()) {
             modules.put(module, REGISTRATE.item(module.id(), p -> new ControlModule.ModuleItem(p, module))
                     .model(NonNullBiConsumer.noop())
@@ -496,6 +499,15 @@ public class ModItems {
                     .register());
         }
         CONTROL_MODULES = Collections.unmodifiableMap(modules);
+        var accessories = new EnumMap<ControlAccessory, ItemEntry<ControlAccessory.AccessoryItem>>(ControlAccessory.class);
+        String[] accessoryNames = {"Contactor Pole", "Overload Relay"};
+        for(var accessory : ControlAccessory.values()) {
+            accessories.put(accessory, REGISTRATE.item(accessory.id(), p -> new ControlAccessory.AccessoryItem(p, accessory))
+                    .model(NonNullBiConsumer.noop())
+                    .lang(accessoryNames[accessory.ordinal()])
+                    .register());
+        }
+        CONTROL_ACCESSORIES = Collections.unmodifiableMap(accessories);
         var devices = new EnumMap<PanelDevice, ItemEntry<PanelDevice.DeviceItem>>(PanelDevice.class);
         String[] deviceNames = {"E-Stop Button", "Toggle Button", "Momentary Button", "Selector Switch", "Pilot Light", "Number Display", "Speed Dial", "Up Button", "Down Button", "Buzzer"};
         for(var device : PanelDevice.values()) {

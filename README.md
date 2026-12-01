@@ -17,6 +17,7 @@ A player-facing guide to everything in the mod, including the computer APIs, is 
 | CT Cabinet | Four-channel power and energy meter, conduit-wired | peripheral | network node |
 | Line Voltmeter | High-impedance voltage probe | peripheral | network node |
 | Line Ammeter | Series shunt ammeter | peripheral | network node |
+| Controls Cabinet | DIN rail of I/O, relay, VFD and PLC modules behind a door of buttons and lights; contactors, control and timer relays, overload relays and voltage monitors run on one rung each with no PLC | peripheral | network node |
 
 ## Breaker panels
 

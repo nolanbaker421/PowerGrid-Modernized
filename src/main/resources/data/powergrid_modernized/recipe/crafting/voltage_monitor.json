@@ -1,0 +1,23 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "N": {
+      "tag": "c:nuggets/iron"
+    },
+    "C": {
+      "item": "powergrid:copper_coil"
+    },
+    "G": {
+      "item": "powergrid:voltage_gauge"
+    }
+  },
+  "pattern": [
+    "NCN",
+    "NGN"
+  ],
+  "result": {
+    "count": 1,
+    "id": "powergrid_modernized:voltage_monitor"
+  }
+}

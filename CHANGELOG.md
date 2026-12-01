@@ -4,6 +4,36 @@ Every release of PowerGrid: Modernized, newest first. Versions follow the jar na
 `powergrid-modernized-mc1.21.1-<version>.jar`. The user guide in `docs/USER_GUIDE.md` describes
 each feature in full; this file says what changed and when.
 
+## 0.113.0 — 2026-11-30
+
+### Added
+- Relay-panel devices for the controls cabinet, so basic controls run with no PLC and no
+  computer. Each sits on the DIN rail like a module and has a coil closed by one rung of ladder
+  text typed in the cabinet's screen, in the PLC's names plus the devices' own (`K3`, `K3.13`,
+  `K3.21`, `K3.OL`, `K3.A`, `CR2.NC`, `TR1`, `VM4`):
+  - **Contactor**: one power pole on its slot's I/O terminals (`K3 L1` in, `K3 T1` out in the
+    splice editor), up to four with **Contactor Pole** items right-clicked onto the cabinet; the
+    poles are real switched wires carrying the motor's current. Its coil is wound for the 24 V
+    bus, 120 V or 208/240 V, chosen in the screen: a line coil holds only while Line is within
+    70 to 110 % of its rating, and a cabinet of line coils needs no power supply module.
+  - **Overload Relay**: clips under a contactor, trips it on the hottest pole's current on a
+    class 10 curve (ten seconds at six times full-load amps, about a minute at twice, a quarter
+    of an hour at 1.2 times, never at or under 1.05), reads `K3.OL`, `K3.95` and `K3.97`, and
+    resets from the screen once cooled or by writing `K3.RESET`.
+  - **Control Relay**: two NO and two NC dry contacts on its terminals (13-14, 23-24, 31-32,
+    41-42).
+  - **Timer Relay**: on delay, off delay, interval or flasher on its rung, a tenth of a second to
+    a quarter of an hour, with a NO and an NC contact.
+  - **Voltage Monitor**: closes its contact while the cabinet's Line, or the three phases on its
+    sense terminals, sit inside its under and over window around 120, 208, 240, 277 or 480 V
+    for its delay, and, with the AC fork, rise in the order it is set to want.
+  A pressed E-stop drops every coil. Rungs scan every tick in slot order and the PLC and
+  computers can read each device by its tag or drive its coil (`readTag`/`writeTag` on the
+  peripheral, `readTag`/`writeTag` on the OpenComputers component). Needs testing: a start/stop
+  station on a contactor feeding a motor (`(D1 | K1.13) & !D2`), an overload tripping a stalled
+  motor and resetting, a timer in each mode, a voltage monitor on a dropping supply, and that
+  the coils and contacts survive a world reload.
+
 ## 0.112.10 — 2026-11-30
 
 ### Fixed

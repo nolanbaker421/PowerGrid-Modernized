@@ -15,7 +15,8 @@ HUB_Z1, HUB_Z2 = 12.5, 14.5
 JACK = (14, 7, 12.5, 15, 9, 14.5)
 MODULES = {"power_supply_module": (0x40, 0xC0, 0x50), "digital_in_module": (0x40, 0x80, 0xE0),
            "digital_out_module": (0xE0, 0x90, 0x30), "relay_module": (0xE0, 0xD0, 0x40), "vfd_control_module": (0xA0, 0x50, 0xE0),
-           "plc_module": (0x30, 0xC0, 0xC0), "analog_in_module": (0x60, 0xB0, 0x70), "analog_out_module": (0xC0, 0x80, 0x40)}
+           "plc_module": (0x30, 0xC0, 0xC0), "analog_in_module": (0x60, 0xB0, 0x70), "analog_out_module": (0xC0, 0x80, 0x40),
+           "contactor": (0xE0, 0x50, 0x40), "control_relay": (0xF0, 0xC0, 0x50), "timer_relay": (0x50, 0xA0, 0xF0), "voltage_monitor": (0x80, 0xE0, 0xE0)}
 DEVICES = ["estop_button", "toggle_button", "momentary_button", "selector_switch", "pilot_light", "number_display", "speed_dial",
            "up_button", "down_button", "buzzer"]
 
@@ -122,6 +123,28 @@ def icons():
             fill(img, 12, 7, 14, 9, shade(grey, 0.5))
         item_icon(name, draw)
 
+    def pole(img):
+        fill(img, 6, 1, 10, 15, grey)                        # a slim pole body
+        fill(img, 6, 1, 10, 2, shade(grey, 1.15))
+        fill(img, 6, 14, 10, 15, shade(grey, 0.6))
+        fill(img, 7, 3, 9, 5, (0xE0, 0x50, 0x40))            # the contactor's red band
+        fill(img, 7, 7, 9, 8, dark)                          # L terminal
+        fill(img, 7, 11, 9, 12, dark)                        # T terminal
+        fill(img, 4, 7, 6, 9, shade(grey, 0.5))              # the clip onto its neighbour
+    item_icon("contactor_pole", pole)
+
+    def overload(img):
+        fill(img, 3, 4, 13, 14, grey)                        # a squat body
+        fill(img, 3, 4, 13, 5, shade(grey, 1.15))
+        fill(img, 3, 13, 13, 14, shade(grey, 0.6))
+        fill(img, 4, 6, 8, 10, (0xF0, 0xF0, 0xF0))           # the amps dial
+        fill(img, 6, 7, 7, 9, dark)
+        fill(img, 9, 6, 12, 8, (0x30, 0x60, 0xE0))           # the blue reset button
+        fill(img, 9, 10, 12, 12, (0xE0, 0x40, 0x40))         # the red trip flag
+        for x in (4, 7, 10):                                 # the three poles' terminals above
+            fill(img, x, 1, x + 2, 3, dark)
+    item_icon("overload_relay", overload)
+
     def estop(img):
         fill(img, 2, 2, 14, 14, (0xe8, 0xd0, 0x20))
         fill(img, 4, 4, 12, 12, (0xd0, 0x20, 0x20))
@@ -204,6 +227,12 @@ def data():
     recipe("plc_module", ["PCP", "NJN"], {"N": nugget, "P": pins, "C": {"item": "minecraft:comparator"}, "J": jack}, 1, {"items": "%s:network_jack" % MOD})
     recipe("analog_in_module", ["NPN", "NDN"], {"N": nugget, "P": pins, "D": {"item": "minecraft:daylight_detector"}}, 1, {"items": "powergrid:pins"})
     recipe("analog_out_module", ["NPN", "NRN"], {"N": nugget, "P": pins, "R": {"item": "minecraft:repeater"}}, 1, {"items": "powergrid:pins"})
+    recipe("contactor", ["NCN", "ILI"], {"N": nugget, "C": coil, "I": plate, "L": {"item": "minecraft:lever"}}, 1, {"items": "powergrid:copper_coil"})
+    recipe("contactor_pole", ["N", "I", "N"], {"N": nugget, "I": plate}, 2, {"items": "%s:contactor" % MOD})
+    recipe("overload_relay", ["NIN", "NRN"], {"N": nugget, "I": plate, "R": {"item": "minecraft:redstone"}}, 1, {"items": "%s:contactor" % MOD})
+    recipe("control_relay", ["CNC", "NLN"], {"N": nugget, "C": coil, "L": {"item": "minecraft:lever"}}, 2, {"items": "powergrid:copper_coil"})
+    recipe("timer_relay", ["NCN", "NKN"], {"N": nugget, "C": coil, "K": {"item": "minecraft:clock"}}, 1, {"items": "powergrid:copper_coil"})
+    recipe("voltage_monitor", ["NCN", "NGN"], {"N": nugget, "C": coil, "G": {"item": "powergrid:voltage_gauge"}}, 1, {"items": "powergrid:voltage_gauge"})
     recipe("speed_dial", [" R ", "NNN"], {"R": {"item": "minecraft:repeater"}, "N": nugget}, 2, {"items": "%s:network_jack" % MOD})
     recipe("estop_button", [" R ", "YNY"], {"R": {"item": "minecraft:red_dye"}, "Y": {"item": "minecraft:yellow_dye"}, "N": nugget}, 1, {"items": "%s:network_jack" % MOD})
     recipe("toggle_button", [" L ", "NNN"], {"L": {"item": "minecraft:lever"}, "N": nugget}, 2, {"items": "%s:network_jack" % MOD})

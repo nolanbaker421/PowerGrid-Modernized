@@ -1,0 +1,23 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "N": {
+      "tag": "c:nuggets/iron"
+    },
+    "C": {
+      "item": "powergrid:copper_coil"
+    },
+    "K": {
+      "item": "minecraft:clock"
+    }
+  },
+  "pattern": [
+    "NCN",
+    "NKN"
+  ],
+  "result": {
+    "count": 1,
+    "id": "powergrid_modernized:timer_relay"
+  }
+}

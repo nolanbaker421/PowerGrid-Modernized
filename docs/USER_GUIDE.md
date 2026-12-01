@@ -2151,6 +2151,36 @@ computer network as `powergrid_controls`.
   between the minimum and the maximum; with no dial the module runs at the maximum. A pressed
   E-stop anywhere on the door, or a dead bus, stops every drive. One cabinet can run as many
   drives as it has VFD modules, each with its own buttons.
+- **Relay-panel devices.** Four rail devices run basic controls with no PLC and no computer:
+  each has a coil closed by one **rung** of ladder text, typed in the cabinet's screen. A
+  **Contactor** (tag `K` plus its slot, so `K3` in slot 3) has one power pole on its slot's
+  terminals, `K3 L1` in and `K3 T1` out in the splice editor; right-click the cabinet with a
+  **Contactor Pole** for a second, third and fourth (`L2`/`T2` and so on), and run the motor's
+  lines through them. A **Control Relay** (`CR`) has two normally open contacts (`13`-`14`,
+  `23`-`24`) and two normally closed (`31`-`32`, `41`-`42`) on its terminals. A **Timer Relay**
+  (`TR`) takes its rung as its input and gives on delay, off delay, interval or flasher at a
+  set time, with a `15`-`18` NO and a `25`-`26` NC contact. A **Voltage Monitor** (`VM`) has
+  no rung: it closes `11`-`14` (and opens `21`-`22`) while the cabinet's Line, or the three
+  phases landed on its `L1`, `L2`, `L3` sense terminals, sit between its under and over
+  percentages of the nominal voltage for its delay, and, with the AC fork, come in the phase
+  order it is set to want. Each coil is wound for the **24 V bus** (needs the power supply
+  module), **120 V** or **208/240 V**, chosen in the screen: a line coil pulls in only while
+  Line is within 70 to 110 % of its rating, so a 120 V coil on a 240 V cabinet does nothing,
+  and a cabinet of line coils needs no power supply module at all. A pressed E-stop drops every
+  coil. The rung uses the PLC's names and the devices' own: `D1` a door cell, `X2.1` an input
+  channel, `B1.2` a station cell, `K3` or `K3.13` a contactor's NO auxiliary, `K3.21` its NC,
+  `K3.OL` its overload tripped, `K3.A` its amps, `CR2.NC`, `TR1`, `VM4`; `!` not, `&` and, `|`
+  or, `^` rising edge, brackets and comparisons. The classic start/stop station is a momentary
+  Start in cell 1, a momentary Stop in cell 2 and the rung `(D1 | K1.13) & !D2`: the contactor
+  seals itself in through its own auxiliary. A star-delta starter is three contactors and a
+  timer; a motor interlock is `K2 = D3 & !K1`. Rungs scan every tick in slot order. An
+  **Overload Relay** right-clicked onto the cabinet clips under the first contactor without
+  one, reads the hottest pole's current and trips the contactor on a class 10 curve (ten
+  seconds at six times its full-load setting, about a minute at twice, a quarter of an hour at
+  1.2 times); set its amps in the screen, reset it there once it has cooled, or from a rung or
+  computer by writing `K3.RESET`. The PLC and computers read every device by its tag and may
+  drive a coil by writing it (`K3`, `CR2`, `TR1`), which is OR'd with the rung; `readTag` and
+  `writeTag` on the peripheral do the same.
 - **Controls Cabinet Extension.** Placed directly under a cabinet, or under its first extension,
   on the same wall, it adds six rail slots and six door cells on the same control bus, with four
   knockouts along its bottom and two down each side; up to two extensions per cabinet. The slots

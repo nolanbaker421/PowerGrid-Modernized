@@ -1,5 +1,6 @@
 package com.nolanbaker.pgmodernized.client;
 
+import com.nolanbaker.pgmodernized.device.controls.ControlLogic;
 import com.nolanbaker.pgmodernized.device.controls.ControlModule;
 import com.nolanbaker.pgmodernized.device.controls.ControlsCabinetBlockEntity;
 import com.nolanbaker.pgmodernized.device.controls.PanelDevice;
@@ -67,6 +68,18 @@ public class ControlsCabinetScreen extends Screen {
                 var target = cabinet.vfdTarget(slot);
                 k = k * 31 + (target == null ? 0 : target.asLong());
                 k = k * 31 + Math.round(cabinet.vfdMin(slot) * 10) + Math.round(cabinet.vfdMax(slot) * 10) * 1_000_003L;
+            }
+            if(module != null && module.isRelayDevice()) {
+                k = k * 31 + cabinet.rung(slot).hashCode();
+                k = k * 31 + cabinet.rungError(slot).hashCode();
+                k = k * 5 + cabinet.poles(slot);
+                k = k * 5 + cabinet.coil(slot).ordinal();
+                k = k * 3 + (cabinet.closed(slot) ? 1 : 0);
+                k = k * 3 + (cabinet.overloadFitted(slot) ? 1 : 0) + (cabinet.overload(slot).tripped ? 4 : 0);
+                k = k * 31 + cabinet.overload(slot).flaTenths + Math.round(cabinet.poleAmps(slot) * 10) * 7;
+                k = k * 31 + cabinet.timer(slot).mode.ordinal() + cabinet.timer(slot).tenths * 5 + (cabinet.timer(slot).elapsed / 20) * 101;
+                var m = cabinet.monitor(slot);
+                k = k * 31 + m.nominal + m.underPercent * 3 + m.overPercent * 7 + m.delayTenths * 11 + m.fault * 13 + cabinet.monitorSequenceMode(slot) * 17 + (int) cabinet.monitorVoltsShown(slot) * 19;
             }
         }
         for(int cell = 0; cell < cabinet.cells(); ++cell) {
@@ -243,7 +256,17 @@ public class ControlsCabinetScreen extends Screen {
             for(int cell = 0; cell < cabinet.cells(); ++cell)
                 if(cabinet.device(cell) != null)
                     ++fitted;
-        int rows = 2 + (cabinet == null ? RAIL : cabinet.slots()) + vfds * 2 + plcs + 1 + (cabinet == null ? CELLS : cabinet.cells()) + fitted;
+        int relayRows = 0;
+        if(cabinet != null)
+            for(int slot = 0; slot < cabinet.slots(); ++slot) {
+                var module = cabinet.module(slot);
+                if(module == null || !module.isRelayDevice())
+                    continue;
+                relayRows += module == ControlModule.CONTACTOR || module == ControlModule.TIMER_RELAY ? 3 : 2;
+                if(!cabinet.rungError(slot).isEmpty())
+                    ++relayRows;
+            }
+        int rows = 2 + (cabinet == null ? RAIL : cabinet.slots()) + vfds * 2 + plcs + relayRows + 1 + (cabinet == null ? CELLS : cabinet.cells()) + fitted;
         contentFull = rows * ROW;
         panelH = Math.min(height - 8, PADDING * 2 + HEADER + contentFull + FOOTER);
         contentH = panelH - PADDING * 2 - HEADER - FOOTER;
@@ -298,6 +321,8 @@ public class ControlsCabinetScreen extends Screen {
                         right - 60, y + 6, cabinet.vfdRunning(slot) ? 0xFF60E060 : DIM));
                 y += ROW;
             }
+            if(module != null && module.isRelayDevice())
+                y = relayRows(cabinet, slot, module, left, right, y);
         }
         lines.add(new Line(Component.translatable("powergrid.gui.controls.door"), left, y + 6, DIM));
         y += ROW;
@@ -336,6 +361,135 @@ public class ControlsCabinetScreen extends Screen {
             y += ROW;
         }
         setScroll(scroll);
+    }
+
+    private void send(int action, int slot, int value) {
+        PacketDistributor.sendToServer(new ControlsPayload(pos, action, slot, value));
+    }
+
+    /** The step a +/- button takes: one, ten with shift, a hundred with control; in whatever unit the value is kept in. */
+    private static int step(int unit) {
+        return unit * (hasControlDown() ? 100 : hasShiftDown() ? 10 : 1);
+    }
+
+    private static String tenths(int tenths) {
+        return String.format("%.1f", tenths / 10.0);
+    }
+
+    /** What a relay device is doing: its contacts, its current, its fault. */
+    private static Component status(ControlsCabinetBlockEntity cabinet, int slot, ControlModule module) {
+        boolean on = cabinet.closed(slot);
+        return switch(module) {
+            case CONTACTOR -> {
+                if(cabinet.overloadFitted(slot) && cabinet.overload(slot).tripped)
+                    yield Component.translatable("powergrid.gui.controls.overload_tripped");
+                yield on ? Component.translatable("powergrid.gui.controls.closed_amps", String.format("%.1f", cabinet.poleAmps(slot))) : Component.translatable("powergrid.gui.controls.contacts_off");
+            }
+            case TIMER_RELAY -> Component.translatable(on ? "powergrid.gui.controls.timer_on" : "powergrid.gui.controls.timer_off", String.format("%.1f", cabinet.timer(slot).elapsed / 20.0));
+            case VOLTAGE_MONITOR -> {
+                var m = cabinet.monitor(slot);
+                int phases = cabinet.monitorPhasesShown(slot);
+                var volts = Component.translatable(phases >= 2 ? "powergrid.gui.controls.vm_volts_phases" : "powergrid.gui.controls.vm_volts", String.format("%.0f", cabinet.monitorVoltsShown(slot)), phases);
+                yield m.fault == 0 ? Component.translatable(m.ok ? "powergrid.gui.controls.vm_ok" : "powergrid.gui.controls.vm_waiting", volts) : Component.translatable("powergrid.gui.controls.vm_fault_" + m.fault).append(" ").append(volts);
+            }
+            default -> Component.translatable(on ? "powergrid.gui.controls.contacts_on" : "powergrid.gui.controls.contacts_off");
+        };
+    }
+
+    private static int statusColor(ControlsCabinetBlockEntity cabinet, int slot, ControlModule module) {
+        if(module == ControlModule.CONTACTOR && cabinet.overloadFitted(slot) && cabinet.overload(slot).tripped)
+            return 0xFFE06060;
+        if(module == ControlModule.VOLTAGE_MONITOR && cabinet.monitor(slot).fault != 0)
+            return 0xFFE06060;
+        return cabinet.closed(slot) ? 0xFF60E060 : DIM;
+    }
+
+    /** The rows under a contactor, control relay, timer relay or voltage monitor: its settings, its state and its rung. */
+    private int relayRows(ControlsCabinetBlockEntity cabinet, int slot, ControlModule module, int left, int right, int y) {
+        int s = slot;
+        var status = status(cabinet, slot, module);
+        int statusColor = statusColor(cabinet, slot, module);
+        if(module.hasRung()) {
+            lines.add(new Line(Component.translatable("powergrid.gui.controls.coil", Component.translatable("powergrid.gui.controls.coil_" + cabinet.coil(slot).key)), left + 12, y + 6, TEXT));
+            button(Component.literal("<"), left + 108, y, 14, b -> send(ControlsPayload.COIL, s, cabinet.coil(s).ordinal() - 1));
+            button(Component.literal(">"), left + 124, y, 14, b -> send(ControlsPayload.COIL, s, cabinet.coil(s).ordinal() + 1));
+        }
+        switch(module) {
+            case CONTACTOR -> {
+                lines.add(new Line(Component.translatable("powergrid.gui.controls.poles", cabinet.poles(slot)), left + 150, y + 6, TEXT));
+                if(cabinet.poles(slot) > 1)
+                    button(Component.translatable("powergrid.gui.controls.pole_off"), left + 200, y, 56, b -> send(ControlsPayload.REMOVE_POLE, s, 0));
+                lines.add(new Line(status, right - 110, y + 6, statusColor));
+                y += ROW;
+                if(cabinet.overloadFitted(slot)) {
+                    var ol = cabinet.overload(slot);
+                    lines.add(new Line(Component.translatable("powergrid.gui.controls.overload_fla", tenths(ol.flaTenths)), left + 12, y + 6, TEXT));
+                    button(Component.literal("-"), left + 132, y, 14, b -> send(ControlsPayload.FLA, s, cabinet.overload(s).flaTenths - step(10)));
+                    button(Component.literal("+"), left + 148, y, 14, b -> send(ControlsPayload.FLA, s, cabinet.overload(s).flaTenths + step(10)));
+                    if(ol.tripped)
+                        button(Component.translatable("powergrid.gui.controls.overload_reset"), left + 170, y, 50, b -> send(ControlsPayload.RESET_OL, s, 0));
+                    else
+                        lines.add(new Line(Component.translatable("powergrid.gui.controls.overload_heat", Math.round(100 * ol.heat / ControlLogic.Overload.TRIP)), left + 172, y + 6, DIM));
+                    button(Component.translatable("powergrid.gui.controls.remove"), right - 60, y, 60, b -> send(ControlsPayload.REMOVE_OVERLOAD, s, 0));
+                } else {
+                    lines.add(new Line(Component.translatable("powergrid.gui.controls.no_overload"), left + 12, y + 6, DIM));
+                }
+                y += ROW;
+            }
+            case CONTROL_RELAY -> {
+                lines.add(new Line(status, right - 110, y + 6, statusColor));
+                y += ROW;
+            }
+            case TIMER_RELAY -> {
+                var timer = cabinet.timer(slot);
+                lines.add(new Line(Component.translatable("powergrid.gui.controls.timer_mode", Component.translatable("powergrid.gui.controls.timer_" + timer.mode.key)), left + 150, y + 6, TEXT));
+                button(Component.literal("<"), left + 250, y, 14, b -> send(ControlsPayload.TIMER_MODE, s, cabinet.timer(s).mode.ordinal() - 1));
+                button(Component.literal(">"), left + 266, y, 14, b -> send(ControlsPayload.TIMER_MODE, s, cabinet.timer(s).mode.ordinal() + 1));
+                y += ROW;
+                lines.add(new Line(Component.translatable("powergrid.gui.controls.timer_time", tenths(timer.tenths)), left + 12, y + 6, TEXT));
+                button(Component.literal("-"), left + 108, y, 14, b -> send(ControlsPayload.TIMER_TIME, s, cabinet.timer(s).tenths - step(10)));
+                button(Component.literal("+"), left + 124, y, 14, b -> send(ControlsPayload.TIMER_TIME, s, cabinet.timer(s).tenths + step(10)));
+                lines.add(new Line(status, right - 110, y + 6, statusColor));
+                y += ROW;
+            }
+            case VOLTAGE_MONITOR -> {
+                var m = cabinet.monitor(slot);
+                lines.add(new Line(Component.translatable("powergrid.gui.controls.vm_nominal", m.nominal), left + 12, y + 6, TEXT));
+                button(Component.literal("<"), left + 92, y, 14, b -> send(ControlsPayload.VM_NOMINAL, s, ControlLogic.Monitor.nominalIndex(cabinet.monitor(s).nominal) - 1));
+                button(Component.literal(">"), left + 108, y, 14, b -> send(ControlsPayload.VM_NOMINAL, s, ControlLogic.Monitor.nominalIndex(cabinet.monitor(s).nominal) + 1));
+                lines.add(new Line(Component.translatable("powergrid.gui.controls.vm_under", m.underPercent), left + 130, y + 6, TEXT));
+                button(Component.literal("-"), left + 196, y, 14, b -> send(ControlsPayload.VM_UNDER, s, cabinet.monitor(s).underPercent - step(1)));
+                button(Component.literal("+"), left + 212, y, 14, b -> send(ControlsPayload.VM_UNDER, s, cabinet.monitor(s).underPercent + step(1)));
+                lines.add(new Line(Component.translatable("powergrid.gui.controls.vm_over", m.overPercent), left + 236, y + 6, TEXT));
+                button(Component.literal("-"), left + 302, y, 14, b -> send(ControlsPayload.VM_OVER, s, cabinet.monitor(s).overPercent - step(1)));
+                button(Component.literal("+"), left + 318, y, 14, b -> send(ControlsPayload.VM_OVER, s, cabinet.monitor(s).overPercent + step(1)));
+                y += ROW;
+                lines.add(new Line(Component.translatable("powergrid.gui.controls.vm_delay", tenths(m.delayTenths)), left + 12, y + 6, TEXT));
+                button(Component.literal("-"), left + 92, y, 14, b -> send(ControlsPayload.VM_DELAY, s, cabinet.monitor(s).delayTenths - step(10)));
+                button(Component.literal("+"), left + 108, y, 14, b -> send(ControlsPayload.VM_DELAY, s, cabinet.monitor(s).delayTenths + step(10)));
+                int seq = cabinet.monitorSequenceMode(slot);
+                lines.add(new Line(Component.translatable("powergrid.gui.controls.vm_sequence", Component.translatable("powergrid.gui.controls.vm_seq_" + seq)), left + 130, y + 6, TEXT));
+                button(Component.literal("<"), left + 226, y, 14, b -> send(ControlsPayload.VM_SEQ, s, Math.floorMod(cabinet.monitorSequenceMode(s) - 1, 3)));
+                button(Component.literal(">"), left + 242, y, 14, b -> send(ControlsPayload.VM_SEQ, s, Math.floorMod(cabinet.monitorSequenceMode(s) + 1, 3)));
+                lines.add(new Line(status, right - 120, y + 6, statusColor));
+                y += ROW;
+            }
+            default -> {}
+        }
+        if(module.hasRung()) {
+            var rung = cabinet.rung(slot);
+            var error = cabinet.rungError(slot);
+            var shown = rung.isEmpty() ? Component.translatable("powergrid.gui.controls.rung_empty") : Component.literal(cabinet.tagOf(slot) + " = " + (rung.length() > 44 ? rung.substring(0, 42) + "..." : rung));
+            lines.add(new Line(shown, left + 12, y + 6, rung.isEmpty() ? DIM : error.isEmpty() ? WIRE : 0xFFE06060));
+            button(Component.translatable("powergrid.gui.controls.rung_edit"), right - 60, y, 60,
+                    b -> Minecraft.getInstance().setScreen(new RungEditScreen(pos, s, cabinet.tagOf(s), cabinet.rung(s), cabinet.rungError(s))));
+            y += ROW;
+            if(!error.isEmpty()) {
+                lines.add(new Line(Component.literal(error.length() > 60 ? error.substring(0, 58) + "..." : error), left + 24, y + 6, 0xFFE06060));
+                y += ROW;
+            }
+        }
+        return y;
     }
 
     @Override
