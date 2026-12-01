@@ -103,6 +103,9 @@ public class ControlsCabinetScreen extends Screen {
                 k = k * 31 + (target == null ? 0 : target.asLong());
                 k = k * 31 + Math.round(cabinet.vfdMin(slot) * 10) + Math.round(cabinet.vfdMax(slot) * 10) * 1_000_003L;
                 k = k * 3 + (cabinet.vfdRunning(slot) ? 1 : 0);
+                k = k * 3 + cabinet.driveMode(slot);
+                for(int pin = 0; pin < 4; ++pin)
+                    k = k * 31 + Math.round(cabinet.controlVolts(slot, pin) * 2);
             }
             k = k * 31 + cabinet.psuVolts(slot) + cabinet.monitorMode(slot) * 7 + cabinet.monitorCriteria(slot) * 13 + (cabinet.plcPowered() ? 1 : 0) + (int) cabinet.coilVolts(slot) * 3;
             if(module == ControlModule.DRIVE) {
@@ -182,8 +185,6 @@ public class ControlsCabinetScreen extends Screen {
             for(int ch = 0; ch < CHANNELS; ++ch)
                 if(cabinet.canWireDevice(device, slot * CHANNELS + ch))
                     out.add(slot * CHANNELS + ch);
-        if(ControlsCabinetBlockEntity.canWireManually(device))
-            out.add(ControlsCabinetBlockEntity.MANUAL);
         out.add(-1);
         return out;
     }
@@ -332,7 +333,7 @@ public class ControlsCabinetScreen extends Screen {
                 if(!cabinet.rungError(slot).isEmpty())
                     ++relayRows;
             }
-        int rows = 1 + (focusCell < 0 ? 1 : 0) + (cabinet == null ? RAIL : slotsShown) + vfds * 2 + drivesOnRail * 3 + plcs + psus + relayRows
+        int rows = 1 + (focusCell < 0 ? 1 : 0) + (cabinet == null ? RAIL : slotsShown) + vfds * 3 + drivesOnRail * 4 + plcs + psus + relayRows
                 + (focusSlot < 0 ? 1 : 0) + (cabinet == null ? CELLS : cellsShown) + fitted + (focused() ? 1 : 0);
         contentFull = rows * ROW;
         panelH = Math.min(height - 8, PADDING * 2 + HEADER + contentFull + FOOTER);
@@ -385,6 +386,7 @@ public class ControlsCabinetScreen extends Screen {
             }
             if(module == ControlModule.VFD) {
                 int s = slot;
+                y = controlModeRow(cabinet, slot, left, right, y);
                 lines.add(new Line(Component.translatable("powergrid.gui.controls.drive"), left + 12, y + 6, DIM));
                 button(Component.literal("<"), left + 50, y, 14, b -> stepDrive(cabinet, s, -1));
                 lines.add(new Line(driveName(cabinet, slot), left + 68, y + 6, cabinet.vfdTarget(slot) == null ? DIM : WIRE));
@@ -420,12 +422,12 @@ public class ControlsCabinetScreen extends Screen {
             if(device != null) {
                 int c = cell;
                 int x = left + 130;
-                if(device.isInput() || device.isOutput() || device == PanelDevice.DISPLAY) {
+                if(device == PanelDevice.DISPLAY) {
                     button(Component.literal("<"), x, y, 14, b -> step(cabinet, c, -1));
                     lines.add(new Line(wireName(cabinet, cell), x + 18, y + 6, cabinet.wireOf(cell) < 0 ? DIM : WIRE));
                     button(Component.literal(">"), x + 110, y, 14, b -> step(cabinet, c, 1));
                 } else {
-                    lines.add(new Line(wireName(cabinet, cell), x + 18, y + 6, DIM));
+                    lines.add(new Line(wireName(cabinet, cell), x, y + 6, WIRE));
                 }
                 button(Component.translatable("powergrid.gui.controls.remove"), right - 60, y, 60,
                         b -> PacketDistributor.sendToServer(new ControlsPayload(pos, ControlsPayload.REMOVE_DEVICE, c, 0)));
@@ -438,11 +440,8 @@ public class ControlsCabinetScreen extends Screen {
                 if(device != PanelDevice.DISPLAY)
                     button(Component.translatable("powergrid.gui.controls.colour"), left + 158, y, 44,
                             b -> PacketDistributor.sendToServer(new ControlsPayload(pos, ControlsPayload.COLOR, c, cabinet.colorOf(c) + 1)));
-                if(isButton(device)) {
-                    button(Component.literal("<"), right - 150, y, 14, b -> stepBacklight(cabinet, c, -1));
-                    lines.add(new Line(backlightName(cabinet, cabinet.backlightOf(cell)), right - 132, y + 6, cabinet.backlightOf(cell) < 0 ? DIM : WIRE));
-                    button(Component.literal(">"), right - 14, y, 14, b -> stepBacklight(cabinet, c, 1));
-                }
+                if(isButton(device))
+                    lines.add(new Line(backlightName(cabinet, ControlsCabinetBlockEntity.MANUAL), right - 150, y + 6, WIRE));
             }
             y += ROW;
         }
@@ -502,9 +501,28 @@ public class ControlsCabinetScreen extends Screen {
         return cabinet.closed(slot) ? 0xFF60E060 : DIM;
     }
 
+    /** The row that says where a drive takes its orders: its control pins, or the PLC and computers. */
+    private int controlModeRow(ControlsCabinetBlockEntity cabinet, int slot, int left, int right, int y) {
+        int s = slot;
+        int mode = cabinet.driveMode(slot);
+        lines.add(new Line(Component.translatable("powergrid.gui.controls.drive_control", Component.translatable("powergrid.gui.controls.drive_control_" + mode)), left + 12, y + 6, TEXT));
+        button(Component.literal("<"), left + 140, y, 14, b -> send(ControlsPayload.DRIVE_MODE, s, 1 - cabinet.driveMode(s)));
+        button(Component.literal(">"), left + 156, y, 14, b -> send(ControlsPayload.DRIVE_MODE, s, 1 - cabinet.driveMode(s)));
+        if(mode == 0) {
+            var pins = Component.translatable("powergrid.gui.controls.drive_pins",
+                    cabinet.controlVolts(slot, 0) >= ControlsCabinetBlockEntity.INPUT_VOLTS ? "1" : "0",
+                    cabinet.controlVolts(slot, 1) >= ControlsCabinetBlockEntity.INPUT_VOLTS ? "1" : "0",
+                    cabinet.controlVolts(slot, 2) >= ControlsCabinetBlockEntity.INPUT_VOLTS ? "1" : "0",
+                    String.format("%.1f", cabinet.controlVolts(slot, 3)));
+            lines.add(new Line(pins, left + 180, y + 6, DIM));
+        }
+        return y + ROW;
+    }
+
     /** The rows under a drive module: its range, its ratings and ramp, and what it is putting out. */
     private int driveRows(ControlsCabinetBlockEntity cabinet, int slot, int left, int right, int y) {
         int s = slot;
+        y = controlModeRow(cabinet, slot, left, right, y);
         String unit = unit(cabinet, slot);
         boolean ac = cabinet.driveAlternating(slot);
         lines.add(new Line(Component.translatable("powergrid.gui.controls.min", String.format("%.0f", cabinet.vfdMin(slot)), unit), left + 12, y + 6, TEXT));

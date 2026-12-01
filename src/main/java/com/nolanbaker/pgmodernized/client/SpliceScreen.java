@@ -552,10 +552,20 @@ public class SpliceScreen extends Screen {
                     if(label != null)
                         out.add(new Term(CabinetLayout.ioTerminal(slot, ch), label));
                 }
+                controlPins(out, slot + 1, top);
             }
+            case VFD -> controlPins(out, slot, top);
             default -> {}
         }
         return out;
+    }
+
+    /** A drive's or VFD module's control pins: +24, DI1, DI2, DI3 above; +10, AI, COM below. */
+    private static void controlPins(List<Term> out, int pinSlot, boolean top) {
+        int[] channels = top ? new int[] {ControlsCabinetBlockEntity.CTL_P24, ControlsCabinetBlockEntity.CTL_DI1, ControlsCabinetBlockEntity.CTL_DI2, ControlsCabinetBlockEntity.CTL_DI3}
+                : new int[] {ControlsCabinetBlockEntity.CTL_P10, ControlsCabinetBlockEntity.CTL_AI, ControlsCabinetBlockEntity.CTL_COM};
+        for(int ch : channels)
+            out.add(new Term(CabinetLayout.ioTerminal(pinSlot, ch), ControlsCabinetBlockEntity.controlPinLabel(ch)));
     }
 
     /** The short code printed on a module's face. */

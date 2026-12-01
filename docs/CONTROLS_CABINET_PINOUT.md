@@ -72,10 +72,23 @@ A door device wired to a channel takes that pin. `X<slot>.<channel>` reads it.
       3   4  COM
 ```
 
-## 4-Channel Analog Output Module (AO), VFD Control Module (VFD)
+## 4-Channel Analog Output Module (AO)
 
-No terminals. The analog output's values show on displays wired to it; the VFD Control Module
-commands a drive block found over the cabinet's Cat6.
+No terminals. Its values show on number displays wired to it.
+
+## VFD Control Module (VFD)
+
+```
+     +24  DI1  DI2  DI3        <- start, stop, reverse: a contact from +24 to the pin
+    +--------------------+
+    |        VFD         |      commands a drive block found over the cabinet's Cat6
+    +--------------------+
+     +10  AI   COM             <- speed: 0 to 10 V on AI; a dial from +10 to COM, wiper on AI
+```
+
+`+24` and `COM` are the cabinet bus; `+10` is made from it. In **PLC / Modbus** mode (its
+settings) the pins are ignored and `V<slot>.start`, `.stop`, `.reverse` and `.speed` from the
+PLC or a computer run it. A rising DI1 starts, a rising DI2 stops.
 
 ## PLC Module (PLC)
 
@@ -153,21 +166,27 @@ sequence, 4 lost phase).
 ## Drive Module (DRV), two slots
 
 ```
-      L1  L2  L3               (stock Power Grid: L+  L-)
-    +------------------------+
-    |          DRV           |   min/max, rated V at Hz, ramp per second
-    +------------------------+
-      U   V   W                (stock Power Grid: M+  M-)
+      L1  L2  L3   +24  DI1  DI2  DI3        (stock Power Grid: L+  L-)
+    +----------------------------------+
+    |               DRV                |     min/max, rated V at Hz, ramp per second
+    +----------------------------------+
+      U   V   W    +10  AI   COM             (stock Power Grid: M+  M-)
 ```
 
-Run like the VFD Control Module from Start, Stop, Reverse and a Speed Dial wired to it. Tags
-`V<slot>.run`, `.start`, `.stop`, `.reverse`, `.speed`, `.hz`, `.out`, `.amps`, `.in`.
+The lines and the motor are on its first slot, the control pins on its second. `+24` and
+`+10` are made from the drive's own line input, so a dead drive has dead controls. Start is a
+contact from `+24` to `DI1`, stop to `DI2`, reverse to `DI3`; speed is 0 to 10 V on `AI`
+against `COM`, so a Speed Dial goes `+` to `+10`, `-` to `COM`, `W` to `AI`. In **PLC /
+Modbus** mode the pins are ignored and the PLC or a computer runs it. Tags `V<slot>.run`,
+`.start`, `.stop`, `.reverse`, `.speed`, `.mode`, `.hz`, `.out`, `.amps`, `.in`.
 
-## Door devices wired by hand
+## Door devices
 
-A door device is normally wired to a module channel. Past the channels in its settings is
-**wired by hand**: the device then has terminals on its own cell, listed along the top of the
-cell in the cabinet view, and splices into any circuit.
+Every door device but the number display is wired by hand: it has terminals on its own cell,
+listed along the top of the cell in the cabinet view, and splices into any circuit. A button
+that should reach the PLC goes from the supply's `+` through its contact into an input module's
+channel, with the module's `COM` on the supply's `-`; a pilot light on a PLC output goes from
+the output module's channel to the supply's `-`.
 
 | Device | Terminals | What they do |
 | --- | --- | --- |
@@ -177,7 +196,8 @@ cell in the cabinet view, and splices into any circuit.
 | Selector switch | `C`, `L`, `R` | `C`-`L` closed in the left position, `C`-`R` in the right, neither in the centre |
 | Pilot light, Buzzer | `A1`, `A2` | lit, or sounding, at 5 V or more across them (5 kΩ) |
 | Lamp in a button's cap | `X1`, `X2` | on a momentary, up, down or toggle button whose backlight is set to *wired by hand*: lit at 5 V or more |
-| Number display, Speed dial | none | always wired to a channel |
+| Speed dial | `+`, `W`, `-` | a 10 kΩ potentiometer: `W` is the knob's share of the volts between `+` and `-` |
+| Number display | none | always wired to an analog output channel |
 
 A pressed device still reads as `D<cell>` in rungs and to computers whichever way it is wired.
 

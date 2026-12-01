@@ -4,6 +4,24 @@ Every release of PowerGrid: Modernized, newest first. Versions follow the jar na
 `powergrid-modernized-mc1.21.1-<version>.jar`. The user guide in `docs/USER_GUIDE.md` describes
 each feature in full; this file says what changed and when.
 
+## 0.118.0 — 2026-12-01
+
+### Changed
+- Door devices are wired by hand, all of them but the number display: there is no channel
+  wiring to choose any more. A button for the PLC goes from the supply's `+` through its contact
+  into an input module's channel, a light on an output from the output channel to the supply's
+  `-`, a start button straight into a coil or a drive's `DI1`. The **speed dial** is a 10 kΩ
+  potentiometer with `+`, `W` and `-`. Devices on cabinets saved before this come off their
+  channels and have to be spliced.
+- The **Drive Module** has control pins on its second slot and the **VFD Control Module** the
+  same seven on its own: `+24`, `DI1` start, `DI2` stop, `DI3` reverse above; `+10`, `AI` speed
+  (0 to 10 V) and `COM` below. A drive's `+24` and `+10` are made from its own line input; the
+  VFD module's come from the cabinet bus. Each has a **control mode**: *terminals*, or *PLC /
+  Modbus*, where the pins are ignored and `V<slot>.start`, `.stop`, `.reverse`, `.speed` from the
+  PLC or a computer run it; `V<slot>.mode` reads it. Needs testing: a start/stop station and a
+  dial on a drive's pins on the fork, the same through the PLC in Modbus mode, a dial into an
+  analog input module read as volts by the PLC, and a world saved with 0.117 cabinets.
+
 ## 0.117.1 — 2026-11-30
 
 ### Added

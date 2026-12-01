@@ -2092,12 +2092,13 @@ the door off again once its cells are empty.
    module: slot 2 and slot 3 of the upper rail (slots run 1 to 4 along the upper rail and 5 to 8
    along the lower, viewer's left first).
 4. Hang a **Controls Cabinet Door** on the front and right-click a door cell with a **Momentary
-   Button**, and another cell with a **Pilot Light**.
-   Each wires itself to the first free channel of the first module that fits it: the button to
-   input 2.1, the light to output 3.1. Open the cabinet (empty hand on the door, off a device):
-   it is drawn as it is built, the rail of modules with their terminals above and below each one
-   and the door's cells under it. Click a module or a cell to see its settings and change them
-   with the arrows if you like; the **List view** link at the top right shows everything at once.
+   Button**, and another cell with a **Pilot Light**. Open the cabinet (empty hand on the front,
+   off a device): it is drawn as it is built, the rails of modules with their terminals above and
+   below each one and the door's cells under it, every device with its own pins. Splice the
+   supply's **+** to the button's **1**, the button's **2** to input channel **1** of the input
+   module, and the input module's **COM** to the supply's **-**. Splice output channel **1** of
+   the output module to the light's **A1** and its **A2** to the supply's **-**. Click a module
+   or a cell to see its settings; the **List view** link at the top right shows everything.
 5. Right-click the cabinet with a **PLC Module** and splice its **+** and **-** to the supply's
    **+** and **-**: a PLC with nothing across those two pins does not run. Click it in the
    cabinet and open the PLC. Put
@@ -2145,19 +2146,17 @@ the door off again once its cells are empty.
   bottom edges, numbered as on the device (`L1`..`T1`.. on a contactor, `13`/`14` on a relay, `1`
   to `8` on an I/O module), the supply's `L` and `N` at the left end, a wireway between one rail
   and the next, the conduit knockouts in two columns either side, and the door's cells below.
-  Click a pin and another to splice, as in any box. Click a module or a door cell for its
-  settings: each input device is wired to one channel of an input module, each light to one
-  channel of an output module, with the arrow buttons; a selector takes two channels, its left
-  position on the first, its right on the next. A new device wires itself to the first free
-  channel of the first fitting module, so a small cabinet needs no editing at all. Past the
-  channels the arrows reach **wired by hand**: the device then has terminals of its own on its
-  cell in the cabinet view (`1` and `2` of a button's or toggle's contact, an E-stop's contact
-  that opens when it is pressed, `C`, `L`, `R` of a selector, `A1` and `A2` of a pilot light or
-  buzzer, which light or sound on 5 V or more across them, and `X1` and `X2` of a button's lamp
-  when its backlight is set to wired by hand), and you splice it into whatever
-  circuit you like, a contactor's coil or a line to show it is live. Every pin of every module
-  is listed in [docs/CONTROLS_CABINET_PINOUT.md](CONTROLS_CABINET_PINOUT.md). The **List view**
-  link shows every slot and cell on one page.
+  Click a pin and another to splice, as in any box. Every door device but the number display is
+  wired by hand, with terminals of its own on its cell in the cabinet view: `1` and `2` of a
+  button's or toggle's contact, an E-stop's contact that opens when it is pressed, `C`, `L`, `R`
+  of a selector, `+`, `W`, `-` of a speed dial (a potentiometer), `A1` and `A2` of a pilot light
+  or buzzer, which light or sound on 5 V or more across them, and `X1` and `X2` of a lit button's
+  lamp. A button for the PLC goes from the supply's `+` through its contact into an input
+  module's channel; a light on a PLC output goes from the output module's channel to the
+  supply's `-`; a start button can just as well go straight into a contactor's coil or a drive's
+  `DI1`. The number display is wired to an analog output channel in its settings. Every pin of
+  every module is listed in [docs/CONTROLS_CABINET_PINOUT.md](CONTROLS_CABINET_PINOUT.md). The
+  **List view** link shows every slot and cell on one page.
 - **Computers** see `powergrid_controls`, with slots, channels and cells numbered from 1:
   isPowered, getVoltage, isEStopped, getModules, getDevices, getInput(slot, ch), getInputs(slot),
   setOutput(slot, ch, on), getOutput, setRelay(slot, ch, closed), getRelay, setDisplay(cell, value),
@@ -2170,18 +2169,21 @@ the door off again once its cells are empty.
   cabinet's screen choose which drive it commands from those found over the cabinet's Cat6 (a
   Three-Phase Drive, set in hertz, or a Digital Voltage Regulator, set in volts) and set its
   minimum and maximum (the arrows step by one; hold shift for ten, control for a hundred). Its
-  four channels are Start, Stop, Reverse and Speed: wire a momentary button to Start and another
-  to Stop (they latch a run on their rising edge), a toggle or selector to Reverse, and a **Speed
-  Dial** to Speed. The dial steps from 0 to 100 % in tens with each click and sets the drive
-  between the minimum and the maximum; with no dial the module runs at the maximum. A pressed
+  pins are `+24`, `DI1` start, `DI2` stop, `DI3` reverse, `+10`, `AI` speed and `COM`: a
+  momentary button from `+24` to `DI1` and another to `DI2` (they latch a run on their rising
+  edge), a toggle or selector to `DI3`, and a **Speed Dial** with `+` on `+10`, `-` on `COM` and
+  `W` on `AI`. The dial steps from 0 to 100 % in tens with each click and sets the drive between
+  the minimum and the maximum. Set to **PLC / Modbus** in its settings, the pins are ignored and
+  `V<slot>.start`, `.stop`, `.reverse` and `.speed` from the PLC or a computer run it. A pressed
   E-stop anywhere on the door, or a dead bus, stops every drive. One cabinet can run as many
   drives as it has VFD modules, each with its own buttons.
 - **Drive Module.** A drive on the rail itself, two slots wide on one rail, instead of a drive block
   somewhere over the Cat6. Splice the lines to its first slot's `L1`, `L2`, `L3` (on stock Power
   Grid a DC supply to `L+`, `L-`) and the motor to `U`, `V`, `W` (`M+`, `M-`). It is run exactly
-  like the VFD Control Module: Start, Stop and Reverse buttons and a Speed Dial wire to it, the
-  minimum and maximum (hertz on the fork, volts on stock) are set in its settings, and a pressed
-  E-stop stops it. Its rated volts and hertz set the volts per hertz it holds, and its ramp sets
+  like the VFD Control Module, from the control pins on its second slot (`+24`, `DI1` start,
+  `DI2` stop, `DI3` reverse, `+10`, `AI` speed, `COM`, the references made from its own line
+  input) or from the PLC in PLC / Modbus mode; the minimum and maximum (hertz on the fork, volts
+  on stock) are set in its settings, and a pressed E-stop stops it. Its rated volts and hertz set the volts per hertz it holds, and its ramp sets
   how fast the output follows the dial. Tags `V<slot>.run`, `.hz`, `.out`, `.amps` and `.in` read
   it.
 - **Relay-panel devices.** Four rail devices run basic controls with no PLC and no computer:
