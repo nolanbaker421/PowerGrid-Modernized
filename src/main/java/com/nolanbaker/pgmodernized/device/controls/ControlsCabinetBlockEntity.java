@@ -658,7 +658,8 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         lampLoad = new ElectricWire[MAX_CELLS];
         lampReading = new AcReadings.Filter[MAX_CELLS];
         cellPot = new ElectricWire[MAX_CELLS * 2];
-        Arrays.fill(appliedDial, -1);
+        if(appliedDial != null)   // null on the first build, which runs from the superclass constructor before field initialisers
+            Arrays.fill(appliedDial, -1);
         ctlRef24 = new org.patryk3211.powergrid.electricity.sim.node.TransformerCoupling[MAX_RAIL];
         ctlRef10 = new org.patryk3211.powergrid.electricity.sim.node.TransformerCoupling[MAX_RAIL];
         ctlInSense = new ElectricWire[MAX_RAIL];

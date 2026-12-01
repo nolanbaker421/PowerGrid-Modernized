@@ -4,6 +4,13 @@ Every release of PowerGrid: Modernized, newest first. Versions follow the jar na
 `powergrid-modernized-mc1.21.1-<version>.jar`. The user guide in `docs/USER_GUIDE.md` describes
 each feature in full; this file says what changed and when.
 
+## 0.118.1 — 2026-12-01
+
+### Fixed
+- Crash on loading any controls cabinet in 0.118.0: the circuit's first build, which Power Grid
+  runs from the superclass constructor before the block entity's fields exist, reset the speed
+  dials' table and found no table.
+
 ## 0.118.0 — 2026-12-01
 
 ### Changed
