@@ -425,6 +425,8 @@ public class ModItems {
     public static final ItemEntry<RadioRemoteItem> RADIO_REMOTE;
     public static final Map<ControlModule, ItemEntry<ControlModule.ModuleItem>> CONTROL_MODULES;
     public static final Map<ControlAccessory, ItemEntry<ControlAccessory.AccessoryItem>> CONTROL_ACCESSORIES;
+    /** The controls cabinet's door with its six device cells, fitted like a panel cover. */
+    public static final ItemEntry<Item> CONTROLS_CABINET_DOOR;
     public static final Map<PanelDevice, ItemEntry<PanelDevice.DeviceItem>> PANEL_DEVICES;
 
     /** THHN building wire per gauge. Wire stats in wire_types/wire_<gauge>.json. */
@@ -508,6 +510,10 @@ public class ModItems {
                     .register());
         }
         CONTROL_ACCESSORIES = Collections.unmodifiableMap(accessories);
+        CONTROLS_CABINET_DOOR = REGISTRATE.item("controls_cabinet_door", Item::new)
+                .model(NonNullBiConsumer.noop())
+                .lang("Controls Cabinet Door")
+                .register();
         var devices = new EnumMap<PanelDevice, ItemEntry<PanelDevice.DeviceItem>>(PanelDevice.class);
         String[] deviceNames = {"E-Stop Button", "Toggle Button", "Momentary Button", "Selector Switch", "Pilot Light", "Number Display", "Speed Dial", "Up Button", "Down Button", "Buzzer"};
         for(var device : PanelDevice.values()) {

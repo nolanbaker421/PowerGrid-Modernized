@@ -2067,10 +2067,15 @@ several remotes may be paired to the same base.
 
 ## 20. Controls Cabinet
 
-A wall cabinet with a DIN rail inside and a door of six cells outside, for the operator side of a
-machine. It mounts on a wall like the CT cabinet, has twelve conduit knockouts (four top, four
+A wall cabinet with two DIN rails inside and a door of six cells outside, for the operator side of
+a machine. It mounts on a wall like the CT cabinet, has twelve conduit knockouts (four top, four
 bottom, two each side) and one Cat6 jack on the left side, as you face the door, that puts the whole cabinet on the
-computer network as `powergrid_controls`.
+computer network as `powergrid_controls`. The door is an item, a **Controls Cabinet Door**, hung
+on the front like a breaker panel's cover: until it is hung, and whenever it is swung open
+(sneak-right-click with an empty hand), the two rails and the modules on them are in view, a
+module goes onto the slot you click, and wire cutters take off the module under them. The door's
+devices swing out with it and cannot be worked until it is shut. Wire cutters while sneaking take
+the door off again once its cells are empty.
 
 **Your first cabinet, in order.** The rest of this section is a reference; this is the path.
 
@@ -2078,12 +2083,15 @@ computer network as `powergrid_controls`.
    knockouts and pull a hot and a neutral through. Sneak-right-click the door with an empty hand
    for the splice editor and land the hot on **Line** and the neutral on **Neutral**, as in any
    box.
-2. Right-click the cabinet with a **24 V Power Supply** module. It goes on the rail. Goggles on
-   the cabinet should now say the bus is powered; if they say it is not, the breaker is off or
-   the splices are wrong. Nothing below works until this reads powered.
+2. Right-click the cabinet with a **24 V Power Supply** module. With the rails in view it goes on
+   the slot you click; through a shut door it takes the first free slot. Goggles on the cabinet
+   should now say the bus is powered; if they say it is not, the breaker is off or the splices
+   are wrong. Nothing below works until this reads powered.
 3. Right-click the cabinet with an **8-Channel Input** module and then an **8-Channel Output**
-   module. They take the next free rail slots: slot 2 and slot 3.
-4. Right-click a door cell with a **Momentary Button**, and another cell with a **Pilot Light**.
+   module: slot 2 and slot 3 of the upper rail (slots run 1 to 4 along the upper rail and 5 to 8
+   along the lower, viewer's left first).
+4. Hang a **Controls Cabinet Door** on the front and right-click a door cell with a **Momentary
+   Button**, and another cell with a **Pilot Light**.
    Each wires itself to the first free channel of the first module that fits it: the button to
    input 2.1, the light to output 3.1. Open the cabinet (empty hand on the door, off a device):
    it is drawn as it is built, the rail of modules with their terminals above and below each one
@@ -2112,7 +2120,7 @@ computer network as `powergrid_controls`.
   network, or the cabinet's PLC port was used by mistake (that port is for computers watching
   the PLC, and sees nothing behind it).
 
-- **The rail** takes six modules, fitted by right-clicking the cabinet with one: a **24 V Power
+- **The rails** take eight modules a section, four on each, fitted by right-clicking the cabinet with one: a **24 V Power
   Supply** (the bus is live while it sees at least 50 V between the cabinet's Line and Neutral
   terminals; without one nothing works), **8-Channel Input** modules, **8-Channel Output**
   modules and **2-Channel Relay** modules. Each relay contact is a pair of terminals in the splice
@@ -2189,10 +2197,10 @@ computer network as `powergrid_controls`.
   drive a coil by writing it (`K3`, `CR2`, `TR1`), which is OR'd with the rung; `readTag` and
   `writeTag` on the peripheral do the same.
 - **Controls Cabinet Extension.** Placed directly under a cabinet, or under its first extension,
-  on the same wall, it adds six rail slots and six door cells on the same control bus, with four
+  on the same wall, it adds eight rail slots and six door cells on the same control bus, with four
   knockouts along its bottom and two down each side; up to two extensions per cabinet. The slots
-  and cells number on from the head's: an extension's rail is slots 7 to 12, its door cells 7 to
-  12, so a tag there reads `X7.1` or `D8`. Everything stays in the head cabinet, which draws
+  and cells number on from the head's: an extension's rails are slots 9 to 16, its door cells 7 to
+  12, so a tag there reads `X9.1` or `D8`. Everything stays in the head cabinet, which draws
   the extension's devices and answers every click on it; the extension's own knockouts take
   conduit and their wires appear in the head's splice screen. The head's bottom knockouts must
   be free before an extension goes on, as it covers them. Breaking an extension drops whatever

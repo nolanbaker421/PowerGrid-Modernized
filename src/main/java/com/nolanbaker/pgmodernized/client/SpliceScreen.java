@@ -561,16 +561,18 @@ public class SpliceScreen extends Screen {
         var placed = new HashSet<Integer>();
         int y = 0;
         int sections = cabinet.sections();
-        for(int section = 0; section < sections; ++section) {
-            if(section > 0) {
+        int rows = sections * ControlsCabinetBlock.RAIL_ROWS;
+        for(int row = 0; row < rows; ++row) {
+            int section = row / ControlsCabinetBlock.RAIL_ROWS;
+            if(row > 0) {
                 c.raceways.add(y);
                 y += GUTTER_H;
             }
-            int above = section, below = section + 1;    // raceway indices: 0 the top gutter, then the wireways, the bottom gutter last
+            int above = row, below = row + 1;    // raceway indices: 0 the top gutter, then the wireways, the bottom gutter last
             int x = 0;
-            c.texts.add(new Text(0, y, Component.translatable("powergrid.gui.splice.rail", section + 1).getString(), DIM));
+            c.texts.add(new Text(0, y, Component.translatable("powergrid.gui.splice.rail", row + 1).getString(), DIM));
             y += 10;
-            if(section == 0) {
+            if(row == 0) {
                 // The supply's terminal block at the left end of the rail.
                 int w = Math.max(MODULE_MIN_W, 2 * RAIL_PITCH + 6);
                 c.boxes.add(new Box(x, y, w, MODULE_H, null, BOX_FILL, BOX_BORDER, TEXT));
@@ -585,8 +587,8 @@ public class SpliceScreen extends Screen {
                 }
                 x += w + RAIL_GAP;
             }
-            for(int local = 0; local < ControlsCabinetBlock.RAIL; ++local) {
-                int slot = section * ControlsCabinetBlock.RAIL + local;
+            for(int column = 0; column < ControlsCabinetBlock.RAIL_COLS; ++column) {
+                int slot = section * ControlsCabinetBlock.RAIL + (row % ControlsCabinetBlock.RAIL_ROWS) * ControlsCabinetBlock.RAIL_COLS + column;
                 var module = cabinet.module(slot);
                 var top = railTerminals(cabinet, slot, true);
                 var bottom = railTerminals(cabinet, slot, false);

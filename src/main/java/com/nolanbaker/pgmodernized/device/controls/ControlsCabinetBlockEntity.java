@@ -38,6 +38,7 @@ import org.patryk3211.powergrid.electricity.base.IElectric;
 import org.patryk3211.powergrid.electricity.sim.ElectricWire;
 import org.patryk3211.powergrid.electricity.sim.node.IElectricNode;
 import org.patryk3211.powergrid.electricity.sim.SwitchedWire;
+import com.nolanbaker.pgmodernized.PowerGridModernized;
 import com.nolanbaker.pgmodernized.conduit.ConductorColors;
 import com.nolanbaker.pgmodernized.device.controls.plc.PlcProgram;
 import com.nolanbaker.pgmodernized.fork.ForkHooks;
@@ -1876,8 +1877,73 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
             listener.device(cell, device, deviceState(cell));
     }
 
+    // ---- the door ----
+
+    /** The door with its six cells, fitted as an item; a cabinet saved before the door was an item reads as having one. */
+    private boolean cover, coverOpen;
+
+    public boolean hasCover() {
+        return cover;
+    }
+
+    public boolean coverOpen() {
+        return cover && coverOpen;
+    }
+
+    /** A closed door: the rails are out of reach and out of sight, the devices on it can be worked. */
+    public boolean coverClosed() {
+        return cover && !coverOpen;
+    }
+
+    /** Server side. */
+    public boolean fitCover(Player player) {
+        if(cover) {
+            player.displayClientMessage(Lang.builder().translate("message.controls.has_door").style(ChatFormatting.RED).component(), true);
+            return false;
+        }
+        cover = true;
+        coverOpen = false;
+        if(level != null)
+            level.playSound(null, worldPosition, SoundEvents.IRON_DOOR_CLOSE, SoundSource.BLOCKS, 0.6f, 1.2f);
+        player.displayClientMessage(Lang.builder().translate("message.controls.door_fitted").style(ChatFormatting.GRAY).component(), true);
+        notifyUpdate();
+        return true;
+    }
+
+    /** Server side: the door comes off as an item, once nothing is mounted on it. */
+    public boolean removeCover(Player player) {
+        if(!cover || level == null)
+            return false;
+        for(int cell = 0; cell < MAX_CELLS; ++cell)
+            if(panel[cell] != null) {
+                player.displayClientMessage(Lang.builder().translate("message.controls.door_has_devices").style(ChatFormatting.RED).component(), true);
+                return false;
+            }
+        cover = false;
+        coverOpen = false;
+        var door = ModItems.CONTROLS_CABINET_DOOR.asStack();
+        if(!player.getInventory().add(door))
+            player.drop(door, false);
+        level.playSound(null, worldPosition, SoundEvents.ITEM_FRAME_REMOVE_ITEM, SoundSource.BLOCKS, 0.6f, 1.2f);
+        notifyUpdate();
+        return true;
+    }
+
+    /** Server side. */
+    public void setCoverOpen(boolean open) {
+        if(!cover || coverOpen == open || level == null)
+            return;
+        coverOpen = open;
+        level.playSound(null, worldPosition, open ? SoundEvents.IRON_DOOR_OPEN : SoundEvents.IRON_DOOR_CLOSE, SoundSource.BLOCKS, 0.6f, 1.3f);
+        notifyUpdate();
+    }
+
     /** Server side. */
     public boolean installDevice(int cell, PanelDevice device, Player player) {
+        if(!cover) {
+            player.displayClientMessage(Lang.builder().translate("message.controls.needs_door").style(ChatFormatting.RED).component(), true);
+            return false;
+        }
         if(cell < 0 || cell >= cells() || panel[cell] != null) {
             player.displayClientMessage(Lang.builder().translate("message.controls.cell_used").style(ChatFormatting.RED).component(), true);
             return false;
@@ -1898,9 +1964,17 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         return true;
     }
 
-    /** Server side: onto the first free rail slot. */
-    public boolean installModule(ControlModule module, Player player) {
-        for(int slot = 0; slot < slots(); ++slot) {
+    /** Server side: onto the given slot (clicked with the rails in view), or the first free one. */
+    public boolean installModule(ControlModule module, Player player, int wanted) {
+        if(wanted >= slots()) {
+            player.displayClientMessage(Lang.builder().translate("message.controls.rail_full").style(ChatFormatting.RED).component(), true);
+            return false;
+        }
+        if(wanted >= 0 && rail[wanted] != null) {
+            player.displayClientMessage(Lang.builder().translate("message.controls.slot_used", wanted + 1).style(ChatFormatting.RED).component(), true);
+            return false;
+        }
+        for(int slot = wanted >= 0 ? wanted : 0; slot < slots(); ++slot) {
             if(rail[slot] == null) {
                 rail[slot] = module;
                 clearRelaySlot(slot);
@@ -2090,11 +2164,11 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         poleAmps[slot] = 0;
     }
 
-    /** Server side: a pole onto the first contactor short of four, an overload relay under the first without one. */
-    public boolean installAccessory(ControlAccessory accessory, Player player) {
+    /** Server side: a pole onto the clicked contactor (or the first short of four), an overload relay under the clicked one (or the first without one). */
+    public boolean installAccessory(ControlAccessory accessory, Player player, int wanted) {
         boolean anyContactor = false;
         for(int slot = 0; slot < slots(); ++slot) {
-            if(rail[slot] != ControlModule.CONTACTOR)
+            if(rail[slot] != ControlModule.CONTACTOR || (wanted >= 0 && slot != wanted))
                 continue;
             anyContactor = true;
             if(accessory == ControlAccessory.POLE && poles[slot] < SLOT_CONTACTS) {
@@ -2289,6 +2363,8 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
                 drop(ModItems.CONTROL_MODULES.get(rail[slot]).asStack());
                 dropAccessories(slot);
             }
+        if(cover)
+            drop(ModItems.CONTROLS_CABINET_DOOR.asStack());
     }
 
     // ---- jack ----
@@ -2389,6 +2465,8 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         super.write(tag, registries, clientPacket);
         splices().write(tag);
         tag.putString("CabinetLabel", cabinetLabel);
+        tag.putBoolean("Cover", cover);
+        tag.putBoolean("CoverOpen", coverOpen);
         var railTag = new int[MAX_RAIL];
         for(int i = 0; i < MAX_RAIL; ++i)
             railTag[i] = rail[i] == null ? -1 : rail[i].ordinal();
@@ -2466,7 +2544,10 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         super.read(tag, registries, clientPacket);
         splices().read(tag);
         cabinetLabel = tag.getString("CabinetLabel");
+        cover = !tag.contains("Cover") || tag.getBoolean("Cover");
+        coverOpen = tag.getBoolean("CoverOpen");
         var railTag = tag.getIntArray("Rail");
+        boolean sixWide = railTag.length == OLD_RAIL * MAX_SECTIONS;
         boolean railChanged = false;
         for(int i = 0; i < MAX_RAIL; ++i) {
             var module = i < railTag.length ? ControlModule.fromOrdinal(railTag[i]) : null;
@@ -2501,6 +2582,8 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         for(int i = 0; i < Math.min(aoBits.length, analogOut.length); ++i)
             analogOut[i] = Float.intBitsToFloat(aoBits[i]);
         readRelays(tag, clientPacket);
+        if(sixWide && !clientPacket)
+            migrateFromSix(tag);
         if(!clientPacket && tag.contains("PlcText")) {
             var textTag = tag.getCompound("PlcText");
             for(var key : textTag.getAllKeys())
@@ -2557,6 +2640,94 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
             drivesHertz = new boolean[found.length];
             fill(drivesHertz, tag.getByteArray("DrivesHertz"));
         }
+    }
+
+    /** Slots a section had before the rails grew to eight. */
+    private static final int OLD_RAIL = 6;
+
+    /**
+     * A cabinet saved with six slots a section: its modules move to the same place on the
+     * wider rail (slot 7 becomes 9, and so on), the devices' wiring with them. Its splices are
+     * numbered against the old terminal table and cannot be read back, so they are dropped and
+     * the cabinet is spliced again by hand.
+     */
+    private void migrateFromSix(CompoundTag tag) {
+        var map = new int[MAX_RAIL];
+        Arrays.fill(map, -1);
+        for(int old = 0; old < OLD_RAIL * MAX_SECTIONS; ++old)
+            map[old] = old / OLD_RAIL * RAIL + old % OLD_RAIL;
+        var railOld = rail.clone();
+        var targetOld = vfdTarget.clone();
+        var minOld = vfdMin.clone();
+        var maxOld = vfdMax.clone();
+        var runOld = vfdRun.clone();
+        var polesOld = poles.clone();
+        var coilsOld = coils.clone();
+        var rungsOld = rungs.clone();
+        var energisedOld = energised.clone();
+        var drivenOld = driven.clone();
+        var overloadOld = overloadFitted.clone();
+        var overloadsOld = overloads.clone();
+        var timersOld = timers.clone();
+        var monitorsOld = monitors.clone();
+        var seqOld = vmSequenceMode.clone();
+        var outputsOld = outputs.clone();
+        var relaysOld = relays.clone();
+        var analogOutOld = analogOut.clone();
+        Arrays.fill(rail, null);
+        Arrays.fill(vfdTarget, null);
+        Arrays.fill(vfdRun, false);
+        Arrays.fill(energised, false);
+        Arrays.fill(driven, false);
+        Arrays.fill(overloadFitted, false);
+        Arrays.fill(outputs, false);
+        Arrays.fill(relays, false);
+        Arrays.fill(analogOut, 0);
+        for(int slot = 0; slot < MAX_RAIL; ++slot) {
+            overloads[slot] = new ControlLogic.Overload();
+            timers[slot] = new ControlLogic.Timer();
+            monitors[slot] = new ControlLogic.Monitor();
+            poles[slot] = 1;
+            coils[slot] = ControlLogic.Coil.V120;
+            rungs[slot] = "";
+        }
+        for(int old = 0; old < OLD_RAIL * MAX_SECTIONS; ++old) {
+            int now = map[old];
+            rail[now] = railOld[old];
+            vfdTarget[now] = targetOld[old];
+            vfdMin[now] = minOld[old];
+            vfdMax[now] = maxOld[old];
+            vfdRun[now] = runOld[old];
+            poles[now] = polesOld[old];
+            coils[now] = coilsOld[old];
+            rungs[now] = rungsOld[old];
+            energised[now] = energisedOld[old];
+            driven[now] = drivenOld[old];
+            overloadFitted[now] = overloadOld[old];
+            overloads[now] = overloadsOld[old];
+            timers[now] = timersOld[old];
+            monitors[now] = monitorsOld[old];
+            vmSequenceMode[now] = seqOld[old];
+            for(int ch = 0; ch < CHANNELS; ++ch)
+                outputs[now * CHANNELS + ch] = outputsOld[old * CHANNELS + ch];
+            for(int ch = 0; ch < RELAY_CHANNELS; ++ch)
+                relays[now * RELAY_CHANNELS + ch] = relaysOld[old * RELAY_CHANNELS + ch];
+            for(int ch = 0; ch < ANALOG_CHANNELS; ++ch)
+                analogOut[now * ANALOG_CHANNELS + ch] = analogOutOld[old * ANALOG_CHANNELS + ch];
+        }
+        for(int cell = 0; cell < MAX_CELLS; ++cell) {
+            if(wire[cell] >= 0 && wire[cell] / CHANNELS < OLD_RAIL * MAX_SECTIONS)
+                wire[cell] = map[wire[cell] / CHANNELS] * CHANNELS + wire[cell] % CHANNELS;
+            if(backlight[cell] >= 0 && backlight[cell] / CHANNELS < OLD_RAIL * MAX_SECTIONS)
+                backlight[cell] = map[backlight[cell] / CHANNELS] * CHANNELS + backlight[cell] % CHANNELS;
+        }
+        splices().read(new CompoundTag());
+        Arrays.fill(rungCompiled, false);
+        plcCompiled = false;
+        railDirty = true;
+        dirty = true;
+        syncTimer = 2;
+        PowerGridModernized.LOGGER.info("Controls cabinet at {} moved to the eight-slot rail; its splices need doing again", worldPosition);
     }
 
     private void writeRelays(CompoundTag tag, boolean clientPacket) {

@@ -1,0 +1,82 @@
+{
+  "parent": "block/block",
+  "textures": {
+    "front": "powergrid_modernized:block/controls_cabinet_front",
+    "side": "powergrid_modernized:block/controls_cabinet_side",
+    "terminal": "powergrid_modernized:block/panel_terminal",
+    "knockout": "powergrid_modernized:block/knockout_one",
+    "jack": "powergrid_modernized:block/jack_pin",
+    "particle": "powergrid_modernized:block/controls_cabinet_side"
+  },
+  "elements": [
+    {
+      "from": [
+        2,
+        1,
+        10
+      ],
+      "to": [
+        14,
+        15,
+        16
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            2,
+            1,
+            14,
+            15
+          ],
+          "texture": "#front"
+        },
+        "south": {
+          "uv": [
+            2,
+            1,
+            14,
+            15
+          ],
+          "texture": "#side",
+          "cullface": "south"
+        },
+        "east": {
+          "uv": [
+            0,
+            1,
+            6,
+            15
+          ],
+          "texture": "#side"
+        },
+        "west": {
+          "uv": [
+            10,
+            1,
+            16,
+            15
+          ],
+          "texture": "#side"
+        },
+        "up": {
+          "uv": [
+            2,
+            10,
+            14,
+            16
+          ],
+          "texture": "#side"
+        },
+        "down": {
+          "uv": [
+            2,
+            0,
+            14,
+            6
+          ],
+          "texture": "#side"
+        }
+      }
+    }
+  ]
+}

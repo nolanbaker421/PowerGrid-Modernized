@@ -4,6 +4,24 @@ Every release of PowerGrid: Modernized, newest first. Versions follow the jar na
 `powergrid-modernized-mc1.21.1-<version>.jar`. The user guide in `docs/USER_GUIDE.md` describes
 each feature in full; this file says what changed and when.
 
+## 0.115.0 — 2026-11-30
+
+### Changed
+- The controls cabinet is an open enclosure with two DIN rails of four slots each, eight a section
+  (an extension's rails are slots 9 to 16), and its door is now an item, the **Controls Cabinet
+  Door**, hung on the front like a breaker panel's cover. With no door, or the door swung open
+  (sneak-right-click with an empty hand), the rails and the modules on them are in view, drawn
+  with their colour bands and a light for each relay device's contacts; a module goes onto the
+  slot you click, a contactor pole or overload relay onto the contactor you click, and wire
+  cutters take off the module under them (sneaking with them takes the open door off, once its
+  cells are empty). The door's devices swing out with it and can be worked only while it is shut.
+  Cabinets saved before this release read as having a door and keep their modules and devices,
+  moved to the same places on the wider rails, but their splices were numbered against the old
+  terminal table and are dropped: open the cabinet and splice it again. The cabinet view draws
+  the two rails a section with a wireway between them.
+  Needs testing: place modules by clicking slots with the door open, swing the door with devices
+  on it, take the door off and hang it again, and reopen a world saved with 0.114 cabinets.
+
 ## 0.114.0 — 2026-11-30
 
 ### Changed

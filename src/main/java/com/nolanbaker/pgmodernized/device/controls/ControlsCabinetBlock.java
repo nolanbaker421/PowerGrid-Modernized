@@ -9,6 +9,7 @@ import com.nolanbaker.pgmodernized.client.ClientHooks;
 import com.nolanbaker.pgmodernized.conduit.splice.DeviceHubs;
 import com.nolanbaker.pgmodernized.network.JackTerminals;
 import com.nolanbaker.pgmodernized.registry.ModBlockEntities;
+import com.nolanbaker.pgmodernized.registry.ModItems;
 import com.nolanbaker.pgmodernized.util.WireAcceptance;
 import com.simibubi.create.foundation.block.IBE;
 import net.minecraft.ChatFormatting;
@@ -38,18 +39,24 @@ import org.patryk3211.powergrid.utility.Lang;
 import com.nolanbaker.pgmodernized.conduit.ConductorColors;
 
 /**
- * A wall cabinet with a DIN rail inside and a door of six cells outside. Modules clip onto the
- * rail (power supply, inputs, outputs, relays); buttons, switches, lights and a display mount in
- * the cells and are wired to the modules' channels in the cabinet's screen. Line and neutral feed
- * the power supply through the knockouts and the splice editor; the relay modules' contacts are
- * on the same terminals. One Cat6 jack puts the whole cabinet on the computer network.
+ * A wall cabinet with two DIN rails inside and a door of six cells outside. The door is an item,
+ * fitted like a breaker panel's cover: without one, or with it swung open, the rails and the
+ * modules on them are in view and a module goes onto the slot it is clicked on. Modules clip
+ * onto the rails (power supply, inputs, outputs, relays, the relay-panel devices); buttons,
+ * switches, lights and a display mount in the door's cells and are wired to the modules'
+ * channels in the cabinet's screen. Line and neutral feed the power supply through the knockouts
+ * and the splice editor; the relay modules' contacts are on the same terminals. One Cat6 jack
+ * puts the whole cabinet on the computer network.
  * <p>
  * North frame like the CT cabinet: enclosure against the south wall, front facing north, +x on the
  * viewer's left. Twelve knockouts: four top, four bottom, two each side. Mirrored by
  * {@code tools/gen_controls_assets.py}.
  */
 public class ControlsCabinetBlock extends HorizontalElectricBlock implements IBE<ControlsCabinetBlockEntity> {
-    public static final int RAIL = 6, CELLS = 6, RELAY_CHANNELS = 2;
+    /** Eight slots a section, on two DIN rails of four, the upper rail first; six door cells. */
+    public static final int RAIL = 8, RAIL_ROWS = 2, RAIL_COLS = 4, CELLS = 6, RELAY_CHANNELS = 2;
+    /** The interior, in the north frame: the modules sit between these x's on rails at these heights. */
+    public static final double RAIL_X1 = 2.5, RAIL_X2 = 13.5, RAIL_PITCH = (RAIL_X2 - RAIL_X1) / RAIL_COLS, UPPER_RAIL_Y = 9.5, LOWER_RAIL_Y = 3.5, MODULE_H = 4.5;
     /** Extension sections a cabinet can carry below its head, and the rail and door it has with all of them. */
     public static final int MAX_EXT = 2, MAX_SECTIONS = 1 + MAX_EXT;
     public static final int MAX_RAIL = RAIL * MAX_SECTIONS, MAX_CELLS = CELLS * MAX_SECTIONS;
@@ -252,6 +259,32 @@ public class ControlsCabinetBlock extends HorizontalElectricBlock implements IBE
         return row * 3 + Math.min(2, column);
     }
 
+    /** The rail slot under a block-local point on the front, 0..7 (upper rail, viewer's left first), or -1 off the rails. */
+    public static int slotAt(BlockState state, Vec3 local) {
+        var p = toNorthFrame(state, local);
+        if(p.x < RAIL_X1 || p.x >= RAIL_X2)
+            return -1;
+        int column = Math.min(RAIL_COLS - 1, (int) ((RAIL_X2 - p.x) / RAIL_PITCH));
+        int row;
+        if(p.y >= UPPER_RAIL_Y - 0.5 && p.y <= UPPER_RAIL_Y + MODULE_H + 0.5)
+            row = 0;
+        else if(p.y >= LOWER_RAIL_Y - 0.5 && p.y <= LOWER_RAIL_Y + MODULE_H + 0.5)
+            row = 1;
+        else
+            return -1;
+        return row * RAIL_COLS + column;
+    }
+
+    /** The x of a slot's left edge in the north frame, 16ths (viewer's left is high x). */
+    public static double slotX(int slot) {
+        return RAIL_X2 - (slot % RAIL_COLS + 1) * RAIL_PITCH;
+    }
+
+    /** The y of a slot's bottom edge in the north frame, 16ths. */
+    public static double slotY(int slot) {
+        return (slot % RAIL) / RAIL_COLS == 0 ? UPPER_RAIL_Y : LOWER_RAIL_Y;
+    }
+
     /** Centre of a door cell in the north frame, 16ths. */
     public static Vec3 cellCenter(int cell) {
         int column = cell % 3, row = cell / 3;
@@ -303,6 +336,19 @@ public class ControlsCabinetBlock extends HorizontalElectricBlock implements IBE
         return interactItem(stack, state, level, pos, player, hand, hit);
     }
 
+    /** The rail slot under a hit on the head or on one of its extensions, numbered on from the head's eight, or -1. */
+    private static int slotOf(BlockState headState, BlockPos headPos, BlockHitResult hit) {
+        if(hit.getDirection() != facing(headState))
+            return -1;
+        var clicked = hit.getBlockPos();
+        int section = headPos.getY() - clicked.getY();
+        if(section < 0 || section > MAX_EXT)
+            return -1;
+        var local = hit.getLocation().subtract(clicked.getX(), clicked.getY(), clicked.getZ());
+        int slot = slotAt(headState, local);
+        return slot < 0 ? -1 : section * RAIL + slot;
+    }
+
     /** The door cell under a hit on the head or on one of its extensions, numbered on from the head's six, or -1. */
     private static int cellOf(BlockState headState, BlockPos headPos, BlockHitResult hit) {
         if(hit.getDirection() != facing(headState))
@@ -322,47 +368,72 @@ public class ControlsCabinetBlock extends HorizontalElectricBlock implements IBE
             return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
         if(!(level.getBlockEntity(pos) instanceof ControlsCabinetBlockEntity cabinet))
             return ItemInteractionResult.SKIP_DEFAULT_BLOCK_INTERACTION;
+        boolean front = hit.getDirection() == facing(state);
+        boolean inside = !cabinet.coverClosed();   // no door, or the door swung open: the rails are in reach
+        if(stack.is(ModItems.CONTROLS_CABINET_DOOR.get())) {
+            if(!front)
+                return ItemInteractionResult.SKIP_DEFAULT_BLOCK_INTERACTION;
+            if(!level.isClientSide && cabinet.fitCover(player) && !player.isCreative())
+                stack.shrink(1);
+            return ItemInteractionResult.sidedSuccess(level.isClientSide);
+        }
         if(com.nolanbaker.pgmodernized.util.Labels.isTag(stack)) {
-            if(hit.getDirection() != facing(state))
+            if(!front || !cabinet.coverClosed())
                 return ItemInteractionResult.SKIP_DEFAULT_BLOCK_INTERACTION;
             cabinet.labelCabinet(player, stack);
             return ItemInteractionResult.sidedSuccess(level.isClientSide);
         }
         var device = PanelDevice.DeviceItem.of(stack);
         if(device != null) {
-            int cell = cellOf(state, pos, hit);
-            if(cell < 0)
+            int cell = inside ? -1 : cellOf(state, pos, hit);
+            if(cell < 0) {
+                if(!level.isClientSide && front)
+                    player.displayClientMessage(Lang.builder().translate(cabinet.hasCover() ? "message.controls.door_open" : "message.controls.needs_door").style(ChatFormatting.RED).component(), true);
                 return ItemInteractionResult.FAIL;
+            }
             if(!level.isClientSide && cabinet.installDevice(cell, device, player) && !player.isCreative())
                 stack.shrink(1);
             return ItemInteractionResult.sidedSuccess(level.isClientSide);
         }
         var module = ControlModule.ModuleItem.of(stack);
         if(module != null) {
-            if(!level.isClientSide && cabinet.installModule(module, player) && !player.isCreative())
+            int slot = inside ? slotOf(state, pos, hit) : -1;
+            if(!level.isClientSide && cabinet.installModule(module, player, slot) && !player.isCreative())
                 stack.shrink(1);
             return ItemInteractionResult.sidedSuccess(level.isClientSide);
         }
         var accessory = ControlAccessory.AccessoryItem.of(stack);
         if(accessory != null) {
-            if(!level.isClientSide && cabinet.installAccessory(accessory, player) && !player.isCreative())
+            int slot = inside ? slotOf(state, pos, hit) : -1;
+            if(!level.isClientSide && cabinet.installAccessory(accessory, player, slot) && !player.isCreative())
                 stack.shrink(1);
             return ItemInteractionResult.sidedSuccess(level.isClientSide);
         }
         if(stack.is(ModdedTags.Item.WIRE_CUTTERS.tag) || stack.is(ModdedTags.Item.BAD_WIRE_CUTTERS.tag)) {
             if(!level.isClientSide) {
-                int cell = cellOf(state, pos, hit);
-                if(player.isShiftKeyDown() || cell < 0)
-                    cabinet.removeLastModule(player);
-                else
-                    cabinet.removeDevice(cell, player);
+                if(inside) {
+                    // The rails in reach: the module under the cutters comes off; sneaking takes the open door off.
+                    int slot = slotOf(state, pos, hit);
+                    if(player.isShiftKeyDown() && cabinet.hasCover())
+                        cabinet.removeCover(player);
+                    else if(slot >= 0 && cabinet.module(slot) != null)
+                        cabinet.removeModule(slot, player);
+                    else
+                        cabinet.removeLastModule(player);
+                } else {
+                    int cell = cellOf(state, pos, hit);
+                    if(player.isShiftKeyDown() || cell < 0)
+                        cabinet.removeLastModule(player);
+                    else
+                        cabinet.removeDevice(cell, player);
+                }
             }
             return ItemInteractionResult.sidedSuccess(level.isClientSide);
         }
         return ItemInteractionResult.SKIP_DEFAULT_BLOCK_INTERACTION;
     }
 
-    /** Empty hand on a device works it; elsewhere on the door opens the cabinet; sneaking opens the splice editor. */
+    /** Empty hand on a device works it; elsewhere on the front opens the cabinet's screen; sneaking swings the door open or shut. */
     @Override
     public InteractionResult use(BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) {
         if(hand != InteractionHand.MAIN_HAND)
@@ -374,13 +445,19 @@ public class ControlsCabinetBlock extends HorizontalElectricBlock implements IBE
     public InteractionResult interact(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
         if(!player.getMainHandItem().isEmpty())
             return InteractionResult.PASS;
+        var cabinet = level.getBlockEntity(pos) instanceof ControlsCabinetBlockEntity be ? be : null;
         if(player.isShiftKeyDown()) {
+            if(cabinet != null && cabinet.hasCover() && hit.getDirection() == facing(state)) {
+                if(!level.isClientSide)
+                    cabinet.setCoverOpen(!cabinet.coverOpen());
+                return InteractionResult.sidedSuccess(level.isClientSide);
+            }
             if(level.isClientSide)
-                ClientHooks.openSplices(pos);
+                ClientHooks.openControls(pos);
             return InteractionResult.SUCCESS;
         }
-        int cell = cellOf(state, pos, hit);
-        if(cell >= 0 && level.getBlockEntity(pos) instanceof ControlsCabinetBlockEntity cabinet && cabinet.device(cell) != null && cabinet.device(cell).isInput()) {
+        int cell = cabinet != null && cabinet.coverClosed() ? cellOf(state, pos, hit) : -1;
+        if(cell >= 0 && cabinet.device(cell) != null && cabinet.device(cell).isInput()) {
             if(!level.isClientSide)
                 cabinet.operate(cell, player);
             return InteractionResult.sidedSuccess(level.isClientSide);

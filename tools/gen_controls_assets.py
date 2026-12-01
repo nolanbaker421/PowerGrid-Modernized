@@ -46,11 +46,26 @@ def textures():
     write_png(os.path.join(tex, NAME + "_side.png"), side)
 
 
+WALL = 0.6
+
+
+def enclosure(x1, y1, z1, x2, y2, z2):
+    """An open box: back plate and four walls, no front, so the rails inside show when the door is off or open."""
+    return [element(x1, y1, z2 - 1, x2, y2, z2, "#side", cull_south=True),
+            element(x1, y1, z1, x1 + WALL, y2, z2, "#side", cull_south=True),
+            element(x2 - WALL, y1, z1, x2, y2, z2, "#side", cull_south=True),
+            element(x1, y1, z1, x2, y1 + WALL, z2, "#side", cull_south=True),
+            element(x1, y2 - WALL, z1, x2, y2, z2, "#side", cull_south=True)]
+
+
 def model():
     tex = {"front": "%s:block/%s_front" % (MOD, NAME), "side": "%s:block/%s_side" % (MOD, NAME),
            "terminal": "%s:block/panel_terminal" % MOD, "knockout": "%s:block/knockout_one" % MOD, "jack": "%s:block/jack_pin" % MOD, "particle": "%s:block/%s_side" % (MOD, NAME)}
-    elements = [element(*BODY, "#side", cull_south=True)]
-    elements[0]["faces"]["north"]["texture"] = "#front"
+    # The item shows the closed cabinet; the block is the open enclosure, the renderer draws its door.
+    closed = [element(*BODY, "#side", cull_south=True)]
+    closed[0]["faces"]["north"]["texture"] = "#front"
+    dump(os.path.join(ASSETS, "models", "block", NAME + "_closed.json"), {"parent": "block/block", "textures": tex, "elements": closed})
+    elements = enclosure(*BODY)
     for u in HUB_U:
         x = 16 - u
         elements.append(element(x - 1, 15, HUB_Z1, x + 1, 16, HUB_Z2, "#knockout"))
@@ -61,7 +76,7 @@ def model():
     elements.append(element(*JACK, "#jack"))
     elements.append(element(1, 7, 12.5, 2, 9, 14.5, "#jack"))   # the PLC's external port
     dump(os.path.join(ASSETS, "models", "block", NAME + ".json"), {"parent": "block/block", "textures": tex, "elements": elements})
-    dump(os.path.join(ASSETS, "models", "item", NAME + ".json"), {"parent": "%s:block/%s" % (MOD, NAME)})
+    dump(os.path.join(ASSETS, "models", "item", NAME + ".json"), {"parent": "%s:block/%s_closed" % (MOD, NAME)})
     variants = {}
     for sections in (1, 2, 3):
         for facing, y in (("north", 0), ("east", 90), ("south", 180), ("west", 270)):
@@ -79,8 +94,10 @@ def extension_assets():
            "terminal": "%s:block/panel_terminal" % MOD, "knockout": "%s:block/knockout_one" % MOD, "particle": "%s:block/%s_side" % (MOD, NAME)}
     # The body reaches a pixel into the head block above, closing the seam and covering the head's bottom knockouts.
     x1, y1, z1, x2, y2, z2 = BODY
-    elements = [element(x1, y1, z1, x2, 17, z2, "#side", cull_south=True)]
-    elements[0]["faces"]["north"]["texture"] = "#front"
+    closed = [element(x1, y1, z1, x2, 17, z2, "#side", cull_south=True)]
+    closed[0]["faces"]["north"]["texture"] = "#front"
+    dump(os.path.join(ASSETS, "models", "block", name + "_closed.json"), {"parent": "block/block", "textures": tex, "elements": closed})
+    elements = enclosure(x1, y1, z1, x2, 17, z2)
     for u in HUB_U:
         x = 16 - u
         elements.append(element(x - 1, 0, HUB_Z1, x + 1, 1, HUB_Z2, "#knockout"))
@@ -88,7 +105,7 @@ def extension_assets():
         elements.append(element(14, y, HUB_Z1, 15, y + 2, HUB_Z2, "#knockout"))
         elements.append(element(1, y, HUB_Z1, 2, y + 2, HUB_Z2, "#knockout"))
     dump(os.path.join(ASSETS, "models", "block", name + ".json"), {"parent": "block/block", "textures": tex, "elements": elements})
-    dump(os.path.join(ASSETS, "models", "item", name + ".json"), {"parent": "%s:block/%s" % (MOD, name)})
+    dump(os.path.join(ASSETS, "models", "item", name + ".json"), {"parent": "%s:block/%s_closed" % (MOD, name)})
     dump(os.path.join(ASSETS, "blockstates", name + ".json"), {"variants": {
         "facing=north": {"model": "%s:block/%s" % (MOD, name)},
         "facing=east": {"model": "%s:block/%s" % (MOD, name), "y": 90},
@@ -144,6 +161,19 @@ def icons():
         for x in (4, 7, 10):                                 # the three poles' terminals above
             fill(img, x, 1, x + 2, 3, dark)
     item_icon("overload_relay", overload)
+
+    def door(img):
+        grey = (0x6a, 0x6e, 0x76)
+        fill(img, 2, 1, 14, 15, grey)
+        fill(img, 2, 1, 14, 2, shade(grey, 1.2))
+        fill(img, 2, 14, 14, 15, shade(grey, 0.6))
+        fill(img, 2, 1, 3, 15, shade(grey, 0.85))
+        fill(img, 13, 1, 14, 15, shade(grey, 0.7))
+        for cx in (4, 7, 10):                                # the six cells
+            for cy in (3, 8):
+                fill(img, cx, cy, cx + 2, cy + 4, shade(grey, 0.8))
+        fill(img, 12, 7, 13, 9, (0xc8, 0xcc, 0xd0))          # the handle
+    item_icon("controls_cabinet_door", door)
 
     def estop(img):
         fill(img, 2, 2, 14, 14, (0xe8, 0xd0, 0x20))
@@ -227,6 +257,7 @@ def data():
     recipe("plc_module", ["PCP", "NJN"], {"N": nugget, "P": pins, "C": {"item": "minecraft:comparator"}, "J": jack}, 1, {"items": "%s:network_jack" % MOD})
     recipe("analog_in_module", ["NPN", "NDN"], {"N": nugget, "P": pins, "D": {"item": "minecraft:daylight_detector"}}, 1, {"items": "powergrid:pins"})
     recipe("analog_out_module", ["NPN", "NRN"], {"N": nugget, "P": pins, "R": {"item": "minecraft:repeater"}}, 1, {"items": "powergrid:pins"})
+    recipe("controls_cabinet_door", ["II", "IN"], {"I": plate, "N": nugget}, 1, {"items": "%s:%s" % (MOD, NAME)})
     recipe("contactor", ["NCN", "ILI"], {"N": nugget, "C": coil, "I": plate, "L": {"item": "minecraft:lever"}}, 1, {"items": "powergrid:copper_coil"})
     recipe("contactor_pole", ["N", "I", "N"], {"N": nugget, "I": plate}, 2, {"items": "%s:contactor" % MOD})
     recipe("overload_relay", ["NIN", "NRN"], {"N": nugget, "I": plate, "R": {"item": "minecraft:redstone"}}, 1, {"items": "%s:contactor" % MOD})
