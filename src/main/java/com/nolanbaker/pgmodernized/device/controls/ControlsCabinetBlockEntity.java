@@ -42,6 +42,8 @@ import com.nolanbaker.pgmodernized.PowerGridModernized;
 import com.nolanbaker.pgmodernized.conduit.ConductorColors;
 import com.nolanbaker.pgmodernized.device.controls.plc.PlcProgram;
 import com.nolanbaker.pgmodernized.fork.ForkHooks;
+import net.minecraft.util.Mth;
+import org.patryk3211.powergrid.electricity.sim.node.IElectricNode;
 import org.patryk3211.powergrid.utility.Lang;
 
 import java.util.ArrayList;
@@ -169,6 +171,16 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
     private final float[] vfdMin = new float[MAX_RAIL];
     private final float[] vfdMax = new float[MAX_RAIL];
     private final boolean[] vfdRun = new boolean[MAX_RAIL];
+    // Drive modules: their power stage, the setting as ramped, what the control asks for, and their ratings.
+    private DriveCore[] driveCores;
+    private final float[] driveSetting = new float[MAX_RAIL];
+    private final float[] driveTarget = new float[MAX_RAIL];
+    private final boolean[] driveReverse = new boolean[MAX_RAIL];
+    private final float[] driveRatedVolts = new float[MAX_RAIL];
+    private final float[] driveRatedHz = new float[MAX_RAIL];
+    private final float[] driveRamp = new float[MAX_RAIL];
+    /** The client's copy of a drive's readings: input volts, output volts, amps, hertz. */
+    private final float[] driveIn = new float[MAX_RAIL], driveOut = new float[MAX_RAIL], driveAmps = new float[MAX_RAIL], driveHz = new float[MAX_RAIL];
     private final boolean[] startWas = new boolean[MAX_RAIL];
     private final boolean[] stopWas = new boolean[MAX_RAIL];
     private final int[] lastCommand = new int[MAX_RAIL];
@@ -219,6 +231,9 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         Arrays.fill(plcSpeed, -1);
         Arrays.fill(labels, "");
         Arrays.fill(backlight, -1);
+        Arrays.fill(driveRatedVolts, 120);
+        Arrays.fill(driveRatedHz, 10);
+        Arrays.fill(driveRamp, 5);
         Arrays.fill(poles, 1);
         Arrays.fill(coils, ControlLogic.Coil.V120);
         Arrays.fill(rungs, "");
@@ -360,7 +375,7 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
             int channel = CabinetLayout.ioChannel(terminal);
             if(channel >= 0) {
                 var module = rail[channel / CHANNELS];
-                if(module != null && module.isRelayDevice()) {
+                if(module != null && (module.isRelayDevice() || module == ControlModule.DRIVE)) {
                     var name = relayTerminalName(channel / CHANNELS, channel % CHANNELS);
                     if(name != null)
                         shown.add(new SplicePoint(terminal, name, relayTerminalColor(module, channel % CHANNELS)));
@@ -409,13 +424,27 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
             case CONTROL_RELAY -> new String[] {"13", "14", "23", "24", "31", "32", "41", "42"}[channel];
             case TIMER_RELAY -> channel < 4 ? new String[] {"15", "18", "25", "26"}[channel] : null;
             case VOLTAGE_MONITOR -> channel < 4 ? new String[] {"11", "14", "21", "22"}[channel] : null;
+            case DRIVE -> driveTerminalLabel(slot, channel);
             default -> null;
         };
-        return label == null ? null : Lang.builder().translate("controls.device_terminal", tagOf(slot), label).style(module == ControlModule.CONTACTOR ? ChatFormatting.RED : ChatFormatting.YELLOW).component();
+        if(label == null)
+            return null;
+        var tag = module == ControlModule.DRIVE ? "Drive " + (slot + 1) : tagOf(slot);
+        return Lang.builder().translate("controls.device_terminal", tag, label).style(module == ControlModule.CONTACTOR || module == ControlModule.DRIVE ? ChatFormatting.RED : ChatFormatting.YELLOW).component();
+    }
+
+    /** A drive module's terminals: L1, L2, L3 in and U, V, W out on three phases; L+, L- in and M+, M- out on DC. */
+    @Nullable
+    public String driveTerminalLabel(int slot, int channel) {
+        boolean ac = driveAlternating(slot);
+        if(channel < SLOT_CONTACTS)
+            return ac ? channel < 3 ? "L" + (channel + 1) : null : channel == 0 ? "L+" : channel == 1 ? "L-" : null;
+        int k = channel - SLOT_CONTACTS;
+        return ac ? k < 3 ? new String[] {"U", "V", "W"}[k] : null : k == 0 ? "M+" : k == 1 ? "M-" : null;
     }
 
     private int relayTerminalColor(ControlModule module, int channel) {
-        if(module == ControlModule.CONTACTOR)
+        if(module == ControlModule.CONTACTOR || module == ControlModule.DRIVE)
             return ConductorColors.hotRgb(channel % SLOT_CONTACTS);
         return channel < 2 || (module == ControlModule.CONTROL_RELAY && channel < 4) ? 0xF0E060 : 0xE0A030;
     }
@@ -482,9 +511,21 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         poleReading = new AcReadings.Filter[MAX_RAIL * SLOT_CONTACTS];
         vmSense = new ElectricWire[MAX_RAIL * 3];
         vmReading = new AcReadings.Filter[MAX_RAIL * 3];
+        driveCores = new DriveCore[MAX_RAIL];
         for(int slot = 0; slot < MAX_RAIL; ++slot) {
             var module = modules[slot];
-            if(module == ControlModule.CONTACTOR) {
+            if(module == ControlModule.DRIVE) {
+                // Lines in on the first slot's top terminals, the motor out on its bottom ones.
+                var in = new IElectricNode[3];
+                var out = new IElectricNode[3];
+                for(int k = 0; k < 3; ++k) {
+                    in[k] = builder.terminalNode(CabinetLayout.ioTerminal(slot, k));
+                    out[k] = builder.terminalNode(CabinetLayout.ioTerminal(slot, SLOT_CONTACTS + k));
+                }
+                driveCores[slot] = ForkHooks.get().buildDriveCore(builder, in, out);
+                if(driveCores[slot] == null)
+                    driveCores[slot] = new DcDriveCore(builder, in[0], in[1], out[0], out[1]);
+            } else if(module == ControlModule.CONTACTOR) {
                 // Pole p runs from L(p + 1) on channel p to T(p + 1) on channel 4 + p.
                 for(int p = 0; p < Math.max(1, Math.min(SLOT_CONTACTS, poles[slot])); ++p) {
                     slotContacts[slot * SLOT_CONTACTS + p] = builder.connectSwitch(resistance("contact"),
@@ -606,6 +647,8 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
             var module = rail[slot];
             if(module != null && module.isRelayDevice())
                 electricalRelayTick(slot, module);
+            else if(module == ControlModule.DRIVE && driveCores != null && driveCores[slot] != null)
+                driveTick(slot);
         }
         float coilWatts = 0;
         for(int slot = 0; slot < MAX_RAIL; ++slot) {
@@ -622,6 +665,31 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
             coilLoad.setResistance(coilOhms);
             appliedCoilLoad = coilOhms;
         }
+    }
+
+    /** A drive module's setting ramps toward what the control asks, and its power stage follows; the output is off once the ramp has run down. */
+    private void driveTick(int slot) {
+        var core = driveCores[slot];
+        float target = vfdRun[slot] ? driveTarget[slot] : 0;
+        float step = Math.max(0.01f, driveRamp[slot]) * 0.05f;
+        driveSetting[slot] += Mth.clamp(target - driveSetting[slot], -step, step);
+        if(Math.abs(driveSetting[slot]) < 1e-3f)
+            driveSetting[slot] = 0;
+        core.tick(driveSetting[slot], driveRatedVolts[slot], driveRatedHz[slot], driveSetting[slot] > 0, driveReverse[slot]);
+        driveIn[slot] = core.inputVolts();
+        driveOut[slot] = core.outputVolts();
+        driveAmps[slot] = core.outputAmps();
+        driveHz[slot] = core.outputHz();
+    }
+
+    /** A drive module's second slot: taken, though nothing is listed in it. */
+    public boolean isTail(int slot) {
+        return slot > 0 && slot < MAX_RAIL && slot % RAIL_COLS != 0 && rail[slot - 1] == ControlModule.DRIVE;
+    }
+
+    /** Whether a two-wide module starting at that slot would have its second slot on the same rail and free. */
+    private boolean driveFits(int slot) {
+        return slot % RAIL_COLS < RAIL_COLS - 1 && slot + 1 < slots() && rail[slot + 1] == null;
     }
 
     /** Whether contact k of that device is closed while the device is on (an NO contact) rather than while it is off. */
@@ -797,7 +865,7 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         var stationList = stations.isEmpty() ? List.<StationBlockEntity>of() : stationEntities();
         for(int slot = 0; slot < MAX_RAIL; ++slot) {
             boolean digital = rail[slot] == ControlModule.DIGITAL_IN;
-            boolean vfd = rail[slot] == ControlModule.VFD;
+            boolean vfd = rail[slot] != null && rail[slot].commandsDrive();
             for(int ch = 0; ch < CHANNELS; ++ch) {
                 int i = slot * CHANNELS + ch;
                 boolean state = false;
@@ -1046,7 +1114,7 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         commandTimer = 0;
         boolean estop = isEStopped();
         for(int slot = 0; slot < MAX_RAIL; ++slot) {
-            if(rail[slot] != ControlModule.VFD) {
+            if(rail[slot] == null || !rail[slot].commandsDrive()) {
                 vfdRun[slot] = false;
                 continue;
             }
@@ -1061,6 +1129,16 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
             stopWas[slot] = stop;
             if(!powered || estop)
                 vfdRun[slot] = false;
+            if(rail[slot] == ControlModule.DRIVE) {
+                float percent = plcSpeed[slot] >= 0 ? plcSpeed[slot] : dialPercent(slot);
+                float setting = vfdMin[slot] + (vfdMax[slot] - vfdMin[slot]) * Math.max(0, Math.min(100, percent)) / 100f;
+                boolean changed = Math.abs(setting - driveTarget[slot]) > 0.01f || reverse != driveReverse[slot];
+                driveTarget[slot] = setting;
+                driveReverse[slot] = reverse;
+                if(changed)
+                    dirty = true;
+                continue;
+            }
             var target = vfdTarget[slot];
             if(target == null || !level.isLoaded(target))
                 continue;
@@ -1158,11 +1236,11 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         int slot = target / CHANNELS, ch = target % CHANNELS;
         var module = slot < MAX_RAIL ? rail[slot] : null;
         if(device == PanelDevice.DIAL)
-            return (module == ControlModule.VFD && ch == ControlModule.VFD_SPEED) || (module == ControlModule.ANALOG_IN && ch < ANALOG_CHANNELS);
+            return (module != null && module.commandsDrive() && ch == ControlModule.VFD_SPEED) || (module == ControlModule.ANALOG_IN && ch < ANALOG_CHANNELS);
         if(device == PanelDevice.DISPLAY)
             return module == ControlModule.ANALOG_OUT && ch < ANALOG_CHANNELS;
         if(device.isInput())
-            return module == ControlModule.DIGITAL_IN || (module == ControlModule.VFD && ch < ControlModule.VFD_SPEED);
+            return module == ControlModule.DIGITAL_IN || (module != null && module.commandsDrive() && ch < ControlModule.VFD_SPEED);
         return device.isOutput() && module == ControlModule.DIGITAL_OUT;
     }
 
@@ -1189,17 +1267,74 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
 
     /** Server side, from the screen. The range is clamped to what the drive can do. */
     public void setVfd(int slot, @Nullable BlockPos target, float min, float max) {
-        if(slot < 0 || slot >= MAX_RAIL || rail[slot] != ControlModule.VFD)
+        if(slot < 0 || slot >= MAX_RAIL || rail[slot] == null || !rail[slot].commandsDrive())
             return;
+        if(rail[slot] == ControlModule.DRIVE)
+            target = null;
         if(target != null && !(level != null && level.isLoaded(target) && DriveLink.isDrive(level.getBlockEntity(target))))
             target = null;
-        float ceiling = target == null ? 10_000 : DriveLink.ceiling(level.getBlockEntity(target));
+        float ceiling = rail[slot] == ControlModule.DRIVE ? driveCeiling(slot) : target == null ? 10_000 : DriveLink.ceiling(level.getBlockEntity(target));
         min = Float.isFinite(min) ? Math.max(0, Math.min(min, ceiling)) : 0;
         max = Float.isFinite(max) ? Math.max(min, Math.min(max, ceiling)) : min;
         vfdTarget[slot] = target;
         vfdMin[slot] = min;
         vfdMax[slot] = max;
         lastCommand[slot] = Integer.MIN_VALUE;
+        dirty = true;
+        syncTimer = 2;
+    }
+
+    /** Whether a drive module puts out hertz on three phases (the fork) rather than volts on DC (stock). */
+    public boolean driveAlternating(int slot) {
+        return driveCores != null && slot >= 0 && slot < MAX_RAIL && driveCores[slot] != null ? driveCores[slot].alternating() : ForkHooks.get().present();
+    }
+
+    public float driveCeiling(int slot) {
+        return driveCores != null && slot >= 0 && slot < MAX_RAIL && driveCores[slot] != null ? driveCores[slot].ceiling() : driveAlternating(slot) ? 100 : DcDriveCore.MAX_VOLTS;
+    }
+
+    public float driveRatedVolts(int slot) {
+        return driveRatedVolts[Math.max(0, Math.min(MAX_RAIL - 1, slot))];
+    }
+
+    public float driveRatedHz(int slot) {
+        return driveRatedHz[Math.max(0, Math.min(MAX_RAIL - 1, slot))];
+    }
+
+    public float driveRamp(int slot) {
+        return driveRamp[Math.max(0, Math.min(MAX_RAIL - 1, slot))];
+    }
+
+    public float driveInputVolts(int slot) {
+        return driveIn[Math.max(0, Math.min(MAX_RAIL - 1, slot))];
+    }
+
+    public float driveOutputVolts(int slot) {
+        return driveOut[Math.max(0, Math.min(MAX_RAIL - 1, slot))];
+    }
+
+    public float driveOutputAmps(int slot) {
+        return driveAmps[Math.max(0, Math.min(MAX_RAIL - 1, slot))];
+    }
+
+    public float driveOutputHz(int slot) {
+        return driveHz[Math.max(0, Math.min(MAX_RAIL - 1, slot))];
+    }
+
+    public float driveSetting(int slot) {
+        return driveSetting[Math.max(0, Math.min(MAX_RAIL - 1, slot))];
+    }
+
+    /** Server side, from the screen: a drive module's rated volts, rated hertz or ramp per second, in tenths. */
+    public void setDrive(int slot, int which, int tenths) {
+        if(slot < 0 || slot >= MAX_RAIL || rail[slot] != ControlModule.DRIVE)
+            return;
+        float value = Math.max(1, tenths) / 10f;
+        switch(which) {
+            case 0 -> driveRatedVolts[slot] = Math.min(value, 1400);
+            case 1 -> driveRatedHz[slot] = Math.min(value, 100);
+            default -> driveRamp[slot] = Math.min(value, 1000);
+        }
         dirty = true;
         syncTimer = 2;
     }
@@ -1540,10 +1675,14 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
                 } catch(NumberFormatException e) {
                     return Double.NaN;
                 }
-                if(slot < 0 || slot >= MAX_RAIL || rail[slot] != ControlModule.VFD)
+                if(slot < 0 || slot >= MAX_RAIL || rail[slot] == null || !rail[slot].commandsDrive())
                     return Double.NaN;
                 return switch(name.substring(dot + 1)) {
                     case "RUN" -> vfdRun[slot] ? 1 : 0;
+                    case "HZ" -> rail[slot] == ControlModule.DRIVE ? driveHz[slot] : Double.NaN;
+                    case "OUT" -> rail[slot] == ControlModule.DRIVE ? driveOut[slot] : Double.NaN;
+                    case "AMPS" -> rail[slot] == ControlModule.DRIVE ? driveAmps[slot] : Double.NaN;
+                    case "IN" -> rail[slot] == ControlModule.DRIVE ? driveIn[slot] : Double.NaN;
                     case "START" -> plcVfd[slot * 3] ? 1 : 0;
                     case "STOP" -> plcVfd[slot * 3 + 1] ? 1 : 0;
                     case "REVERSE" -> plcVfd[slot * 3 + 2] ? 1 : 0;
@@ -1556,7 +1695,7 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
                 return Double.NaN;
             int slot = sc[0], ch = sc[1];
             return switch(name.charAt(0)) {
-                case 'X' -> ch < CHANNELS && (rail[slot] == ControlModule.DIGITAL_IN || (rail[slot] == ControlModule.VFD && ch < ControlModule.VFD_SPEED)) ? (inputs[slot * CHANNELS + ch] ? 1 : 0) : Double.NaN;
+                case 'X' -> ch < CHANNELS && (rail[slot] == ControlModule.DIGITAL_IN || (rail[slot] != null && rail[slot].commandsDrive() && ch < ControlModule.VFD_SPEED)) ? (inputs[slot * CHANNELS + ch] ? 1 : 0) : Double.NaN;
                 case 'Y' -> ch < CHANNELS && rail[slot] == ControlModule.DIGITAL_OUT ? (outputs[slot * CHANNELS + ch] ? 1 : 0) : Double.NaN;
                 case 'R' -> ch < RELAY_CHANNELS && rail[slot] == ControlModule.RELAY ? (relays[slot * RELAY_CHANNELS + ch] ? 1 : 0) : Double.NaN;
                 default -> Double.NaN;
@@ -1603,7 +1742,7 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
                 } catch(NumberFormatException e) {
                     return false;
                 }
-                if(slot < 0 || slot >= MAX_RAIL || rail[slot] != ControlModule.VFD)
+                if(slot < 0 || slot >= MAX_RAIL || rail[slot] == null || !rail[slot].commandsDrive())
                     return false;
                 switch(name.substring(dot + 1)) {
                     case "START" -> { if(!probe) plcVfd[slot * 3] = value != 0; }
@@ -1970,13 +2109,20 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
             player.displayClientMessage(Lang.builder().translate("message.controls.rail_full").style(ChatFormatting.RED).component(), true);
             return false;
         }
-        if(wanted >= 0 && rail[wanted] != null) {
+        if(wanted >= 0 && (rail[wanted] != null || isTail(wanted))) {
             player.displayClientMessage(Lang.builder().translate("message.controls.slot_used", wanted + 1).style(ChatFormatting.RED).component(), true);
             return false;
         }
-        for(int slot = wanted >= 0 ? wanted : 0; slot < slots(); ++slot) {
-            if(rail[slot] == null) {
+        if(wanted >= 0 && module.width() > 1 && !driveFits(wanted)) {
+            player.displayClientMessage(Lang.builder().translate("message.controls.drive_needs_two").style(ChatFormatting.RED).component(), true);
+            return false;
+        }
+        for(int slot = wanted >= 0 ? wanted : 0; slot < (wanted >= 0 ? wanted + 1 : slots()); ++slot) {
+            if(rail[slot] == null && !isTail(slot) && (module.width() == 1 || driveFits(slot))) {
                 rail[slot] = module;
+                driveSetting[slot] = 0;
+                driveTarget[slot] = 0;
+                driveReverse[slot] = false;
                 clearRelaySlot(slot);
                 recompileRungs();
                 rebuildCircuit();
@@ -2026,13 +2172,13 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         if(device == null)
             return;
         if(device == PanelDevice.DIAL) {
-            if(!wireTo(cell, ControlModule.VFD, ControlModule.VFD_SPEED, ControlModule.VFD_SPEED))
+            if(!wireTo(cell, ControlModule.VFD, ControlModule.VFD_SPEED, ControlModule.VFD_SPEED) && !wireTo(cell, ControlModule.DRIVE, ControlModule.VFD_SPEED, ControlModule.VFD_SPEED))
                 wireTo(cell, ControlModule.ANALOG_IN, 0, ANALOG_CHANNELS - 1);
         } else if(device == PanelDevice.DISPLAY) {
             wireTo(cell, ControlModule.ANALOG_OUT, 0, ANALOG_CHANNELS - 1);
         } else if(device.isInput()) {
-            if(!wireTo(cell, ControlModule.DIGITAL_IN, 0, CHANNELS - 1))
-                wireTo(cell, ControlModule.VFD, ControlModule.VFD_START, ControlModule.VFD_REVERSE);
+            if(!wireTo(cell, ControlModule.DIGITAL_IN, 0, CHANNELS - 1) && !wireTo(cell, ControlModule.VFD, ControlModule.VFD_START, ControlModule.VFD_REVERSE))
+                wireTo(cell, ControlModule.DRIVE, ControlModule.VFD_START, ControlModule.VFD_REVERSE);
         } else if(device.isOutput()) {
             wireTo(cell, ControlModule.DIGITAL_OUT, 0, CHANNELS - 1);
         }
@@ -2048,11 +2194,11 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         int slot = target / CHANNELS, ch = target % CHANNELS;
         var module = slot < MAX_RAIL ? rail[slot] : null;
         if(device == PanelDevice.DIAL)
-            return (module == ControlModule.VFD && ch == ControlModule.VFD_SPEED) || (module == ControlModule.ANALOG_IN && ch < ANALOG_CHANNELS);
+            return (module != null && module.commandsDrive() && ch == ControlModule.VFD_SPEED) || (module == ControlModule.ANALOG_IN && ch < ANALOG_CHANNELS);
         if(device == PanelDevice.DISPLAY)
             return module == ControlModule.ANALOG_OUT && ch < ANALOG_CHANNELS;
         if(device.isInput())
-            return module == ControlModule.DIGITAL_IN || (module == ControlModule.VFD && ch < ControlModule.VFD_SPEED);
+            return module == ControlModule.DIGITAL_IN || (module != null && module.commandsDrive() && ch < ControlModule.VFD_SPEED);
         return device.isOutput() && module == ControlModule.DIGITAL_OUT;
     }
 
@@ -2099,6 +2245,8 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
     }
 
     public void removeModule(int slot, @Nullable Player player) {
+        if(isTail(slot))
+            --slot;
         if(slot < 0 || slot >= MAX_RAIL || rail[slot] == null || level == null)
             return;
         if(rail[slot] == ControlModule.VFD && vfdTarget[slot] != null && level.isLoaded(vfdTarget[slot])) {
@@ -2790,7 +2938,17 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         tag.putIntArray("VmDelay", vmDelay);
         tag.putIntArray("VmSequence", vmSequenceMode);
         tag.putByteArray("VmOk", bytes(vmOk));
+        tag.putIntArray("DriveVolts", tenths(driveRatedVolts));
+        tag.putIntArray("DriveRatedHz", tenths(driveRatedHz));
+        tag.putIntArray("DriveRamp", tenths(driveRamp));
+        tag.putIntArray("DriveTarget", tenths(driveTarget));
+        tag.putByteArray("DriveReverse", bytes(driveReverse));
         if(clientPacket) {
+            tag.putIntArray("DriveIn", tenths(driveIn));
+            tag.putIntArray("DriveOut", tenths(driveOut));
+            tag.putIntArray("DriveAmps", tenths(driveAmps));
+            tag.putIntArray("DriveHz", tenths(driveHz));
+            tag.putIntArray("DriveSetting", tenths(driveSetting));
             tag.put("RungErrors", errorList);
             tag.putIntArray("VmFault", vmFault);
             tag.putIntArray("PoleAmps", amps);
@@ -2842,6 +3000,20 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         }
         fill(energised, tag.getByteArray("Energised"));
         fill(driven, tag.getByteArray("Driven"));
+        if(tag.contains("DriveVolts")) {
+            fillTenths(driveRatedVolts, tag.getIntArray("DriveVolts"), 120);
+            fillTenths(driveRatedHz, tag.getIntArray("DriveRatedHz"), 10);
+            fillTenths(driveRamp, tag.getIntArray("DriveRamp"), 5);
+            fillTenths(driveTarget, tag.getIntArray("DriveTarget"), 0);
+            fill(driveReverse, tag.getByteArray("DriveReverse"));
+        }
+        if(clientPacket && tag.contains("DriveIn")) {
+            fillTenths(driveIn, tag.getIntArray("DriveIn"), 0);
+            fillTenths(driveOut, tag.getIntArray("DriveOut"), 0);
+            fillTenths(driveAmps, tag.getIntArray("DriveAmps"), 0);
+            fillTenths(driveHz, tag.getIntArray("DriveHz"), 0);
+            fillTenths(driveSetting, tag.getIntArray("DriveSetting"), 0);
+        }
         fill(overloadFitted, tag.getByteArray("Overloads"));
         fill(vmSequenceMode, tag.getIntArray("VmSequence"), 0);
         if(clientPacket) {
@@ -2892,6 +3064,13 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
             if(rail[slot] == ControlModule.VFD)
                 Lang.builder().translate(vfdRun[slot] ? "gui.controls.vfd_running" : "gui.controls.vfd_stopped", slot + 1)
                         .style(vfdRun[slot] ? ChatFormatting.AQUA : ChatFormatting.DARK_GRAY).forGoggles(tooltip, 1);
+            if(rail[slot] == ControlModule.DRIVE)
+                Lang.builder().text("Drive " + (slot + 1) + ": ").style(ChatFormatting.WHITE)
+                        .add(Lang.builder().translate(vfdRun[slot] ? "gui.controls.drive_running" : "gui.controls.drive_stopped",
+                                String.format("%.1f", driveAlternating(slot) ? driveHz[slot] : driveOut[slot]), driveAlternating(slot) ? "Hz" : "V",
+                                String.format("%.0f", driveOut[slot]), String.format("%.1f", driveAmps[slot]), String.format("%.0f", driveIn[slot]))
+                                .style(vfdRun[slot] ? ChatFormatting.AQUA : ChatFormatting.DARK_GRAY))
+                        .forGoggles(tooltip, 1);
             var module = rail[slot];
             if(module == null || !module.isRelayDevice())
                 continue;

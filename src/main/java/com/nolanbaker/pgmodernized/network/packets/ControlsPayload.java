@@ -26,7 +26,7 @@ import static com.nolanbaker.pgmodernized.PowerGridModernized.asResource;
 public record ControlsPayload(BlockPos pos, int action, int a, int b) implements CustomPacketPayload {
     public static final int WIRE = 0, COLOR = 1, REMOVE_DEVICE = 2, REMOVE_MODULE = 3, BACKLIGHT = 4;
     public static final int COIL = 5, FLA = 6, RESET_OL = 7, TIMER_MODE = 8, TIMER_TIME = 9, VM_NOMINAL = 10, VM_UNDER = 11, VM_OVER = 12, VM_DELAY = 13, VM_SEQ = 14,
-            REMOVE_POLE = 15, REMOVE_OVERLOAD = 16;
+            REMOVE_POLE = 15, REMOVE_OVERLOAD = 16, DRIVE_VOLTS = 17, DRIVE_HZ = 18, DRIVE_RAMP = 19;
     public static final Type<ControlsPayload> TYPE = new Type<>(asResource("controls"));
     public static final StreamCodec<RegistryFriendlyByteBuf, ControlsPayload> STREAM_CODEC = StreamCodec.composite(
             BlockPos.STREAM_CODEC, ControlsPayload::pos,
@@ -70,6 +70,7 @@ public record ControlsPayload(BlockPos pos, int action, int a, int b) implements
                 }
                 cabinet.setMonitor(payload.a, nominal, under, over, delay, seq);
             }
+            case DRIVE_VOLTS, DRIVE_HZ, DRIVE_RAMP -> cabinet.setDrive(payload.a, payload.action - DRIVE_VOLTS, payload.b);
             case REMOVE_POLE -> cabinet.removePole(payload.a);
             case REMOVE_OVERLOAD -> cabinet.removeOverload(payload.a);
             default -> {}

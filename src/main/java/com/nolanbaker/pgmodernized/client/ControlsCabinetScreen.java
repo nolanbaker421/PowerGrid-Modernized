@@ -97,10 +97,15 @@ public class ControlsCabinetScreen extends Screen {
         for(int slot = 0; slot < cabinet.slots(); ++slot) {
             var module = cabinet.module(slot);
             k = k * 7 + (module == null ? 0 : module.ordinal() + 1);
-            if(module == ControlModule.VFD) {
+            if(module != null && module.commandsDrive()) {
                 var target = cabinet.vfdTarget(slot);
                 k = k * 31 + (target == null ? 0 : target.asLong());
                 k = k * 31 + Math.round(cabinet.vfdMin(slot) * 10) + Math.round(cabinet.vfdMax(slot) * 10) * 1_000_003L;
+                k = k * 3 + (cabinet.vfdRunning(slot) ? 1 : 0);
+            }
+            if(module == ControlModule.DRIVE) {
+                k = k * 31 + Math.round(cabinet.driveRatedVolts(slot) * 10) + Math.round(cabinet.driveRatedHz(slot) * 10) * 131L + Math.round(cabinet.driveRamp(slot) * 10) * 1021L;
+                k = k * 31 + Math.round(cabinet.driveOutputVolts(slot)) + Math.round(cabinet.driveOutputAmps(slot) * 10) * 7L + Math.round(cabinet.driveOutputHz(slot) * 10) * 97L + Math.round(cabinet.driveInputVolts(slot)) * 13L;
             }
             if(module != null && module.isRelayDevice()) {
                 k = k * 31 + cabinet.rung(slot).hashCode();
@@ -191,7 +196,7 @@ public class ControlsCabinetScreen extends Screen {
             return Component.translatable("powergrid.gui.controls.wire_ai", slot + 1, ch + 1);
         if(cabinet.module(slot) == ControlModule.ANALOG_OUT)
             return Component.translatable("powergrid.gui.controls.wire_ao", slot + 1, ch + 1);
-        if(cabinet.module(slot) == ControlModule.VFD)
+        if(cabinet.module(slot) != null && cabinet.module(slot).commandsDrive())
             return Component.translatable("powergrid.gui.controls.wire_vfd", slot + 1, Component.translatable("powergrid.gui.controls." + VFD_CHANNELS[Math.min(ch, 3)]));
         if(device == PanelDevice.SELECTOR)
             return Component.translatable("powergrid.gui.controls.wire_selector", slot + 1, ch + 1, Math.min(CHANNELS, ch + 2));
@@ -236,6 +241,8 @@ public class ControlsCabinetScreen extends Screen {
     }
 
     private String unit(ControlsCabinetBlockEntity cabinet, int slot) {
+        if(cabinet.module(slot) == ControlModule.DRIVE)
+            return cabinet.driveAlternating(slot) ? "Hz" : "V";
         var target = cabinet.vfdTarget(slot);
         int index = target == null ? -1 : cabinet.drives().indexOf(target);
         return index >= 0 && !cabinet.driveUsesHertz(index) ? "V" : "Hz";
@@ -275,7 +282,7 @@ public class ControlsCabinetScreen extends Screen {
         super.init();
         lines.clear();
         var cabinet = cabinet();
-        int vfds = 0, plcs = 0, slotsShown = 0, cellsShown = 0;
+        int vfds = 0, plcs = 0, drivesOnRail = 0, slotsShown = 0, cellsShown = 0;
         if(cabinet != null) {
             for(int slot = 0; slot < cabinet.slots(); ++slot) {
                 if(!showSlot(slot))
@@ -283,6 +290,8 @@ public class ControlsCabinetScreen extends Screen {
                 ++slotsShown;
                 if(cabinet.module(slot) == ControlModule.VFD)
                     ++vfds;
+                if(cabinet.module(slot) == ControlModule.DRIVE)
+                    ++drivesOnRail;
                 if(cabinet.module(slot) == ControlModule.PLC)
                     ++plcs;
             }
@@ -306,7 +315,7 @@ public class ControlsCabinetScreen extends Screen {
                 if(!cabinet.rungError(slot).isEmpty())
                     ++relayRows;
             }
-        int rows = 1 + (focusCell < 0 ? 1 : 0) + (cabinet == null ? RAIL : slotsShown) + vfds * 2 + plcs + relayRows
+        int rows = 1 + (focusCell < 0 ? 1 : 0) + (cabinet == null ? RAIL : slotsShown) + vfds * 2 + drivesOnRail * 3 + plcs + relayRows
                 + (focusSlot < 0 ? 1 : 0) + (cabinet == null ? CELLS : cellsShown) + fitted + (focused() ? 1 : 0);
         contentFull = rows * ROW;
         panelH = Math.min(height - 8, PADDING * 2 + HEADER + contentFull + FOOTER);
@@ -333,7 +342,7 @@ public class ControlsCabinetScreen extends Screen {
                 continue;
             var module = cabinet.module(slot);
             var text = Component.translatable("powergrid.gui.controls.slot", slot + 1).append(": ")
-                    .append(module == null ? Component.translatable("powergrid.gui.controls.empty") : moduleName(module));
+                    .append(module == null ? Component.translatable(cabinet.isTail(slot) ? "powergrid.gui.controls.drive_tail" : "powergrid.gui.controls.empty") : moduleName(module));
             lines.add(new Line(text, left, y + 6, module == null ? DIM : TEXT));
             if(module != null) {
                 int s = slot;
@@ -366,6 +375,8 @@ public class ControlsCabinetScreen extends Screen {
                         right - 60, y + 6, cabinet.vfdRunning(slot) ? 0xFF60E060 : DIM));
                 y += ROW;
             }
+            if(module == ControlModule.DRIVE)
+                y = driveRows(cabinet, slot, left, right, y);
             if(module != null && module.isRelayDevice())
                 y = relayRows(cabinet, slot, module, left, right, y);
         }
@@ -456,6 +467,40 @@ public class ControlsCabinetScreen extends Screen {
         if(module == ControlModule.VOLTAGE_MONITOR && cabinet.monitor(slot).fault != 0)
             return 0xFFE06060;
         return cabinet.closed(slot) ? 0xFF60E060 : DIM;
+    }
+
+    /** The rows under a drive module: its range, its ratings and ramp, and what it is putting out. */
+    private int driveRows(ControlsCabinetBlockEntity cabinet, int slot, int left, int right, int y) {
+        int s = slot;
+        String unit = unit(cabinet, slot);
+        boolean ac = cabinet.driveAlternating(slot);
+        lines.add(new Line(Component.translatable("powergrid.gui.controls.min", String.format("%.0f", cabinet.vfdMin(slot)), unit), left + 12, y + 6, TEXT));
+        button(Component.literal("-"), left + 100, y, 14, b -> stepRange(cabinet, s, false, -1));
+        button(Component.literal("+"), left + 116, y, 14, b -> stepRange(cabinet, s, false, 1));
+        lines.add(new Line(Component.translatable("powergrid.gui.controls.max", String.format("%.0f", cabinet.vfdMax(slot)), unit), left + 150, y + 6, TEXT));
+        button(Component.literal("-"), left + 240, y, 14, b -> stepRange(cabinet, s, true, -1));
+        button(Component.literal("+"), left + 256, y, 14, b -> stepRange(cabinet, s, true, 1));
+        lines.add(new Line(Component.translatable(cabinet.vfdRunning(slot) ? "powergrid.gui.controls.running" : "powergrid.gui.controls.stopped"),
+                right - 60, y + 6, cabinet.vfdRunning(slot) ? 0xFF60E060 : DIM));
+        y += ROW;
+        if(ac) {
+            lines.add(new Line(Component.translatable("powergrid.gui.controls.drive_rated", String.format("%.0f", cabinet.driveRatedVolts(slot)), String.format("%.1f", cabinet.driveRatedHz(slot))), left + 12, y + 6, TEXT));
+            button(Component.literal("-"), left + 150, y, 14, b -> send(ControlsPayload.DRIVE_VOLTS, s, Math.round(cabinet.driveRatedVolts(s) * 10) - step(10)));
+            button(Component.literal("+"), left + 166, y, 14, b -> send(ControlsPayload.DRIVE_VOLTS, s, Math.round(cabinet.driveRatedVolts(s) * 10) + step(10)));
+            button(Component.literal("-"), left + 186, y, 14, b -> send(ControlsPayload.DRIVE_HZ, s, Math.round(cabinet.driveRatedHz(s) * 10) - step(1)));
+            button(Component.literal("+"), left + 202, y, 14, b -> send(ControlsPayload.DRIVE_HZ, s, Math.round(cabinet.driveRatedHz(s) * 10) + step(1)));
+        }
+        int rx = ac ? left + 230 : left + 12;
+        lines.add(new Line(Component.translatable("powergrid.gui.controls.drive_ramp", String.format("%.1f", cabinet.driveRamp(slot)), unit), rx, y + 6, TEXT));
+        button(Component.literal("-"), rx + 96, y, 14, b -> send(ControlsPayload.DRIVE_RAMP, s, Math.round(cabinet.driveRamp(s) * 10) - step(10)));
+        button(Component.literal("+"), rx + 112, y, 14, b -> send(ControlsPayload.DRIVE_RAMP, s, Math.round(cabinet.driveRamp(s) * 10) + step(10)));
+        y += ROW;
+        var out = Component.translatable(cabinet.vfdRunning(slot) ? "powergrid.gui.controls.drive_running" : "powergrid.gui.controls.drive_stopped",
+                String.format("%.1f", ac ? cabinet.driveOutputHz(slot) : cabinet.driveOutputVolts(slot)), unit,
+                String.format("%.0f", cabinet.driveOutputVolts(slot)), String.format("%.1f", cabinet.driveOutputAmps(slot)), String.format("%.0f", cabinet.driveInputVolts(slot)));
+        lines.add(new Line(out, left + 12, y + 6, cabinet.vfdRunning(slot) ? 0xFF60E060 : DIM));
+        y += ROW;
+        return y;
     }
 
     /** The rows under a contactor, control relay, timer relay or voltage monitor: its settings, its state and its rung. */

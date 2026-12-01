@@ -4,6 +4,19 @@ Every release of PowerGrid: Modernized, newest first. Versions follow the jar na
 `powergrid-modernized-mc1.21.1-<version>.jar`. The user guide in `docs/USER_GUIDE.md` describes
 each feature in full; this file says what changed and when.
 
+## 0.116.0 — 2026-11-30
+
+### Added
+- **Drive Module**: a drive on the controls cabinet's rail, two slots wide, with the lines in on
+  its first slot's top terminals and the motor out on the bottom ones. On the powergrid-ac fork it
+  is the Three-Phase Drive's inverter (`L1`, `L2`, `L3` in, `U`, `V`, `W` out, rated volts per
+  hertz, hertz range); on stock Power Grid it is the Digital Voltage Regulator's converter (`L+`,
+  `L-` in, `M+`, `M-` out, volts range, 20 A limit). It is run like the VFD Control Module, from
+  Start, Stop, Reverse and a Speed Dial, with a ramp per second, and the PLC and computers read
+  `V<slot>.run`, `.hz`, `.out`, `.amps` and `.in`. Needs testing: on the fork, a motor on U, V, W
+  through a start/stop station and the dial; on stock, a DC load on M+, M-; the ramp; reverse; the
+  cabinet view's two-slot box and its terminal pins.
+
 ## 0.115.0 — 2026-11-30
 
 ### Changed

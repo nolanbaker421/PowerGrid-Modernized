@@ -2166,6 +2166,14 @@ the door off again once its cells are empty.
   between the minimum and the maximum; with no dial the module runs at the maximum. A pressed
   E-stop anywhere on the door, or a dead bus, stops every drive. One cabinet can run as many
   drives as it has VFD modules, each with its own buttons.
+- **Drive Module.** A drive on the rail itself, two slots wide on one rail, instead of a drive block
+  somewhere over the Cat6. Splice the lines to its first slot's `L1`, `L2`, `L3` (on stock Power
+  Grid a DC supply to `L+`, `L-`) and the motor to `U`, `V`, `W` (`M+`, `M-`). It is run exactly
+  like the VFD Control Module: Start, Stop and Reverse buttons and a Speed Dial wire to it, the
+  minimum and maximum (hertz on the fork, volts on stock) are set in its settings, and a pressed
+  E-stop stops it. Its rated volts and hertz set the volts per hertz it holds, and its ramp sets
+  how fast the output follows the dial. Tags `V<slot>.run`, `.hz`, `.out`, `.amps` and `.in` read
+  it.
 - **Relay-panel devices.** Four rail devices run basic controls with no PLC and no computer:
   each has a coil closed by one **rung** of ladder text, typed in the cabinet's screen. A
   **Contactor** (tag `K` plus its slot, so `K3` in slot 3) has one power pole on its slot's

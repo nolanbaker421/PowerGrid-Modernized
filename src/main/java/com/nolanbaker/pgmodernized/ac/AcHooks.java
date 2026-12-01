@@ -5,6 +5,7 @@ import com.nolanbaker.pgmodernized.ac.compat.cc.AcCcBridge;
 import com.nolanbaker.pgmodernized.ac.compat.oc.AcOcBridge;
 import com.nolanbaker.pgmodernized.ac.drive.ThreePhaseDriveBlockEntity;
 import com.nolanbaker.pgmodernized.fork.ForkHooks;
+import com.nolanbaker.pgmodernized.device.controls.DriveCore;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
@@ -97,6 +98,11 @@ public final class AcHooks implements ForkHooks {
     @Override
     public boolean isDrive(@Nullable BlockEntity be) {
         return be instanceof ThreePhaseDriveBlockEntity;
+    }
+
+    @Override
+    public DriveCore buildDriveCore(IElectricEntity.CircuitBuilder builder, IElectricNode[] in, IElectricNode[] out) {
+        return new com.nolanbaker.pgmodernized.ac.drive.AcDriveCore(builder, in, out);
     }
 
     @Override

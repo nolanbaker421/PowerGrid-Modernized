@@ -509,6 +509,14 @@ public class SpliceScreen extends Screen {
                         out.add(new Term(CabinetLayout.ioTerminal(slot, k), labels[k]));
                 }
             }
+            case DRIVE -> {
+                for(int k = 0; k < 3; ++k) {
+                    int ch = top ? k : ControlsCabinetBlockEntity.SLOT_CONTACTS + k;
+                    var label = cabinet.driveTerminalLabel(slot, ch);
+                    if(label != null)
+                        out.add(new Term(CabinetLayout.ioTerminal(slot, ch), label));
+                }
+            }
             default -> {}
         }
         return out;
@@ -529,6 +537,7 @@ public class SpliceScreen extends Screen {
             case CONTROL_RELAY -> "CR";
             case TIMER_RELAY -> "TR";
             case VOLTAGE_MONITOR -> "VM";
+            case DRIVE -> "DRV";
         };
     }
 
@@ -593,13 +602,14 @@ public class SpliceScreen extends Screen {
                 var top = railTerminals(cabinet, slot, true);
                 var bottom = railTerminals(cabinet, slot, false);
                 int across = Math.max(top.size(), bottom.size());
-                int w = Math.max(MODULE_MIN_W, across * RAIL_PITCH + 6);
+                int span = module == null ? 1 : module.width();
+                int w = Math.max(span * MODULE_MIN_W + (span - 1) * RAIL_GAP, across * RAIL_PITCH + 6);
                 int fill = module == null ? BOX_EMPTY : BOX_FILL;
                 if(module != null && module.isRelayDevice()) {
                     boolean fault = (module == ControlModule.CONTACTOR && cabinet.overloadFitted(slot) && cabinet.overload(slot).tripped)
                             || (module == ControlModule.VOLTAGE_MONITOR && cabinet.monitor(slot).fault != 0);
                     fill = fault ? TRIPPED_FILL : cabinet.closed(slot) ? ON_FILL : OFF_FILL;
-                } else if(module == ControlModule.VFD && cabinet.vfdRunning(slot)) {
+                } else if(module != null && module.commandsDrive() && cabinet.vfdRunning(slot)) {
                     fill = ON_FILL;
                 }
                 c.boxes.add(new Box(x, y, w, MODULE_H, null, fill, BOX_BORDER, TEXT));
@@ -610,7 +620,7 @@ public class SpliceScreen extends Screen {
                         : Component.literal((slot + 1) + " ").append(Component.translatable("item.powergrid_modernized." + module.id())));
                 if(module != null && module.isRelayDevice())
                     tooltip.add(ControlsCabinetScreen.status(cabinet, slot, module).copy().withStyle(ChatFormatting.GRAY));
-                if(module == ControlModule.VFD)
+                if(module != null && module.commandsDrive())
                     tooltip.add(Component.translatable(cabinet.vfdRunning(slot) ? "powergrid.gui.controls.running" : "powergrid.gui.controls.stopped").withStyle(ChatFormatting.GRAY));
                 tooltip.add(Component.translatable("powergrid.gui.splice.setup_hint").withStyle(ChatFormatting.DARK_GRAY));
                 c.targets.add(new Target(slot, -1, x, y, w, MODULE_H, tooltip));
@@ -627,6 +637,7 @@ public class SpliceScreen extends Screen {
                     tx += RAIL_PITCH;
                 }
                 x += w + RAIL_GAP;
+                column += span - 1;
             }
             c.w = Math.max(c.w, x - RAIL_GAP);
             y += MODULE_H + 4;

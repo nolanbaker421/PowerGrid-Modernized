@@ -28,7 +28,9 @@ public enum ControlModule {
     /** On delay, off delay, interval or flasher on its rung, with a NO and an NC contact. */
     TIMER_RELAY("timer_relay", 0),
     /** Watches Line against Neutral, or three phases on its sense terminals, and closes a contact while they are right. */
-    VOLTAGE_MONITOR("voltage_monitor", 0);
+    VOLTAGE_MONITOR("voltage_monitor", 0),
+    /** A drive on the rail, two slots wide: lines in on its first slot's top terminals, the motor out on the bottom ones, run from Start, Stop, Reverse and a speed dial like the VFD module. */
+    DRIVE("drive_module", 4);
 
     /** The VFD module's channels. */
     public static final int VFD_START = 0, VFD_STOP = 1, VFD_REVERSE = 2, VFD_SPEED = 3;
@@ -52,6 +54,16 @@ public enum ControlModule {
     /** Lower-case key the computers see. */
     public String key() {
         return name().toLowerCase();
+    }
+
+    /** Rail slots the module takes, side by side on one rail. */
+    public int width() {
+        return this == DRIVE ? 2 : 1;
+    }
+
+    /** Runs a drive from Start, Stop, Reverse and Speed: the VFD module over the Cat6, or the drive module on the rail. */
+    public boolean commandsDrive() {
+        return this == VFD || this == DRIVE;
     }
 
     /** A device with a coil its rung closes: a contactor, a control relay or a timer relay. */

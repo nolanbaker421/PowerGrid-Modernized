@@ -1,6 +1,7 @@
 package com.nolanbaker.pgmodernized.fork;
 
 import com.nolanbaker.pgmodernized.PowerGridModernized;
+import com.nolanbaker.pgmodernized.device.controls.DriveCore;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
@@ -118,4 +119,9 @@ public interface ForkHooks {
     void registerOC(RegisterCapabilitiesEvent event);
 
     void swapOCFactories();
+
+    /** A drive module's power stage: the fork's three-phase inverter between L1, L2, L3 and U, V, W; null on stock, where the cabinet builds a DC converter. */
+    default @Nullable DriveCore buildDriveCore(IElectricEntity.CircuitBuilder builder, IElectricNode[] in, IElectricNode[] out) {
+        return null;
+    }
 }

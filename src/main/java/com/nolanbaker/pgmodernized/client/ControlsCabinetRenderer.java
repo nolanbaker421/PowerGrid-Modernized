@@ -58,7 +58,7 @@ public class ControlsCabinetRenderer extends SafeBlockEntityRenderer<ControlsCab
                 var module = be.module(slot);
                 if(module == null)
                     continue;
-                double x1 = ControlsCabinetBlock.slotX(slot) + 0.2, x2 = x1 + MODULE_W;
+                double x1 = ControlsCabinetBlock.slotX(slot + module.width() - 1) + 0.2, x2 = ControlsCabinetBlock.slotX(slot) + ControlsCabinetBlock.RAIL_PITCH - 0.2;
                 double y1 = ControlsCabinetBlock.slotY(slot) + dy, y2 = y1 + ControlsCabinetBlock.MODULE_H;
                 DeviceDraw.box(ms, buffer, light, x1, y1, MODULE_Z1, x2, y2, MODULE_Z2, MODULE);
                 DeviceDraw.box(ms, buffer, light, x1, y2 - 0.9, MODULE_Z1 - 0.05, x2, y2 - 0.2, MODULE_Z1, moduleColor(module));
@@ -68,8 +68,8 @@ public class ControlsCabinetRenderer extends SafeBlockEntityRenderer<ControlsCab
                             || (module == ControlModule.VOLTAGE_MONITOR && be.monitor(slot).fault != 0);
                     DeviceDraw.box(ms, buffer, fault || be.closed(slot) ? LightTexture.FULL_BRIGHT : light, x1 + 0.6, y1 + 1.6, MODULE_Z1 - 0.1, x1 + 1.3, y1 + 2.3, MODULE_Z1,
                             fault ? LIGHT_FAULT : be.closed(slot) ? LIGHT_ON : LIGHT_OFF);
-                } else if(module == ControlModule.POWER_SUPPLY || module == ControlModule.PLC || module == ControlModule.VFD) {
-                    boolean on = module == ControlModule.VFD ? be.vfdRunning(slot) : be.isPowered();
+                } else if(module == ControlModule.POWER_SUPPLY || module == ControlModule.PLC || module.commandsDrive()) {
+                    boolean on = module.commandsDrive() ? be.vfdRunning(slot) : be.isPowered();
                     DeviceDraw.box(ms, buffer, on ? LightTexture.FULL_BRIGHT : light, x1 + 0.6, y1 + 1.6, MODULE_Z1 - 0.1, x1 + 1.3, y1 + 2.3, MODULE_Z1, on ? LIGHT_ON : LIGHT_OFF);
                 }
             }
@@ -91,6 +91,7 @@ public class ControlsCabinetRenderer extends SafeBlockEntityRenderer<ControlsCab
             case CONTROL_RELAY -> 0xF0C050;
             case TIMER_RELAY -> 0x50A0F0;
             case VOLTAGE_MONITOR -> 0x80E0E0;
+            case DRIVE -> 0x9040F0;
         };
     }
 

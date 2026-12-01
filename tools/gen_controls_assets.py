@@ -16,7 +16,8 @@ JACK = (14, 7, 12.5, 15, 9, 14.5)
 MODULES = {"power_supply_module": (0x40, 0xC0, 0x50), "digital_in_module": (0x40, 0x80, 0xE0),
            "digital_out_module": (0xE0, 0x90, 0x30), "relay_module": (0xE0, 0xD0, 0x40), "vfd_control_module": (0xA0, 0x50, 0xE0),
            "plc_module": (0x30, 0xC0, 0xC0), "analog_in_module": (0x60, 0xB0, 0x70), "analog_out_module": (0xC0, 0x80, 0x40),
-           "contactor": (0xE0, 0x50, 0x40), "control_relay": (0xF0, 0xC0, 0x50), "timer_relay": (0x50, 0xA0, 0xF0), "voltage_monitor": (0x80, 0xE0, 0xE0)}
+           "contactor": (0xE0, 0x50, 0x40), "control_relay": (0xF0, 0xC0, 0x50), "timer_relay": (0x50, 0xA0, 0xF0), "voltage_monitor": (0x80, 0xE0, 0xE0),
+           "drive_module": (0x90, 0x40, 0xF0)}
 DEVICES = ["estop_button", "toggle_button", "momentary_button", "selector_switch", "pilot_light", "number_display", "speed_dial",
            "up_button", "down_button", "buzzer"]
 
@@ -263,6 +264,7 @@ def data():
     recipe("overload_relay", ["NIN", "NRN"], {"N": nugget, "I": plate, "R": {"item": "minecraft:redstone"}}, 1, {"items": "%s:contactor" % MOD})
     recipe("control_relay", ["CNC", "NLN"], {"N": nugget, "C": coil, "L": {"item": "minecraft:lever"}}, 2, {"items": "powergrid:copper_coil"})
     recipe("timer_relay", ["NCN", "NKN"], {"N": nugget, "C": coil, "K": {"item": "minecraft:clock"}}, 1, {"items": "powergrid:copper_coil"})
+    recipe("drive_module", ["CNC", "III"], {"N": nugget, "C": coil, "I": plate}, 1, {"items": "powergrid:copper_coil"})
     recipe("voltage_monitor", ["NCN", "NGN"], {"N": nugget, "C": coil, "G": {"item": "powergrid:voltage_gauge"}}, 1, {"items": "powergrid:voltage_gauge"})
     recipe("speed_dial", [" R ", "NNN"], {"R": {"item": "minecraft:repeater"}, "N": nugget}, 2, {"items": "%s:network_jack" % MOD})
     recipe("estop_button", [" R ", "YNY"], {"R": {"item": "minecraft:red_dye"}, "Y": {"item": "minecraft:yellow_dye"}, "N": nugget}, 1, {"items": "%s:network_jack" % MOD})
