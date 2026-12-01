@@ -4,6 +4,17 @@ Every release of PowerGrid: Modernized, newest first. Versions follow the jar na
 `powergrid-modernized-mc1.21.1-<version>.jar`. The user guide in `docs/USER_GUIDE.md` describes
 each feature in full; this file says what changed and when.
 
+## 0.112.9 — 2026-11-30
+
+### Changed
+- Built against powergrid-ac 0.6.2-ac.1, the fork's merge of stock Power Grid 0.6.2 (released
+  2026-11-15). Nothing in the mod changed for it: the sources compile and the tests pass against
+  the new jar unaltered, and the one jar still loads on stock 0.6.2. The version bump matters to
+  other addons: Create Aeronautics: Gadgets & Gizmos 2.0.0 only accepts Power Grid 0.6.2 and up,
+  so a pack with it needs the 0.6.2 fork jar (or stock 0.6.2) rather than 0.6.1-ac.16.
+  Needs testing: a world saved under 0.6.1-ac.16 opened under 0.6.2-ac.1, with the AC blocks,
+  meters and the controls cabinet checked.
+
 ## 0.112.8 — 2026-11-29
 
 ### Fixed
