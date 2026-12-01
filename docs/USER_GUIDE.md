@@ -2080,13 +2080,14 @@ the door off again once its cells are empty.
 **Your first cabinet, in order.** The rest of this section is a reference; this is the path.
 
 1. Put the cabinet on a wall. Bring a run of conduit from a breaker panel to one of its
-   knockouts and pull a hot and a neutral through. Sneak-right-click the door with an empty hand
-   for the splice editor and land the hot on **Line** and the neutral on **Neutral**, as in any
-   box.
+   knockouts and pull a hot and a neutral through.
 2. Right-click the cabinet with a **24 V Power Supply** module. With the rails in view it goes on
-   the slot you click; through a shut door it takes the first free slot. Goggles on the cabinet
-   should now say the bus is powered; if they say it is not, the breaker is off or the splices
-   are wrong. Nothing below works until this reads powered.
+   the slot you click; through a shut door it takes the first free slot. Open the cabinet
+   (empty hand on the front) and splice the hot to the supply's **L** and the neutral to its
+   **N**, the two pins on top of it; its **+** and **-** underneath are the DC bus it makes, 12,
+   24 or 48 V as set in its settings. Goggles on the cabinet should now say the bus is powered;
+   if they say it is not, the breaker is off or the splices are wrong. The I/O modules run on
+   that bus; nothing below works until this reads powered.
 3. Right-click the cabinet with an **8-Channel Input** module and then an **8-Channel Output**
    module: slot 2 and slot 3 of the upper rail (slots run 1 to 4 along the upper rail and 5 to 8
    along the lower, viewer's left first).
@@ -2097,7 +2098,9 @@ the door off again once its cells are empty.
    it is drawn as it is built, the rail of modules with their terminals above and below each one
    and the door's cells under it. Click a module or a cell to see its settings and change them
    with the arrows if you like; the **List view** link at the top right shows everything at once.
-5. Right-click the cabinet with a **PLC Module**. Click it in the cabinet and open the PLC. Put
+5. Right-click the cabinet with a **PLC Module** and splice its **+** and **-** to the supply's
+   **+** and **-**: a PLC with nothing across those two pins does not run. Click it in the
+   cabinet and open the PLC. Put
    down a **Tag** block and set its name to `X2.1` (input module in slot 2, channel 1), a **Set
    tag** block set to `Y3.1` (output module in slot 3, channel 1), and drag a wire from the
    Tag's output pin to the Set tag's input pin. Press **Apply**. The top bar says "PLC running";
@@ -2146,8 +2149,14 @@ the door off again once its cells are empty.
   settings: each input device is wired to one channel of an input module, each light to one
   channel of an output module, with the arrow buttons; a selector takes two channels, its left
   position on the first, its right on the next. A new device wires itself to the first free
-  channel of the first fitting module, so a small cabinet needs no editing at all. The **List
-  view** link shows every slot and cell on one page.
+  channel of the first fitting module, so a small cabinet needs no editing at all. Past the
+  channels the arrows reach **wired by hand**: the device then has terminals of its own on its
+  cell in the cabinet view (`1` and `2` of a button's or toggle's contact, an E-stop's contact
+  that opens when it is pressed, `C`, `L`, `R` of a selector, `A1` and `A2` of a pilot light or
+  buzzer, which light or sound on 12 V or more across them), and you splice it into whatever
+  circuit you like, a contactor's coil or a line to show it is live. Every pin of every module
+  is listed in [docs/CONTROLS_CABINET_PINOUT.md](CONTROLS_CABINET_PINOUT.md). The **List view**
+  link shows every slot and cell on one page.
 - **Computers** see `powergrid_controls`, with slots, channels and cells numbered from 1:
   isPowered, getVoltage, isEStopped, getModules, getDevices, getInput(slot, ch), getInputs(slot),
   setOutput(slot, ch, on), getOutput, setRelay(slot, ch, closed), getRelay, setDisplay(cell, value),
@@ -2186,11 +2195,15 @@ the door off again once its cells are empty.
   no rung: it closes `11`-`14` (and opens `21`-`22`) while the cabinet's Line, or the three
   phases landed on its `L1`, `L2`, `L3` sense terminals, sit between its under and over
   percentages of the nominal voltage for its delay, and, with the AC fork, come in the phase
-  order it is set to want. Each coil is wound for the **24 V bus** (needs the power supply
-  module), **120 V** or **208/240 V**, chosen in the screen: a line coil pulls in only while
-  Line is within 70 to 110 % of its rating, so a 120 V coil on a 240 V cabinet does nothing,
-  and a cabinet of line coils needs no power supply module at all. A pressed E-stop drops every
-  coil. The rung uses the PLC's names and the devices' own: `D1` a door cell, `X2.1` an input
+  order it is set to want, reading each phase against its `N` terminal or phase to phase as it
+  is set, and tripping on whichever of under voltage, over voltage and a lost phase are ticked.
+  Every coil has `A1` and `A2` terminals on its device and must be fed: splice them to the
+  supply's `+` and `-` for a **24 V** coil, or to a line and neutral for a **120 V** or
+  **208/240 V** one, straight or through whatever contacts you like, since the coil pulls in only
+  while the volts across it are within 70 to 110 % of its rating. A cabinet of line coils needs
+  no power supply module at all. A pressed E-stop drops every coil. The rung, when there is one,
+  is a contact in series with that wiring; a coil with no rung simply follows its terminals. The
+  rung uses the PLC's names and the devices' own: `D1` a door cell, `X2.1` an input
   channel, `B1.2` a station cell, `K3` or `K3.13` a contactor's NO auxiliary, `K3.21` its NC,
   `K3.OL` its overload tripped, `K3.A` its amps, `CR2.NC`, `TR1`, `VM4`; `!` not, `&` and, `|`
   or, `^` rising edge, brackets and comparisons. The classic start/stop station is a momentary

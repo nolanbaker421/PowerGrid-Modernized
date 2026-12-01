@@ -28,7 +28,25 @@ public final class CabinetLayout {
     public static final int EXT_SIZE = EXT_LANDING_OFF + EXT_HUBS * PER_HUB;
     /** Where the head's terminals end and the first extension's begin. */
     public static final int EXT_BASE = LAYOUT.terminalCount();
-    public static final int TERMINAL_COUNT = EXT_BASE + MAX_EXT * EXT_SIZE;
+    /** Where the extensions' terminals end. */
+    public static final int EXT_END = EXT_BASE + MAX_EXT * EXT_SIZE;
+    /** A door cell's own terminals, for a device wired by hand: numbered after everything else, so older splices keep their numbers. */
+    public static final int CELL_TERMINALS = 3;
+    public static final int CELL_BASE = EXT_END;
+    public static final int TERMINAL_COUNT = CELL_BASE + MAX_CELLS * CELL_TERMINALS;
+
+    public static int cellTerminal(int cell, int pin) {
+        return CELL_BASE + cell * CELL_TERMINALS + pin;
+    }
+
+    /** The door cell a terminal belongs to, or -1. */
+    public static int cellOfTerminal(int terminal) {
+        return terminal >= CELL_BASE && terminal < TERMINAL_COUNT ? (terminal - CELL_BASE) / CELL_TERMINALS : -1;
+    }
+
+    public static int cellPin(int terminal) {
+        return (terminal - CELL_BASE) % CELL_TERMINALS;
+    }
 
     private CabinetLayout() {}
 
@@ -40,12 +58,14 @@ public final class CabinetLayout {
 
     /** Section a terminal belongs to: 0 the head, 1.. the extensions below. */
     public static int sectionOf(int terminal) {
+        if(terminal >= CELL_BASE)
+            return Math.min(MAX_EXT, cellOfTerminal(terminal) / CELLS);
         return terminal < EXT_BASE ? 0 : Math.min(MAX_EXT, 1 + (terminal - EXT_BASE) / EXT_SIZE);
     }
 
     /** Offset of a terminal inside its extension's group, or -1 for a head terminal. */
     private static int extLocal(int terminal) {
-        return terminal < EXT_BASE || terminal >= TERMINAL_COUNT ? -1 : (terminal - EXT_BASE) % EXT_SIZE;
+        return terminal < EXT_BASE || terminal >= EXT_END ? -1 : (terminal - EXT_BASE) % EXT_SIZE;
     }
 
     public static int sectionOfSlot(int slot) {
@@ -141,6 +161,8 @@ public final class CabinetLayout {
     }
 
     public static boolean isPoint(int terminal) {
+        if(terminal >= CELL_BASE)
+            return terminal < TERMINAL_COUNT;
         if(terminal < EXT_BASE)
             return LAYOUT.isPoint(terminal);
         int local = extLocal(terminal);
@@ -150,11 +172,14 @@ public final class CabinetLayout {
     /** Every splice point a cabinet with that many sections has: the head's, then each extension's. */
     public static int[] points(int sections) {
         var head = LAYOUT.points();
-        var out = Arrays.copyOf(head, head.length + (sections - 1) * EXT_HUB_OFF);
+        var out = Arrays.copyOf(head, head.length + (sections - 1) * EXT_HUB_OFF + sections * CELLS * CELL_TERMINALS);
         int at = head.length;
         for(int section = 1; section < sections; ++section)
             for(int local = 0; local < EXT_HUB_OFF; ++local)
                 out[at++] = extStart(section) + local;
+        for(int cell = 0; cell < sections * CELLS; ++cell)
+            for(int pin = 0; pin < CELL_TERMINALS; ++pin)
+                out[at++] = cellTerminal(cell, pin);
         return out;
     }
 
@@ -210,6 +235,10 @@ public final class CabinetLayout {
                 }
             }
         }
+        for(int cell = 0; cell < MAX_CELLS; ++cell)
+            for(int pin = 0; pin < CELL_TERMINALS; ++pin)
+                terminals[cellTerminal(cell, pin)] = terminal(Lang.builder().translate("controls.device_terminal", "D" + (cell + 1), String.valueOf(pin + 1)).style(ChatFormatting.LIGHT_PURPLE).component(), HIDDEN)
+                        .withColor(0xD080E0);
         return terminals;
     }
 }

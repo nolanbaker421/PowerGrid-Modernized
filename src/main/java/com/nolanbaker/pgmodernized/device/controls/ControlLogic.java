@@ -35,14 +35,17 @@ public final class ControlLogic {
         }
 
         /**
-         * Whether the coil can pull in and hold: a bus coil wants the bus live; a line coil
-         * wants Line within 70 % to 110 % of its rating, which is where a 208 V coil on 240 V
-         * still holds and a 120 V coil on 240 V does not (nor a 240 V coil on 120 V).
+         * Whether the coil pulls in and holds on the volts across its A1 and A2: within 70 % to
+         * 110 % of its rating, which is where a 208 V coil on 240 V still holds and a 120 V coil
+         * on 240 V does not (nor a 240 V coil on 120 V, nor a 24 V coil on nothing).
          */
-        public boolean supplied(boolean bus, double lineVolts) {
-            if(this.bus)
-                return bus;
-            return lineVolts >= nominal * 0.7 && lineVolts <= nominal * 1.1;
+        public boolean supplied(double volts) {
+            return volts >= nominal * 0.7 && volts <= nominal * 1.1;
+        }
+
+        /** The coil as a load: its rated volts squared over its watts. */
+        public float ohms(boolean contactor) {
+            return nominal * nominal / watts(contactor);
         }
 
         /** Watts an energised coil draws from Line and Neutral. */
@@ -201,8 +204,10 @@ public final class ControlLogic {
         public int delayTenths = 20;
         public int timer;
         public boolean ok;
-        /** Why it is open: 0 fine, 1 under, 2 over, 3 phase sequence. */
+        /** Why it is open: 0 fine, 1 under, 2 over, 3 phase sequence, 4 a phase lost. */
         public int fault;
+        /** What it trips on, as bits: under voltage, over voltage, a lost phase. The sequence is its own setting. */
+        public static final int UNDER = 1, OVER = 2, LOSS = 4, ALL = UNDER | OVER | LOSS;
 
         public static int nominalIndex(int nominal) {
             for(int i = 0; i < NOMINALS.length; ++i)
@@ -211,15 +216,20 @@ public final class ControlLogic {
             return 0;
         }
 
-        /** One tick with the phases' RMS volts (one entry for single phase) and whether the sequence reads right. */
-        public boolean tick(double[] volts, boolean sequenceOk) {
+        /** One tick with the phases' RMS volts (one entry for single phase), whether the sequence reads right, and which criteria count. */
+        public boolean tick(double[] volts, boolean sequenceOk, int criteria) {
             int now = 0;
+            double low = Double.MAX_VALUE, high = 0;
             for(double v : volts) {
-                if(v < nominal * underPercent / 100.0)
+                low = Math.min(low, v);
+                high = Math.max(high, v);
+                if((criteria & UNDER) != 0 && v < nominal * underPercent / 100.0)
                     now = 1;
-                else if(v > nominal * overPercent / 100.0 && now == 0)
+                else if((criteria & OVER) != 0 && v > nominal * overPercent / 100.0 && now == 0)
                     now = 2;
             }
+            if((criteria & LOSS) != 0 && volts.length > 1 && high > nominal * 0.3 && low < high * 0.5)
+                now = 4;
             if(now == 0 && !sequenceOk)
                 now = 3;
             fault = now;

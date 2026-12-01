@@ -19,15 +19,17 @@ import static org.junit.jupiter.api.Assertions.*;
 class ControlLogicTest {
     @Test
     void coilWindows() {
-        assertTrue(Coil.V24.supplied(true, 0));
-        assertFalse(Coil.V24.supplied(false, 120));
-        assertTrue(Coil.V120.supplied(false, 120));
-        assertTrue(Coil.V120.supplied(false, 100));
-        assertFalse(Coil.V120.supplied(false, 240), "a 120 V coil on 240 V does not hold");
-        assertFalse(Coil.V120.supplied(false, 60));
-        assertTrue(Coil.V240.supplied(false, 208), "a 208/240 coil holds on 208");
-        assertTrue(Coil.V240.supplied(false, 240));
-        assertFalse(Coil.V240.supplied(false, 120));
+        assertTrue(Coil.V24.supplied(24));
+        assertFalse(Coil.V24.supplied(0), "a 24 V coil with nothing across it");
+        assertFalse(Coil.V24.supplied(120), "a 24 V coil on 120 V is not held, it is cooked");
+        assertTrue(Coil.V120.supplied(120));
+        assertTrue(Coil.V120.supplied(100));
+        assertFalse(Coil.V120.supplied(240), "a 120 V coil on 240 V does not hold");
+        assertFalse(Coil.V120.supplied(60));
+        assertTrue(Coil.V240.supplied(208), "a 208/240 coil holds on 208");
+        assertTrue(Coil.V240.supplied(240));
+        assertFalse(Coil.V240.supplied(120));
+        assertEquals(1200, Coil.V120.ohms(true), 0.01, "a 12 W contactor coil at 120 V");
     }
 
     private static int ticksUntil(Timer t, boolean in, boolean want, int limit) {
@@ -124,17 +126,22 @@ class ControlLogicTest {
         m.nominal = 120;
         m.delayTenths = 10;
         for(int i = 0; i < 19; ++i)
-            assertFalse(m.tick(new double[] {120}, true), "waits its delay");
-        assertTrue(m.tick(new double[] {120}, true));
-        assertFalse(m.tick(new double[] {120, 118, 90}, true), "one low phase opens it at once");
+            assertFalse(m.tick(new double[] {120}, true, Monitor.ALL), "waits its delay");
+        assertTrue(m.tick(new double[] {120}, true, Monitor.ALL));
+        assertFalse(m.tick(new double[] {120, 118, 90}, true, Monitor.ALL), "one low phase opens it at once");
         assertEquals(1, m.fault);
         for(int i = 0; i < 25; ++i)
-            m.tick(new double[] {140}, true);
+            m.tick(new double[] {140}, true, Monitor.ALL);
         assertEquals(2, m.fault);
         for(int i = 0; i < 25; ++i)
-            m.tick(new double[] {120, 120, 120}, false);
+            m.tick(new double[] {140}, true, Monitor.UNDER | Monitor.LOSS);
+        assertTrue(m.ok, "over voltage not watched: closes");
+        for(int i = 0; i < 25; ++i)
+            m.tick(new double[] {120, 120, 120}, false, Monitor.ALL);
         assertEquals(3, m.fault);
         assertFalse(m.ok);
+        m.tick(new double[] {120, 120, 20}, true, Monitor.LOSS);
+        assertEquals(4, m.fault, "a phase at a sixth of the others is lost");
     }
 
     /** A cabinet with a start button D1, a stop button D2 and a contactor K1 whose aux follows the coil. */

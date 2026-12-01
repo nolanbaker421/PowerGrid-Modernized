@@ -4,6 +4,29 @@ Every release of PowerGrid: Modernized, newest first. Versions follow the jar na
 `powergrid-modernized-mc1.21.1-<version>.jar`. The user guide in `docs/USER_GUIDE.md` describes
 each feature in full; this file says what changed and when.
 
+## 0.117.0 — 2026-11-30
+
+### Changed
+- The controls cabinet is wired like a panel, pin for pin. The cabinet's own Line and Neutral
+  are gone: the **power supply module** has `L` and `N` on top and its regulated DC bus, 12, 24
+  or 48 V as set in its settings, on `+` and `-` underneath; the I/O modules run on that bus,
+  input modules read against a `COM` of their own, and the **PLC** has `+` and `-` that must be
+  fed or it does not run. Every **coil** (contactor, control relay, timer relay) has `A1` and
+  `A2` and pulls in only on the volts across them, within 70 to 110 % of its rating; a contactor
+  also has a `13`-`14` auxiliary contact. A rung is now a contact in series with that wiring, and
+  a coil without one follows its terminals. The **voltage monitor** has an `N` terminal, reads
+  each phase to N or phase to phase as set, and trips on whichever of under voltage, over voltage
+  and a lost phase are ticked. **Door devices** can be *wired by hand* (the last choice past the
+  module channels): the device then has terminals on its own cell in the cabinet view, `1`-`2` of
+  a button or toggle, an E-stop's contact that opens when pressed, `C`, `L`, `R` of a selector,
+  `A1`-`A2` of a pilot light or buzzer that comes on at 12 V, and splices into any circuit.
+  Older splices keep their numbers; a cabinet's old Line and Neutral splices are simply unused
+  and the supply must be spliced to the PSU's `L` and `N`.
+- A pin reference for every module and device, `docs/CONTROLS_CABINET_PINOUT.md`.
+  Needs testing: a start/stop station wired by hand through a contactor coil with the seal-in on
+  13-14 and no rung at all; a pilot light across the contactor's T1 and N; the PSU at 12, 24 and
+  48 V feeding a PLC and a 24 V relay coil; a monitor reading phase to phase.
+
 ## 0.116.0 — 2026-11-30
 
 ### Added

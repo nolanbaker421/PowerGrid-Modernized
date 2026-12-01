@@ -5,7 +5,8 @@ It carries the computer-facing devices that used to live as local patches inside
 so Power Grid itself can be updated from upstream releases without merging.
 
 A player-facing guide to everything in the mod, including the computer APIs, is in
-[docs/USER_GUIDE.md](docs/USER_GUIDE.md).
+[docs/USER_GUIDE.md](docs/USER_GUIDE.md); the controls cabinet's terminals, module by module, are in
+[docs/CONTROLS_CABINET_PINOUT.md](docs/CONTROLS_CABINET_PINOUT.md).
 
 ## Contents
 

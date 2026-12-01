@@ -81,9 +81,14 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
     public static final float SENSE = 1_000_000f;
     public static final float OPEN = 1_000_000f;
     public static final float MIN_VOLTS = 50;
-    /** The control bus the digital outputs switch onto their terminals, stepped down from Line; an input turns on above this. */
-    public static final float CONTROL_VOLTS = 24, LINE_VOLTS = 120, INPUT_VOLTS = 12;
-    private static final float CONTROL_WINDING = 0.02f;
+    /** An input turns on above this many volts against its module's COM; the PLC runs above this across its + and -. */
+    public static final float INPUT_VOLTS = 12, PLC_VOLTS = 10, INDICATOR_VOLTS = 12;
+    public static final float LINE_VOLTS = 120;
+    private static final float CONTROL_WINDING = 0.02f, BOND = 0.5f, INDICATOR_OHMS = 5000;
+    /** The power supply's DC output settings, volts. */
+    public static final int[] PSU_VOLTS = {12, 24, 48};
+    /** A door cell wired by hand: its device's contacts or lamp are on the cell's own terminals instead of a module channel. */
+    public static final int MANUAL = -2;
     public static final int PULSE_TICKS = 10;
     public static final int DIAL_STEP = 10;
     public static final int[] LED_COLORS = {0x30E040, 0xE03030, 0xF0B020, 0x3070F0, 0xF0F0F0};
@@ -160,8 +165,32 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
     private AcReadings.Filter[] poleReading;
     private ElectricWire[] vmSense;
     private AcReadings.Filter[] vmReading;
-    private ElectricWire coilLoad;
-    private float appliedCoilLoad = -1;
+    // The power supply on the rail: its slot, its regulated output, the sense across its DC bus.
+    private int psuSlot = -1;
+    private org.patryk3211.powergrid.electricity.sim.node.TransformerCoupling psuCoupling;
+    private float appliedPsuRatio = -1;
+    private final int[] psuVolts = new int[MAX_RAIL];
+    private ElectricWire busSense, plcSense;
+    private AcReadings.Filter plcReading;
+    private boolean plcPowered;
+    // Coils as loads across A1 and A2, a contactor's auxiliary contact, a monitor's line-to-line senses.
+    private ElectricWire[] coilWires;
+    private AcReadings.Filter[] coilReading;
+    private final double[] coilVolts = new double[MAX_RAIL];
+    private SwitchedWire[] auxContacts;
+    private ElectricWire[] vmSenseLL;
+    private AcReadings.Filter[] vmReadingLL;
+    private final double[] vmVoltsLL = new double[MAX_RAIL * 3];
+    /** 0 reads each phase against N, 1 reads line to line. */
+    private final int[] vmMode = new int[MAX_RAIL];
+    private final int[] vmCriteria = new int[MAX_RAIL];
+    /** The PLC or a computer took a coil over by writing its tag; until the rung is edited or the module changed, the coil follows that. */
+    private final boolean[] plcHolds = new boolean[MAX_RAIL];
+    // Door devices wired by hand: their contacts and lamps on the cells' own terminals.
+    private SwitchedWire[] cellSwitch;
+    private ElectricWire[] cellLoad;
+    private AcReadings.Filter[] cellReading;
+    private final boolean[] manualLit = new boolean[MAX_CELLS];
     /** Analog inputs: volts on the terminal, or a dial's percent; analog outputs as set. */
     private final float[] aiVolts = new float[MAX_RAIL * ANALOG_CHANNELS];
     private final float[] analogIn = new float[MAX_RAIL * ANALOG_CHANNELS];
@@ -231,6 +260,8 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         Arrays.fill(plcSpeed, -1);
         Arrays.fill(labels, "");
         Arrays.fill(backlight, -1);
+        Arrays.fill(psuVolts, 24);
+        Arrays.fill(vmCriteria, ControlLogic.Monitor.ALL);
         Arrays.fill(driveRatedVolts, 120);
         Arrays.fill(driveRatedHz, 10);
         Arrays.fill(driveRamp, 5);
@@ -369,32 +400,43 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         if(!(state.getBlock() instanceof ControlsCabinetBlock block))
             return shown;
         for(int terminal : CabinetLayout.points(sections)) {
+            if(terminal < RELAY_BASE)
+                continue;   // the cabinet's old Line and Neutral: the supply's own terminals took their place
             int relaySlot = CabinetLayout.relaySlot(terminal);
             if(relaySlot >= 0 && rail[relaySlot] != ControlModule.RELAY)
                 continue;
+            int cell = CabinetLayout.cellOfTerminal(terminal);
+            if(cell >= 0) {
+                var device = panel[cell];
+                var label = device == null || wire[cell] != MANUAL ? null : cellPinLabel(device, CabinetLayout.cellPin(terminal));
+                if(label != null)
+                    shown.add(new SplicePoint(terminal, Lang.builder().translate("controls.device_terminal", "D" + (cell + 1), label).style(ChatFormatting.LIGHT_PURPLE).component(), 0xD080E0));
+                continue;
+            }
             int channel = CabinetLayout.ioChannel(terminal);
             if(channel >= 0) {
-                var module = rail[channel / CHANNELS];
-                if(module != null && (module.isRelayDevice() || module == ControlModule.DRIVE)) {
-                    var name = relayTerminalName(channel / CHANNELS, channel % CHANNELS);
-                    if(name != null)
-                        shown.add(new SplicePoint(terminal, name, relayTerminalColor(module, channel % CHANNELS)));
+                int slot = channel / CHANNELS, ch = channel % CHANNELS;
+                var module = rail[slot];
+                if(module == null)
                     continue;
-                }
-                if((module != ControlModule.DIGITAL_IN && module != ControlModule.DIGITAL_OUT) || channelWired(channel))
+                if((module == ControlModule.DIGITAL_IN || module == ControlModule.DIGITAL_OUT) && channelWired(channel))
                     continue;
+                var name = relayTerminalName(slot, ch);
+                if(name != null)
+                    shown.add(new SplicePoint(terminal, name, relayTerminalColor(module, ch)));
+                continue;
             }
             int analog = CabinetLayout.aiIndex(terminal);
             if(analog >= 0) {
                 int slot = analog / ANALOG_CHANNELS, ch = analog % ANALOG_CHANNELS;
-                if(rail[slot] == ControlModule.VOLTAGE_MONITOR) {
-                    if(ch < 3)
-                        shown.add(new SplicePoint(terminal, Lang.builder().translate("controls.device_terminal", tagOf(slot), "L" + (ch + 1)).style(ChatFormatting.GREEN).component(),
-                                ConductorColors.hotRgb(ch)));
+                var module = rail[slot];
+                if(module == null || (module == ControlModule.ANALOG_IN && channelWired(slot * CHANNELS + ch)))
                     continue;
-                }
-                if(rail[slot] != ControlModule.ANALOG_IN || channelWired(slot * CHANNELS + ch))
-                    continue;
+                var label = analogTerminalLabel(slot, ch);
+                if(label != null)
+                    shown.add(new SplicePoint(terminal, Lang.builder().translate("controls.device_terminal", module.isRelayDevice() ? tagOf(slot) : "Slot " + (slot + 1), label)
+                            .style(module == ControlModule.VOLTAGE_MONITOR ? ChatFormatting.GREEN : ChatFormatting.GOLD).component(), analogTerminalColor(module, ch)));
+                continue;
             }
             var placement = block.terminal(state, terminal);
             Component name = placement instanceof IDecoratedTerminal decorated && decorated.getName() != null
@@ -412,14 +454,21 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
     }
 
     /**
-     * What a relay device's I/O terminal is: a contactor's L1..L4 in and T1..T4 out, a control
-     * relay's 13-14, 23-24 (NO) and 31-32, 41-42 (NC), a timer's 15-18 and 25-26, a monitor's
-     * 11-14 and 21-22; null for a terminal the device does not use.
+     * What a module's I/O terminal is: the supply's L, N, + and -; an I/O module's channel
+     * numbers; the PLC's + and -; a contactor's L1..L4 in and T1..T4 out; a control relay's
+     * 13-14, 23-24 (NO) and 31-32, 41-42 (NC); a timer's 15-18 and 25-26; a monitor's 11-14 and
+     * 21-22; a drive's lines and motor; null for a terminal the module does not use.
      */
     @Nullable
     public Component relayTerminalName(int slot, int channel) {
         var module = rail[slot];
+        if(module == null)
+            return null;
         String label = switch(module) {
+            case POWER_SUPPLY -> channel == 0 ? "L" : channel == 1 ? "N" : channel == SLOT_CONTACTS ? "+" : channel == SLOT_CONTACTS + 1 ? "-" : null;
+            case DIGITAL_IN, DIGITAL_OUT -> String.valueOf(channel + 1);
+            case ANALOG_IN -> channel == 0 ? "COM" : null;
+            case PLC -> channel == 0 ? "+" : channel == 1 ? "-" : null;
             case CONTACTOR -> channel < poles[slot] ? "L" + (channel + 1) : channel >= SLOT_CONTACTS && channel < SLOT_CONTACTS + poles[slot] ? "T" + (channel - SLOT_CONTACTS + 1) : null;
             case CONTROL_RELAY -> new String[] {"13", "14", "23", "24", "31", "32", "41", "42"}[channel];
             case TIMER_RELAY -> channel < 4 ? new String[] {"15", "18", "25", "26"}[channel] : null;
@@ -429,8 +478,35 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         };
         if(label == null)
             return null;
-        var tag = module == ControlModule.DRIVE ? "Drive " + (slot + 1) : tagOf(slot);
-        return Lang.builder().translate("controls.device_terminal", tag, label).style(module == ControlModule.CONTACTOR || module == ControlModule.DRIVE ? ChatFormatting.RED : ChatFormatting.YELLOW).component();
+        var tag = module.isRelayDevice() ? tagOf(slot) : module == ControlModule.DRIVE ? "Drive " + (slot + 1) : module == ControlModule.POWER_SUPPLY ? "PSU " + (slot + 1) : module == ControlModule.PLC ? "PLC " + (slot + 1) : "Slot " + (slot + 1);
+        var style = module == ControlModule.CONTACTOR || module == ControlModule.DRIVE || module == ControlModule.POWER_SUPPLY ? ChatFormatting.RED
+                : module == ControlModule.DIGITAL_IN || module == ControlModule.DIGITAL_OUT ? ChatFormatting.AQUA : ChatFormatting.YELLOW;
+        return Lang.builder().translate("controls.device_terminal", tag, label).style(style).component();
+    }
+
+    /** What a module's analog terminal is: an input module's COM, an analog module's channels, a coil's A1 and A2 and a contactor's auxiliary 13-14, a monitor's L1, L2, L3 and N. */
+    @Nullable
+    public String analogTerminalLabel(int slot, int channel) {
+        var module = rail[slot];
+        if(module == null)
+            return null;
+        return switch(module) {
+            case DIGITAL_IN -> channel == 0 ? "COM" : null;
+            case ANALOG_IN -> String.valueOf(channel + 1);
+            case CONTACTOR -> new String[] {"A1", "A2", "13", "14"}[channel];
+            case CONTROL_RELAY, TIMER_RELAY -> channel < 2 ? "A" + (channel + 1) : null;
+            case VOLTAGE_MONITOR -> channel < 3 ? "L" + (channel + 1) : "N";
+            default -> null;
+        };
+    }
+
+    private int analogTerminalColor(ControlModule module, int channel) {
+        return switch(module) {
+            case VOLTAGE_MONITOR -> channel < 3 ? ConductorColors.hotRgb(channel) : ConductorColors.neutralRgb();
+            case DIGITAL_IN -> ConductorColors.neutralRgb();
+            case ANALOG_IN -> 0x90E0A0;
+            default -> channel < 2 ? 0xE0A030 : 0xF0E060;
+        };
     }
 
     /** A drive module's terminals: L1, L2, L3 in and U, V, W out on three phases; L+, L- in and M+, M- out on DC. */
@@ -444,6 +520,14 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
     }
 
     private int relayTerminalColor(ControlModule module, int channel) {
+        if(module == ControlModule.POWER_SUPPLY)
+            return channel == 0 ? ConductorColors.hotRgb(0) : channel == 1 ? ConductorColors.neutralRgb() : channel == SLOT_CONTACTS ? 0xE04040 : 0x202020;
+        if(module == ControlModule.PLC)
+            return channel == 0 ? 0xE04040 : 0x202020;
+        if(module == ControlModule.DIGITAL_IN || module == ControlModule.DIGITAL_OUT)
+            return 0x70C8F0;
+        if(module == ControlModule.ANALOG_IN)
+            return ConductorColors.neutralRgb();
         if(module == ControlModule.CONTACTOR || module == ControlModule.DRIVE)
             return ConductorColors.hotRgb(channel % SLOT_CONTACTS);
         return channel < 2 || (module == ControlModule.CONTROL_RELAY && channel < 4) ? 0xF0E060 : 0xE0A030;
@@ -481,20 +565,31 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
     public void buildCircuit(CircuitBuilder builder) {
         builder.setTerminalCount(CabinetLayout.TERMINAL_COUNT);
         splices().buildCircuit(builder);
-        var line = builder.terminalNode(TERMINAL_LINE);
-        var neutral = builder.terminalNode(TERMINAL_NEUTRAL);
-        sense = builder.connect(SENSE, line, neutral);
-        psuLoad = builder.connect(OPEN, line, neutral);
-        coilLoad = builder.connect(OPEN, line, neutral);
         var modules = rail == null ? new ControlModule[MAX_RAIL] : rail;
-        // The 24 V control bus: an ideal step-down from Line to Neutral, there while an output module is.
+        // The power supply: Line and Neutral on its top terminals, the regulated DC bus on its bottom
+        // ones (the bus's - bonded to N), feeding the backplane the I/O modules run on. The first on the rail is the one.
         IElectricNode control = null;
-        for(var module : modules) {
-            if(module != ControlModule.DIGITAL_OUT)
+        sense = null;
+        psuLoad = null;
+        psuCoupling = null;
+        busSense = null;
+        plcSense = null;
+        psuSlot = -1;
+        for(int slot = 0; slot < MAX_RAIL; ++slot) {
+            if(modules[slot] != ControlModule.POWER_SUPPLY)
                 continue;
-            control = builder.addInternalNode();
-            builder.couple(CONTROL_VOLTS / LINE_VOLTS, CONTROL_WINDING, line, neutral, control, neutral);
-            builder.connect(SENSE, control, neutral);
+            psuSlot = slot;
+            var l = builder.terminalNode(CabinetLayout.ioTerminal(slot, 0));
+            var n = builder.terminalNode(CabinetLayout.ioTerminal(slot, 1));
+            control = builder.terminalNode(CabinetLayout.ioTerminal(slot, SLOT_CONTACTS));
+            var controlNeg = builder.terminalNode(CabinetLayout.ioTerminal(slot, SLOT_CONTACTS + 1));
+            sense = builder.connect(SENSE, l, n);
+            psuLoad = builder.connect(OPEN, l, n);
+            float ratio = psuVolts[slot] / LINE_VOLTS;
+            psuCoupling = builder.couple(ratio, CONTROL_WINDING, l, n, control, controlNeg);
+            appliedPsuRatio = ratio;
+            busSense = builder.connect(SENSE, control, controlNeg);
+            builder.connect(BOND, controlNeg, n);
             break;
         }
         // Only a fitted module puts wires in the circuit: a slot's contacts, channel senses and
@@ -511,6 +606,14 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         poleReading = new AcReadings.Filter[MAX_RAIL * SLOT_CONTACTS];
         vmSense = new ElectricWire[MAX_RAIL * 3];
         vmReading = new AcReadings.Filter[MAX_RAIL * 3];
+        vmSenseLL = new ElectricWire[MAX_RAIL * 3];
+        vmReadingLL = new AcReadings.Filter[MAX_RAIL * 3];
+        coilWires = new ElectricWire[MAX_RAIL];
+        coilReading = new AcReadings.Filter[MAX_RAIL];
+        auxContacts = new SwitchedWire[MAX_RAIL];
+        cellSwitch = new SwitchedWire[MAX_CELLS * 2];
+        cellLoad = new ElectricWire[MAX_CELLS];
+        cellReading = new AcReadings.Filter[MAX_CELLS];
         driveCores = new DriveCore[MAX_RAIL];
         for(int slot = 0; slot < MAX_RAIL; ++slot) {
             var module = modules[slot];
@@ -538,35 +641,94 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
                 for(int k = 0; k < count; ++k)
                     slotContacts[slot * SLOT_CONTACTS + k] = builder.connectSwitch(resistance("contact"),
                             builder.terminalNode(CabinetLayout.ioTerminal(slot, 2 * k)), builder.terminalNode(CabinetLayout.ioTerminal(slot, 2 * k + 1)), !contactClosesWhenOn(module, k));
-                if(module == ControlModule.VOLTAGE_MONITOR)
+                if(module == ControlModule.VOLTAGE_MONITOR) {
+                    // Each phase against the N terminal, and line to line between them; the mode picks which is read.
+                    var n = builder.terminalNode(CabinetLayout.aiTerminal(slot, 3));
                     for(int ph = 0; ph < 3; ++ph) {
-                        vmSense[slot * 3 + ph] = ForkHooks.get().phaseSense(builder, SENSE, builder.terminalNode(CabinetLayout.aiTerminal(slot, ph)), neutral);
+                        vmSense[slot * 3 + ph] = ForkHooks.get().phaseSense(builder, SENSE, builder.terminalNode(CabinetLayout.aiTerminal(slot, ph)), n);
                         vmReading[slot * 3 + ph] = new AcReadings.Filter();
+                        vmSenseLL[slot * 3 + ph] = builder.connect(SENSE, builder.terminalNode(CabinetLayout.aiTerminal(slot, ph)), builder.terminalNode(CabinetLayout.aiTerminal(slot, (ph + 1) % 3)));
+                        vmReadingLL[slot * 3 + ph] = new AcReadings.Filter();
                     }
+                }
             } else if(module == ControlModule.RELAY) {
                 for(int ch = 0; ch < RELAY_CHANNELS; ++ch) {
                     contacts[slot * RELAY_CHANNELS + ch] = builder.connectSwitch(resistance("contact"),
                             builder.terminalNode(CabinetLayout.relayTerminal(slot, ch, 0)), builder.terminalNode(CabinetLayout.relayTerminal(slot, ch, 1)), false);
                 }
             } else if(module == ControlModule.DIGITAL_IN) {
+                // Inputs read against the module's own COM, its first analog terminal.
+                var com = builder.terminalNode(CabinetLayout.aiTerminal(slot, 0));
                 for(int ch = 0; ch < CHANNELS; ++ch) {
                     int i = slot * CHANNELS + ch;
-                    ioSense[i] = builder.connect(SENSE, builder.terminalNode(CabinetLayout.ioTerminal(slot, ch)), neutral);
+                    ioSense[i] = builder.connect(SENSE, builder.terminalNode(CabinetLayout.ioTerminal(slot, ch)), com);
                     ioReading[i] = new AcReadings.Filter();
                 }
             } else if(module == ControlModule.DIGITAL_OUT) {
-                for(int ch = 0; ch < CHANNELS; ++ch)
-                    ioOut[slot * CHANNELS + ch] = builder.connectSwitch(resistance("contact"), control, builder.terminalNode(CabinetLayout.ioTerminal(slot, ch)), false);
+                if(control != null)
+                    for(int ch = 0; ch < CHANNELS; ++ch)
+                        ioOut[slot * CHANNELS + ch] = builder.connectSwitch(resistance("contact"), control, builder.terminalNode(CabinetLayout.ioTerminal(slot, ch)), false);
             } else if(module == ControlModule.ANALOG_IN) {
+                var com = builder.terminalNode(CabinetLayout.ioTerminal(slot, 0));
                 for(int ch = 0; ch < ANALOG_CHANNELS; ++ch) {
                     int i = slot * ANALOG_CHANNELS + ch;
-                    aiSense[i] = builder.connect(SENSE, builder.terminalNode(CabinetLayout.aiTerminal(slot, ch)), neutral);
+                    aiSense[i] = builder.connect(SENSE, builder.terminalNode(CabinetLayout.aiTerminal(slot, ch)), com);
                     aiReading[i] = new AcReadings.Filter();
                 }
+            } else if(module == ControlModule.PLC) {
+                plcSense = builder.connect(SENSE, builder.terminalNode(CabinetLayout.ioTerminal(slot, 0)), builder.terminalNode(CabinetLayout.ioTerminal(slot, 1)));
+                plcReading = new AcReadings.Filter();
+            }
+            if(module != null && module.hasRung()) {
+                // The coil as a load across A1 and A2, the slot's first two analog terminals; a contactor's auxiliary 13-14 on the next two.
+                coilWires[slot] = builder.connect(coils[slot].ohms(module == ControlModule.CONTACTOR),
+                        builder.terminalNode(CabinetLayout.aiTerminal(slot, 0)), builder.terminalNode(CabinetLayout.aiTerminal(slot, 1)));
+                coilReading[slot] = new AcReadings.Filter();
+                if(module == ControlModule.CONTACTOR)
+                    auxContacts[slot] = builder.connectSwitch(resistance("contact"),
+                            builder.terminalNode(CabinetLayout.aiTerminal(slot, 2)), builder.terminalNode(CabinetLayout.aiTerminal(slot, 3)), false);
+            }
+        }
+        // Door devices wired by hand: contacts and lamps on the cells' own terminals.
+        var cells = panel == null ? new PanelDevice[MAX_CELLS] : panel;
+        for(int cell = 0; cell < MAX_CELLS; ++cell) {
+            var device = cells[cell];
+            if(device == null || wire[cell] != MANUAL)
+                continue;
+            var t0 = builder.terminalNode(CabinetLayout.cellTerminal(cell, 0));
+            var t1 = builder.terminalNode(CabinetLayout.cellTerminal(cell, 1));
+            switch(device) {
+                case E_STOP -> cellSwitch[cell * 2] = builder.connectSwitch(resistance("contact"), t0, t1, true);
+                case TOGGLE, MOMENTARY, UP, DOWN -> cellSwitch[cell * 2] = builder.connectSwitch(resistance("contact"), t0, t1, false);
+                case SELECTOR -> {
+                    cellSwitch[cell * 2] = builder.connectSwitch(resistance("contact"), t0, t1, false);
+                    cellSwitch[cell * 2 + 1] = builder.connectSwitch(resistance("contact"), t0, builder.terminalNode(CabinetLayout.cellTerminal(cell, 2)), false);
+                }
+                case LED, BUZZER -> {
+                    cellLoad[cell] = builder.connect(INDICATOR_OHMS, t0, t1);
+                    cellReading[cell] = new AcReadings.Filter();
+                }
+                default -> {}
             }
         }
         reading = new AcReadings.Filter();
         appliedLoad = OPEN;
+    }
+
+    /** What a door cell's own terminal is for the device in it, wired by hand: 1 and 2 of a contact (C, L, R of a selector), A1 and A2 of a lamp; null for a pin it has not got. */
+    @Nullable
+    public static String cellPinLabel(PanelDevice device, int pin) {
+        return switch(device) {
+            case E_STOP, TOGGLE, MOMENTARY, UP, DOWN -> pin < 2 ? String.valueOf(pin + 1) : null;
+            case SELECTOR -> new String[] {"C", "L", "R"}[pin];
+            case LED, BUZZER -> pin < 2 ? "A" + (pin + 1) : null;
+            default -> null;
+        };
+    }
+
+    /** Whether a device may be wired by hand onto its cell's terminals. */
+    public static boolean canWireManually(PanelDevice device) {
+        return device != PanelDevice.DISPLAY && device != PanelDevice.DIAL;
     }
 
     /** The rail changed: the circuit gets the fitted modules' wires. */
@@ -598,21 +760,71 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
 
     @Override
     public void electricalTick() {
-        if(sense == null)
+        if(slotContacts == null)
             return;
-        reading.sample(sense);
-        volts = (float) reading.rmsVoltage();
-        boolean psu = hasModule(ControlModule.POWER_SUPPLY);
+        boolean psu = psuSlot >= 0 && sense != null;
+        if(psu) {
+            reading.sample(sense);
+            volts = (float) reading.rmsVoltage();
+        } else {
+            volts = 0;
+        }
         boolean now = psu && volts >= MIN_VOLTS;
         if(now != powered) {
             powered = now;
             dirty = true;
         }
-        // The supply's own draw: fifteen watts and two per module, at whatever voltage it sees.
-        float load = psu && volts > 1 ? Math.max(50, volts * volts / (15 + 2 * moduleCount())) : OPEN;
-        if(Math.abs(load - appliedLoad) > appliedLoad * 0.01f) {
-            psuLoad.setResistance(load);
-            appliedLoad = load;
+        if(psu) {
+            // The supply's own draw: fifteen watts and two per module, at whatever voltage it sees.
+            float load = volts > 1 ? Math.max(50, volts * volts / (15 + 2 * moduleCount())) : OPEN;
+            if(Math.abs(load - appliedLoad) > appliedLoad * 0.01f) {
+                psuLoad.setResistance(load);
+                appliedLoad = load;
+            }
+            // Regulated: the bus holds its setting whatever Line does, within reason.
+            if(volts > 1) {
+                float ratio = Math.min(10, psuVolts[psuSlot] / volts);
+                if(Math.abs(ratio - appliedPsuRatio) > appliedPsuRatio * 0.01f) {
+                    psuCoupling.setRatio(ratio);
+                    appliedPsuRatio = ratio;
+                }
+            }
+        }
+        boolean plcNow = false;
+        if(plcSense != null) {
+            plcReading.sample(plcSense);
+            plcNow = plcReading.rmsVoltage() >= PLC_VOLTS;
+        }
+        if(plcNow != plcPowered) {
+            plcPowered = plcNow;
+            dirty = true;
+        }
+        for(int cell = 0; cell < MAX_CELLS; ++cell) {
+            var device = panel[cell];
+            if(device == null || wire[cell] != MANUAL)
+                continue;
+            var first = cellSwitch[cell * 2];
+            if(first != null) {
+                switch(device) {
+                    case E_STOP -> first.setState(!latched[cell]);
+                    case TOGGLE -> first.setState(latched[cell]);
+                    case MOMENTARY, UP, DOWN -> first.setState(pulse[cell] > 0);
+                    case SELECTOR -> {
+                        first.setState(selector[cell] == 0);
+                        if(cellSwitch[cell * 2 + 1] != null)
+                            cellSwitch[cell * 2 + 1].setState(selector[cell] == 2);
+                    }
+                    default -> {}
+                }
+            }
+            if(cellLoad[cell] != null) {
+                cellReading[cell].sample(cellLoad[cell]);
+                boolean lit = cellReading[cell].rmsVoltage() >= INDICATOR_VOLTS;
+                if(lit != manualLit[cell]) {
+                    manualLit[cell] = lit;
+                    dirty = true;
+                }
+            }
         }
         for(int slot = 0; slot < MAX_RAIL; ++slot) {
             boolean relay = rail[slot] == ControlModule.RELAY;
@@ -649,21 +861,6 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
                 electricalRelayTick(slot, module);
             else if(module == ControlModule.DRIVE && driveCores != null && driveCores[slot] != null)
                 driveTick(slot);
-        }
-        float coilWatts = 0;
-        for(int slot = 0; slot < MAX_RAIL; ++slot) {
-            var module = rail[slot];
-            if(module == null)
-                continue;
-            if(module.hasRung() && energised[slot])
-                coilWatts += coils[slot].watts(module == ControlModule.CONTACTOR);
-            else if(module == ControlModule.VOLTAGE_MONITOR)
-                coilWatts += 1;
-        }
-        float coilOhms = coilWatts > 0 && volts > 1 ? Math.max(50, volts * volts / coilWatts) : OPEN;
-        if(Math.abs(coilOhms - appliedCoilLoad) > appliedCoilLoad * 0.01f) {
-            coilLoad.setResistance(coilOhms);
-            appliedCoilLoad = coilOhms;
         }
     }
 
@@ -712,6 +909,12 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
 
     private void electricalRelayTick(int slot, ControlModule module) {
         boolean on = closed(slot);
+        if(coilWires[slot] != null) {
+            coilReading[slot].sample(coilWires[slot]);
+            coilVolts[slot] = coilReading[slot].rmsVoltage();
+        }
+        if(auxContacts[slot] != null)
+            auxContacts[slot].setState(energised[slot]);
         for(int k = 0; k < SLOT_CONTACTS; ++k) {
             var contact = slotContacts[slot * SLOT_CONTACTS + k];
             if(contact == null)
@@ -736,6 +939,8 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
                     continue;
                 vmReading[i].sample(vmSense[i]);
                 vmVolts[i] = vmReading[i].rmsVoltage();
+                vmReadingLL[i].sample(vmSenseLL[i]);
+                vmVoltsLL[i] = vmReadingLL[i].rmsVoltage();
             }
             vmSequence[slot] = sequenceReads(slot);
         }
@@ -806,7 +1011,7 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
             case E_STOP, TOGGLE -> latched[cell] ? 1 : 0;
             case MOMENTARY, UP, DOWN -> pulse[cell] > 0 ? 1 : 0;
             case SELECTOR -> selector[cell];
-            case LED, BUZZER -> powered && wire[cell] >= 0 && outputs[wire[cell]] ? 1 : 0;
+            case LED, BUZZER -> wire[cell] == MANUAL ? (manualLit[cell] ? 1 : 0) : powered && wire[cell] >= 0 && outputs[wire[cell]] ? 1 : 0;
             case DISPLAY -> display[cell];
             case DIAL -> dial[cell];
         };
@@ -906,12 +1111,14 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
                 var monitor = monitors[slot];
                 boolean was = monitor.ok;
                 int wasFault = monitor.fault;
-                monitor.tick(monitorVolts(slot), monitorPhases(slot) < 3 || vmSequence[slot]);
+                monitor.tick(monitorVolts(slot), vmMode[slot] != 0 || monitorPhases(slot) < 3 || vmSequence[slot], vmCriteria[slot]);
                 if(was != monitor.ok || wasFault != monitor.fault)
                     dirty = true;
                 continue;
             }
-            boolean want = (evalRung(slot) || driven[slot]) && !estop && coils[slot].supplied(powered, volts);
+            // A wired coil pulls in on the volts across A1 and A2; a rung, or a PLC that took it over, is a contact in series with that.
+            boolean rungOk = rungs[slot].isBlank() ? !plcHolds[slot] || driven[slot] : evalRung(slot) || (plcHolds[slot] && driven[slot]);
+            boolean want = coils[slot].supplied(coilVolts[slot]) && rungOk && !estop;
             if(module == ControlModule.CONTACTOR && overloadFitted[slot]) {
                 var overload = overloads[slot];
                 boolean wasTripped = overload.tripped;
@@ -943,25 +1150,31 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         }
     }
 
-    /** How many of a monitor's three sense terminals see a voltage. */
+    private double[] monitorReadings(int slot) {
+        return vmMode[slot] == 0 ? vmVolts : vmVoltsLL;
+    }
+
+    /** How many of a monitor's three readings, against N or line to line as it is set, see a voltage. */
     private int monitorPhases(int slot) {
         int seen = 0;
+        var readings = monitorReadings(slot);
         for(int ph = 0; ph < 3; ++ph)
-            if(vmVolts[slot * 3 + ph] > 10)
+            if(readings[slot * 3 + ph] > 10)
                 ++seen;
         return seen;
     }
 
-    /** The volts a monitor judges: its sense terminals that see something, or the cabinet's own Line when none does. */
+    /** The volts a monitor judges: the readings that see something; none at all reads as one dead phase. */
     private double[] monitorVolts(int slot) {
         int seen = monitorPhases(slot);
         if(seen == 0)
-            return new double[] {volts};
+            return new double[] {0};
+        var readings = monitorReadings(slot);
         var out = new double[seen];
         int n = 0;
         for(int ph = 0; ph < 3; ++ph)
-            if(vmVolts[slot * 3 + ph] > 10)
-                out[n++] = vmVolts[slot * 3 + ph];
+            if(readings[slot * 3 + ph] > 10)
+                out[n++] = readings[slot * 3 + ph];
         return out;
     }
 
@@ -1078,8 +1291,10 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         var what = tagPart(name);
         var module = rail[slot];
         if(module.hasRung() && (what.isEmpty() || what.equals("COIL") || (module == ControlModule.TIMER_RELAY && what.equals("IN")))) {
-            if(!probe)
+            if(!probe) {
                 driven[slot] = value != 0;
+                plcHolds[slot] = true;
+            }
             return true;
         }
         if(module == ControlModule.CONTACTOR && what.equals("RESET")) {
@@ -1229,8 +1444,10 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         }
     }
 
-    /** Whether a device of that kind may be wired to slot * CHANNELS + channel, for stations as for door cells. */
+    /** Whether a device of that kind may be wired to slot * CHANNELS + channel, for stations as for door cells, or by hand ({@link #MANUAL}). */
     public boolean canWireDevice(PanelDevice device, int target) {
+        if(target == MANUAL)
+            return canWireManually(device);
         if(target < 0)
             return true;
         int slot = target / CHANNELS, ch = target % CHANNELS;
@@ -1462,7 +1679,7 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
     private void scanPlc() {
         if(!plcCompiled)
             compilePlc();
-        if(plc == null || !hasPlc() || !powered) {
+        if(plc == null || !hasPlc() || !plcPowered) {
             Arrays.fill(plcVfd, false);
             Arrays.fill(plcSpeed, -1);
             return;
@@ -2145,6 +2362,8 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
     }
 
     private boolean freeTarget(int target, int cell) {
+        if(target < 0)
+            return true;
         for(int other = 0; other < MAX_CELLS; ++other)
             if(other != cell && wire[other] == target)
                 return false;
@@ -2184,11 +2403,13 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         }
     }
 
-    /** Whether a device may be wired to slot * CHANNELS + channel. */
+    /** Whether a device may be wired to slot * CHANNELS + channel, or by hand. */
     public boolean canWire(int cell, int target) {
         var device = cell >= 0 && cell < MAX_CELLS ? panel[cell] : null;
         if(device == null)
             return false;
+        if(target == MANUAL)
+            return canWireManually(device);
         if(target < 0)
             return true;
         int slot = target / CHANNELS, ch = target % CHANNELS;
@@ -2206,9 +2427,52 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
     public void setWire(int cell, int target) {
         if(!canWire(cell, target))
             return;
+        boolean rebuild = wire[cell] == MANUAL || target == MANUAL;
         wire[cell] = target;
+        if(rebuild)
+            rebuildCircuit();
         dirty = true;
         syncTimer = 2;
+    }
+
+    public int psuVolts(int slot) {
+        return slot >= 0 && slot < MAX_RAIL ? psuVolts[slot] : 24;
+    }
+
+    /** Server side, from the screen: the supply's DC output, by index into {@link #PSU_VOLTS}. */
+    public void setPsuVolts(int slot, int index) {
+        if(slot < 0 || slot >= MAX_RAIL || rail[slot] != ControlModule.POWER_SUPPLY)
+            return;
+        psuVolts[slot] = PSU_VOLTS[Math.floorMod(index, PSU_VOLTS.length)];
+        dirty = true;
+        syncTimer = 2;
+    }
+
+    public boolean plcPowered() {
+        return plcPowered;
+    }
+
+    public int monitorMode(int slot) {
+        return slot >= 0 && slot < MAX_RAIL ? vmMode[slot] : 0;
+    }
+
+    public int monitorCriteria(int slot) {
+        return slot >= 0 && slot < MAX_RAIL ? vmCriteria[slot] : ControlLogic.Monitor.ALL;
+    }
+
+    /** Server side, from the screen: what a monitor reads (0 each phase to N, 1 line to line) and what it trips on. */
+    public void setMonitorMode(int slot, int mode, int criteria) {
+        if(slot < 0 || slot >= MAX_RAIL || rail[slot] != ControlModule.VOLTAGE_MONITOR)
+            return;
+        vmMode[slot] = Math.floorMod(mode, 2);
+        vmCriteria[slot] = criteria & ControlLogic.Monitor.ALL;
+        monitors[slot].reset();
+        dirty = true;
+        syncTimer = 2;
+    }
+
+    public double coilVolts(int slot) {
+        return slot >= 0 && slot < MAX_RAIL ? coilVolts[slot] : 0;
     }
 
     public void setColor(int cell, int index) {
@@ -2224,7 +2488,10 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         if(cell < 0 || cell >= MAX_CELLS || panel[cell] == null || level == null)
             return;
         drop(ModItems.PANEL_DEVICES.get(panel[cell]).asStack());
+        boolean manual = wire[cell] == MANUAL;
         panel[cell] = null;
+        if(manual)
+            rebuildCircuit();
         labels[cell] = "";
         backlight[cell] = -1;
         wire[cell] = -1;
@@ -2297,6 +2564,11 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         rungPrograms[slot] = null;
         energised[slot] = false;
         driven[slot] = false;
+        plcHolds[slot] = false;
+        coilVolts[slot] = 0;
+        vmMode[slot] = 0;
+        vmCriteria[slot] = ControlLogic.Monitor.ALL;
+        psuVolts[slot] = 24;
         overloadFitted[slot] = false;
         overloads[slot].clear();
         overloads[slot].flaTenths = 100;
@@ -2375,6 +2647,7 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         if(slot < 0 || slot >= MAX_RAIL || rail[slot] == null || !rail[slot].hasRung())
             return;
         coils[slot] = ControlLogic.Coil.of(ordinal);
+        rebuildCircuit();   // the coil's resistance follows its rating
         dirty = true;
         syncTimer = 2;
     }
@@ -2396,6 +2669,7 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
             text = text.substring(0, 200);
         rungs[slot] = text.strip();
         rungCompiled[slot] = false;
+        plcHolds[slot] = false;
         dirty = true;
         syncTimer = 2;
         setChanged();
@@ -2938,6 +3212,18 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         tag.putIntArray("VmDelay", vmDelay);
         tag.putIntArray("VmSequence", vmSequenceMode);
         tag.putByteArray("VmOk", bytes(vmOk));
+        tag.putIntArray("VmMode", vmMode);
+        tag.putIntArray("VmCriteria", vmCriteria);
+        tag.putIntArray("PsuVolts", psuVolts);
+        tag.putByteArray("PlcHolds", bytes(plcHolds));
+        if(clientPacket) {
+            tag.putBoolean("PlcPowered", plcPowered);
+            tag.putByteArray("ManualLit", bytes(manualLit));
+            var cv = new int[MAX_RAIL];
+            for(int slot = 0; slot < MAX_RAIL; ++slot)
+                cv[slot] = (int) Math.round(coilVolts[slot]);
+            tag.putIntArray("CoilVolts", cv);
+        }
         tag.putIntArray("DriveVolts", tenths(driveRatedVolts));
         tag.putIntArray("DriveRatedHz", tenths(driveRatedHz));
         tag.putIntArray("DriveRamp", tenths(driveRamp));
@@ -3016,7 +3302,16 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         }
         fill(overloadFitted, tag.getByteArray("Overloads"));
         fill(vmSequenceMode, tag.getIntArray("VmSequence"), 0);
+        fill(vmMode, tag.getIntArray("VmMode"), 0);
+        fill(vmCriteria, tag.getIntArray("VmCriteria"), ControlLogic.Monitor.ALL);
+        fill(psuVolts, tag.getIntArray("PsuVolts"), 24);
+        fill(plcHolds, tag.getByteArray("PlcHolds"));
         if(clientPacket) {
+            plcPowered = tag.getBoolean("PlcPowered");
+            fill(manualLit, tag.getByteArray("ManualLit"));
+            var cv = tag.getIntArray("CoilVolts");
+            for(int slot = 0; slot < MAX_RAIL; ++slot)
+                coilVolts[slot] = slot < cv.length ? cv[slot] : 0;
             var errorList = tag.getList("RungErrors", net.minecraft.nbt.Tag.TAG_STRING);
             for(int slot = 0; slot < MAX_RAIL; ++slot)
                 rungErrors[slot] = slot < errorList.size() ? errorList.getString(slot) : "";
@@ -3058,8 +3353,8 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
             Lang.builder().translate("gui.controls.estopped").style(ChatFormatting.RED).forGoggles(tooltip, 1);
         Lang.builder().translate("gui.controls.modules", moduleCount(), slots()).style(ChatFormatting.WHITE).forGoggles(tooltip, 1);
         if(hasPlc())
-            Lang.builder().translate(plcError.isEmpty() ? (graph.isEmpty() ? "gui.controls.plc_empty" : "gui.controls.plc_ok") : "gui.controls.plc_error_short")
-                    .style(plcError.isEmpty() ? ChatFormatting.AQUA : ChatFormatting.RED).forGoggles(tooltip, 1);
+            Lang.builder().translate(!plcPowered ? "gui.controls.plc_unpowered" : plcError.isEmpty() ? (graph.isEmpty() ? "gui.controls.plc_empty" : "gui.controls.plc_ok") : "gui.controls.plc_error_short")
+                    .style(plcPowered && plcError.isEmpty() ? ChatFormatting.AQUA : ChatFormatting.RED).forGoggles(tooltip, 1);
         for(int slot = 0; slot < MAX_RAIL; ++slot) {
             if(rail[slot] == ControlModule.VFD)
                 Lang.builder().translate(vfdRun[slot] ? "gui.controls.vfd_running" : "gui.controls.vfd_stopped", slot + 1)
@@ -3077,6 +3372,8 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
             boolean on = closed(slot);
             var line = Lang.builder().text(tagOf(slot) + ": ").style(ChatFormatting.WHITE)
                     .add(Lang.builder().translate(on ? "gui.controls.contacts_on" : "gui.controls.contacts_off").style(on ? ChatFormatting.GREEN : ChatFormatting.DARK_GRAY));
+            if(module.hasRung())
+                line.add(Lang.builder().text(String.format(", coil %.0f V", coilVolts[slot])).style(coils[slot].supplied(coilVolts[slot]) ? ChatFormatting.GREEN : ChatFormatting.DARK_GRAY));
             if(module == ControlModule.CONTACTOR) {
                 if(on)
                     line.add(Lang.builder().text(String.format(", %.1f A", poleAmps[slot])).style(ChatFormatting.AQUA));

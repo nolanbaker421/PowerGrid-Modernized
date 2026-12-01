@@ -472,10 +472,22 @@ public class SpliceScreen extends Screen {
         var out = new ArrayList<Term>();
         if(module == null)
             return out;
+        int sc = ControlsCabinetBlockEntity.SLOT_CONTACTS;
         switch(module) {
+            case POWER_SUPPLY -> {
+                if(top) {
+                    out.add(new Term(CabinetLayout.ioTerminal(slot, 0), "L"));
+                    out.add(new Term(CabinetLayout.ioTerminal(slot, 1), "N"));
+                } else {
+                    out.add(new Term(CabinetLayout.ioTerminal(slot, sc), "+"));
+                    out.add(new Term(CabinetLayout.ioTerminal(slot, sc + 1), "-"));
+                }
+            }
             case DIGITAL_IN, DIGITAL_OUT -> {
                 for(int ch = top ? 0 : 4; ch < (top ? 4 : 8); ++ch)
                     out.add(new Term(CabinetLayout.ioTerminal(slot, ch), String.valueOf(ch + 1)));
+                if(!top && module == ControlModule.DIGITAL_IN)
+                    out.add(new Term(CabinetLayout.aiTerminal(slot, 0), "C"));
             }
             case RELAY -> {
                 for(int ch = 0; ch < ControlsCabinetBlock.RELAY_CHANNELS; ++ch)
@@ -484,26 +496,50 @@ public class SpliceScreen extends Screen {
             case ANALOG_IN -> {
                 for(int ch = top ? 0 : 2; ch < (top ? 2 : 4); ++ch)
                     out.add(new Term(CabinetLayout.aiTerminal(slot, ch), String.valueOf(ch + 1)));
+                if(!top)
+                    out.add(new Term(CabinetLayout.ioTerminal(slot, 0), "C"));
+            }
+            case PLC -> {
+                if(top) {
+                    out.add(new Term(CabinetLayout.ioTerminal(slot, 0), "+"));
+                    out.add(new Term(CabinetLayout.ioTerminal(slot, 1), "-"));
+                }
             }
             case CONTACTOR -> {
                 for(int p = 0; p < cabinet.poles(slot); ++p)
-                    out.add(new Term(CabinetLayout.ioTerminal(slot, top ? p : ControlsCabinetBlockEntity.SLOT_CONTACTS + p), (top ? "L" : "T") + (p + 1)));
+                    out.add(new Term(CabinetLayout.ioTerminal(slot, top ? p : sc + p), (top ? "L" : "T") + (p + 1)));
+                if(top) {
+                    out.add(new Term(CabinetLayout.aiTerminal(slot, 0), "A1"));
+                    out.add(new Term(CabinetLayout.aiTerminal(slot, 1), "A2"));
+                } else {
+                    out.add(new Term(CabinetLayout.aiTerminal(slot, 2), "13"));
+                    out.add(new Term(CabinetLayout.aiTerminal(slot, 3), "14"));
+                }
             }
             case CONTROL_RELAY -> {
                 String[] labels = top ? new String[] {"13", "23", "31", "41"} : new String[] {"14", "24", "32", "42"};
                 for(int k = 0; k < 4; ++k)
                     out.add(new Term(CabinetLayout.ioTerminal(slot, 2 * k + (top ? 0 : 1)), labels[k]));
+                if(top) {
+                    out.add(new Term(CabinetLayout.aiTerminal(slot, 0), "A1"));
+                    out.add(new Term(CabinetLayout.aiTerminal(slot, 1), "A2"));
+                }
             }
             case TIMER_RELAY -> {
                 String[] labels = top ? new String[] {"15", "25"} : new String[] {"18", "26"};
                 for(int k = 0; k < 2; ++k)
                     out.add(new Term(CabinetLayout.ioTerminal(slot, 2 * k + (top ? 0 : 1)), labels[k]));
+                if(top) {
+                    out.add(new Term(CabinetLayout.aiTerminal(slot, 0), "A1"));
+                    out.add(new Term(CabinetLayout.aiTerminal(slot, 1), "A2"));
+                }
             }
             case VOLTAGE_MONITOR -> {
-                if(top)
+                if(top) {
                     for(int ph = 0; ph < 3; ++ph)
                         out.add(new Term(CabinetLayout.aiTerminal(slot, ph), "L" + (ph + 1)));
-                else {
+                    out.add(new Term(CabinetLayout.aiTerminal(slot, 3), "N"));
+                } else {
                     String[] labels = {"11", "14", "21", "22"};
                     for(int k = 0; k < 4; ++k)
                         out.add(new Term(CabinetLayout.ioTerminal(slot, k), labels[k]));
@@ -557,7 +593,7 @@ public class SpliceScreen extends Screen {
         };
     }
 
-    private static final int RAIL_PITCH = 14, MODULE_H = 46, MODULE_MIN_W = 36, RAIL_GAP = 6, CELL_W = 44, CELL_H = 22, CELL_GAP = 4;
+    private static final int RAIL_PITCH = 14, MODULE_H = 46, MODULE_MIN_W = 36, RAIL_GAP = 6, CELL_W = 46, CELL_H = 32, CELL_GAP = 4;
 
     /**
      * The controls cabinet as it is built: for each section a DIN rail of modules side by side,
@@ -581,21 +617,6 @@ public class SpliceScreen extends Screen {
             int x = 0;
             c.texts.add(new Text(0, y, Component.translatable("powergrid.gui.splice.rail", row + 1).getString(), DIM));
             y += 10;
-            if(row == 0) {
-                // The supply's terminal block at the left end of the rail.
-                int w = Math.max(MODULE_MIN_W, 2 * RAIL_PITCH + 6);
-                c.boxes.add(new Box(x, y, w, MODULE_H, null, BOX_FILL, BOX_BORDER, TEXT));
-                c.texts.add(new Text(x + (w - font.width("L N")) / 2, y + MODULE_H / 2 - 4, "L N", TEXT));
-                int tx = x + 3;
-                for(int terminal : new int[] {ControlsCabinetBlock.TERMINAL_LINE, ControlsCabinetBlock.TERMINAL_NEUTRAL}) {
-                    var point = points.get(terminal);
-                    String label = terminal == ControlsCabinetBlock.TERMINAL_LINE ? "L" : "N";
-                    c.railPin(terminal, tx, y + 2, point, Component.translatable("powergrid.gui.splice.supply"), above, label);
-                    placed.add(terminal);
-                    tx += RAIL_PITCH;
-                }
-                x += w + RAIL_GAP;
-            }
             for(int column = 0; column < ControlsCabinetBlock.RAIL_COLS; ++column) {
                 int slot = section * ControlsCabinetBlock.RAIL + (row % ControlsCabinetBlock.RAIL_ROWS) * ControlsCabinetBlock.RAIL_COLS + column;
                 var module = cabinet.module(slot);
@@ -642,24 +663,38 @@ public class SpliceScreen extends Screen {
             c.w = Math.max(c.w, x - RAIL_GAP);
             y += MODULE_H + 4;
         }
-        // The door: its cells as they sit, three across and two down per section.
-        y += 2;
+        // The door: its cells in a row per section, a hand-wired device's terminals along the top of its cell, into the wireway above.
+        c.raceways.add(y);
+        y += GUTTER_H;
+        int doorRaceway = rows;
         c.texts.add(new Text(0, y, Component.translatable("powergrid.gui.splice.door").getString(), DIM));
         y += 10;
         for(int section = 0; section < sections; ++section) {
-            for(int row = 0; row < 2; ++row) {
-                for(int column = 0; column < 3; ++column) {
-                    int cell = section * ControlsCabinetBlock.CELLS + row * 3 + column;
+            for(int row = 0; row < 1; ++row) {
+                for(int column = 0; column < ControlsCabinetBlock.CELLS; ++column) {
+                    int cell = section * ControlsCabinetBlock.CELLS + column;
                     var device = cabinet.device(cell);
                     int x = column * (CELL_W + CELL_GAP);
+                    if(device != null && cabinet.wireOf(cell) == ControlsCabinetBlockEntity.MANUAL) {
+                        int tx = x + 3;
+                        for(int pin = 0; pin < CabinetLayout.CELL_TERMINALS; ++pin) {
+                            var label = ControlsCabinetBlockEntity.cellPinLabel(device, pin);
+                            if(label == null)
+                                continue;
+                            int terminal = CabinetLayout.cellTerminal(cell, pin);
+                            c.railPin(terminal, tx, y + 2, points.get(terminal), Component.literal("D" + (cell + 1) + " " + label), doorRaceway, label);
+                            placed.add(terminal);
+                            tx += RAIL_PITCH;
+                        }
+                    }
                     int fill = device == null ? BOX_EMPTY : cabinet.deviceState(cell) != 0 && device != PanelDevice.DISPLAY && device != PanelDevice.DIAL ? ON_FILL : BOX_FILL;
                     c.boxes.add(new Box(x, y, CELL_W, CELL_H, null, fill, BOX_BORDER, TEXT));
                     String face = device == null ? String.valueOf(cell + 1) : deviceCode(device);
-                    c.texts.add(new Text(x + (CELL_W - font.width(face)) / 2, y + 3, face, device == null ? DIM : TEXT));
+                    c.texts.add(new Text(x + (CELL_W - font.width(face)) / 2, y + 12, face, device == null ? DIM : TEXT));
                     var label = cabinet.labelOf(cell);
                     if(!label.isEmpty()) {
                         var shown = font.plainSubstrByWidth(label, CELL_W - 4);
-                        c.texts.add(new Text(x + (CELL_W - font.width(shown)) / 2, y + 12, shown, LABEL));
+                        c.texts.add(new Text(x + (CELL_W - font.width(shown)) / 2, y + 21, shown, LABEL));
                     }
                     var tooltip = new ArrayList<Component>();
                     tooltip.add(device == null ? Component.translatable("powergrid.gui.splice.empty_cell", cell + 1) : Component.translatable("item.powergrid_modernized." + device.id()));
@@ -672,7 +707,7 @@ public class SpliceScreen extends Screen {
             }
             y += 4;
         }
-        c.w = Math.max(c.w, 3 * (CELL_W + CELL_GAP) - CELL_GAP);
+        c.w = Math.max(c.w, ControlsCabinetBlock.CELLS * (CELL_W + CELL_GAP) - CELL_GAP);
         y = leftovers(c, points, placed, y);
         c.h = y;
         return c;
