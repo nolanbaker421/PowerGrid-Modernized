@@ -228,7 +228,7 @@ public class GangBoxBlock extends Rotation4ElectricBlock implements IBE<GangBoxB
         var level = be.getLevel();
         if(level == null)
             return null;
-        for(var cord : level.getEntitiesOfClass(CordEntity.class, new net.minecraft.world.phys.AABB(be.getBlockPos()).inflate(24))) {
+        for(var cord : level.getEntitiesOfClass(CordEntity.class, com.nolanbaker.pgmodernized.util.BodySpace.liveBox(level, be.getBlockPos(), 24))) {
             if(!cord.isRemoved() && (endpoint.equals(cord.getEndpoint1()) || endpoint.equals(cord.getEndpoint2())))
                 return cord;
         }

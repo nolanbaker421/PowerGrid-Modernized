@@ -1,5 +1,6 @@
 package com.nolanbaker.pgmodernized.conduit.splice;
 
+import com.nolanbaker.pgmodernized.util.BodySpace;
 import com.nolanbaker.pgmodernized.util.IElectricDelegate;
 import com.nolanbaker.pgmodernized.conduit.ConductorColors;
 import com.nolanbaker.pgmodernized.conduit.ConduitFill;
@@ -250,8 +251,9 @@ public final class SpliceSupport {
                 }
             }
         }
-        // The client may not have the connection registered yet; look for the entity itself.
-        for(var run : level.getEntitiesOfClass(ConduitRunEntity.class, new AABB(near).inflate(3.5))) {
+        // The client may not have the connection registered yet; look for the entity itself. On a
+        // Sable body the run stands where the body holds the block, not at the block's plot position.
+        for(var run : level.getEntitiesOfClass(ConduitRunEntity.class, BodySpace.liveBox(level, near, 3.5))) {
             if(run.isRemoved())
                 continue;
             if(endsOn(level, run.getEndpoint1(), pos, hubTerminal) || endsOn(level, run.getEndpoint2(), pos, hubTerminal))

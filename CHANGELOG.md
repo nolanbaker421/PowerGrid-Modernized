@@ -4,6 +4,27 @@ Every release of PowerGrid: Modernized, newest first. Versions follow the jar na
 `powergrid-modernized-mc1.21.1-<version>.jar`. The user guide in `docs/USER_GUIDE.md` describes
 each feature in full; this file says what changed and when.
 
+## 0.118.3 — 2026-12-01
+
+### Fixed
+- Breaker panels and conduit fittings on Sable ships, first pass at GitHub #10:
+  - The breaker spaces outlined while a breaker is in hand were drawn at the ship's far-off plot
+    coordinates, so no outline showed on a panel aboard; they are now drawn where the ship holds
+    the panel and turned with it, as the conduit preview is.
+  - A fitting, panel or gang box looking for the run on one of its knockouts, or the cord on one
+    of its receptacles, searched around its own plot position, where no run or cord ever stands:
+    on a ship the entities stand where the ship holds the block. The search now goes there. On
+    the client that lookup is the only one there is, so the splice editor showed no pulled
+    conductors for runs on a ship, boxes drew their knockouts as empty (the "ends" of a run
+    looking wrong), and goggles listed no runs.
+  Still open from the report, pending the reporter's log: breakers and rail modules that do not
+  appear after being placed aboard, and the slowdown. Placing a module with no slot under the
+  cursor already falls back to the first free slot, so the click geometry is not what fails
+  there; the server's result is not reaching the client, or the click is not reaching the server.
+  Needs testing on a ship: a breaker held at a panel aboard should outline its spaces; a run
+  landed on a box aboard with wire pulled through should show its conductors in the box's splice
+  editor and its knockout drawn as used.
+
 ## 0.118.2 — 2026-12-01
 
 ### Changed

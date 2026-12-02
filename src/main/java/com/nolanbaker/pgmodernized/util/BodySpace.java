@@ -4,6 +4,7 @@ import dev.ryanhcode.sable.companion.SableCompanion;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.patryk3211.powergrid.electricity.wire.BlockWireEntityEndpoint;
 import org.patryk3211.powergrid.electricity.wire.IWireEndpoint;
@@ -29,6 +30,16 @@ public final class BodySpace {
         var center = pos.getCenter();
         var body = SableCompanion.INSTANCE.getContaining(level, pos);
         return body == null ? center : body.logicalPose().transformPosition(center);
+    }
+
+    /**
+     * A box for finding entities near a block. On a Sable body the block's position is a plot
+     * coordinate while the entities laid on it (runs, cords, pulled wires) stand at world positions,
+     * so the box goes around where the body holds the block right now, not around the plot.
+     */
+    public static AABB liveBox(Level level, BlockPos pos, double inflate) {
+        var centre = live(level, pos);
+        return new AABB(centre, centre).inflate(0.5 + inflate);
     }
 
     /** An endpoint's exact position, in body coordinates when it is the end of a run riding a body. */

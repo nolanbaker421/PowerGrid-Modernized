@@ -8,7 +8,10 @@ import com.nolanbaker.pgmodernized.device.breaker.PanelLayout;
 import com.nolanbaker.pgmodernized.device.breaker.SwitchgearBlock;
 import com.nolanbaker.pgmodernized.device.breaker.SwitchgearBlockEntity;
 import com.nolanbaker.pgmodernized.device.breaker.SwitchgearLayout;
+import com.mojang.blaze3d.vertex.PoseStack;
+import dev.ryanhcode.sable.companion.SableCompanion;
 import net.minecraft.client.Minecraft;
+import net.minecraft.core.BlockPos;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.core.Direction;
@@ -18,11 +21,14 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
+import org.joml.Quaternionf;
 
 /**
  * While a breaker or blank is in hand and the crosshair is on a panel, every space that breaker
  * would fit is outlined (a multi-pole breaker as the whole span it would take) and the one under
- * the crosshair is drawn bright, so it is clear where the breaker will go.
+ * the crosshair is drawn bright, so it is clear where the breaker will go. A panel on a Sable
+ * body is outlined where the body holds it this frame, turned with it; its block position is the
+ * body's own plot coordinate, far from where it is seen.
  */
 public final class BreakerPlacementOutline {
     private BreakerPlacementOutline() {}
@@ -47,7 +53,7 @@ public final class BreakerPlacementOutline {
             var poseStack = event.getPoseStack();
             var buffer = mc.renderBuffers().bufferSource().getBuffer(RenderType.lines());
             poseStack.pushPose();
-            poseStack.translate(pos.getX() - camera.x, pos.getY() - camera.y, pos.getZ() - camera.z);
+            anchor(poseStack, pos, camera, partialTick(event));
             var box = toWorld(SwitchgearLayout.BREAKER, SwitchgearBlock.facing(state)).inflate(0.002);
             LevelRenderer.renderLineBox(poseStack, buffer, box, 1f, 0.95f, 0.3f, 1f);
             poseStack.popPose();
@@ -74,7 +80,7 @@ public final class BreakerPlacementOutline {
         var camera = event.getCamera().getPosition();
         var buffer = mc.renderBuffers().bufferSource().getBuffer(RenderType.lines());
         poseStack.pushPose();
-        poseStack.translate(pos.getX() - camera.x, pos.getY() - camera.y, pos.getZ() - camera.z);
+        anchor(poseStack, pos, camera, partialTick(event));
         for(int slot = BreakerPanelBlockEntity.MAIN; slot < be.slotCount(); ++slot) {
             if(!be.canInstall(slot, item))
                 continue;
@@ -84,6 +90,28 @@ public final class BreakerPlacementOutline {
         }
         poseStack.popPose();
         mc.renderBuffers().bufferSource().endBatch(RenderType.lines());
+    }
+
+    private static float partialTick(RenderLevelStageEvent event) {
+        return event.getPartialTick().getGameTimeDeltaPartialTick(true);
+    }
+
+    /**
+     * Puts the pose at the block's corner, relative to the camera. On a Sable body the corner is
+     * where the body's render pose holds it this frame, and the pose turns with the body, so the
+     * block-local boxes drawn after this land on the panel as it is seen.
+     */
+    private static void anchor(PoseStack poseStack, BlockPos pos, Vec3 camera, float partialTick) {
+        var body = SableCompanion.INSTANCE.getContainingClient(pos);
+        if(body == null) {
+            poseStack.translate(pos.getX() - camera.x, pos.getY() - camera.y, pos.getZ() - camera.z);
+            return;
+        }
+        var pose = body.renderPose(partialTick);
+        var where = pose.transformPosition(new Vec3(pos.getX(), pos.getY(), pos.getZ()));
+        var q = pose.orientation();
+        poseStack.translate(where.x - camera.x, where.y - camera.y, where.z - camera.z);
+        poseStack.mulPose(new Quaternionf((float) q.x(), (float) q.y(), (float) q.z(), (float) q.w()));
     }
 
     /** North-frame pixel box to a block-local box in blocks, rotated to the panel's facing. */
