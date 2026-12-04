@@ -8,6 +8,7 @@ import com.nolanbaker.pgmodernized.conduit.ConduitRunEntity;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.nolanbaker.pgmodernized.util.BodyRider;
+import com.nolanbaker.pgmodernized.util.BodySpace;
 import dev.ryanhcode.sable.companion.ClientSubLevelAccess;
 import dev.ryanhcode.sable.companion.SableCompanion;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -71,7 +72,7 @@ public class BodyWireRenderer extends BlockWireRenderer {
     /** The stretches of a concealed run that lie in open air, each drawn as a straight tube: where it leaves a wall for a knockout. */
     private void exposed(ConduitRunEntity run, PoseStack.Pose pose, com.mojang.blaze3d.vertex.VertexConsumer consumer, float t, int rgb) {
         var level = run.level();
-        var origin = run.position();
+        var origin = BodySpace.start(run);   // on a body, the body's own blocks are at its coordinates
         var p = Vec3.ZERO;
         for(var leg : run.segments) {
             var v = leg.vector();
@@ -146,7 +147,7 @@ public class BodyWireRenderer extends BlockWireRenderer {
             if(dir.lengthSqr() > 1e-8) {
                 double len = dir.length();
                 dir = dir.normalize();
-                int light2 = brightest(run, run.position().add(from.add(to).scale(0.5)));
+                int light2 = brightest(run, BodySpace.start(run).add(from.add(to).scale(0.5)));
                 TubeDraw.straight(pose, consumer, light2, rgb, from.subtract(dir.scale(1 / 16.0)), to.add(dir.scale(1 / 16.0)), t);
                 couplings(pose, consumer, light2, rgb, from, dir, 0, len, t);
             }
@@ -384,14 +385,14 @@ public class BodyWireRenderer extends BlockWireRenderer {
                 // The first and last reach a pixel into their knockouts.
                 var from = i == 0 ? pos.relative(dir, -1 / 16.0) : pos.relative(dir, cutStart[i]);
                 var to = i == n - 1 ? end.relative(dir, 1 / 16.0) : end.relative(dir, -cutEnd[i]);
-                int segLight = brightest(run, run.position().add(from.add(to).scale(0.5)));
+                int segLight = brightest(run, BodySpace.start(run).add(from.add(to).scale(0.5)));
                 if(to.subtract(from).dot(along) > 1e-4) {
                     TubeDraw.straight(pose, consumer, segLight, rgb, from, to, t);
                     couplings(pose, consumer, segLight, rgb, pos, along, travelled, seg.length(), t, cutStart[i], cutEnd[i]);
                 }
                 if(diagDraw[i] != null) {
                     var dd = diagDraw[i];
-                    int diagLight = brightest(run, run.position().add(dd.p.add(dd.q).scale(0.5)));
+                    int diagLight = brightest(run, BodySpace.start(run).add(dd.p.add(dd.q).scale(0.5)));
                     if(dd.r > 0) {
                         // One turn of the octagon from leg to leg, so neither bend steps against the diagonal.
                         var flat = TubeDraw.bend(pose, consumer, diagLight, rgb, dd.p, dd.alongA, dd.u, dd.r, t, null);
@@ -502,7 +503,7 @@ public class BodyWireRenderer extends BlockWireRenderer {
     private static Vec3 exactNudge(ConduitRunEntity run, @Nullable IWireEndpoint endpoint, Vec3 runEnd) {
         if(!(endpoint instanceof BlockWireEndpoint knockout) || !knockout.isValid(run.level()))
             return Vec3.ZERO;
-        var nudge = knockout.getExactPosition(run.level()).subtract(run.position().add(runEnd));
+        var nudge = knockout.getExactPosition(run.level()).subtract(BodySpace.start(run).add(runEnd));
         return nudge.lengthSqr() <= (1.5 / 16) * (1.5 / 16) ? nudge : Vec3.ZERO;
     }
 

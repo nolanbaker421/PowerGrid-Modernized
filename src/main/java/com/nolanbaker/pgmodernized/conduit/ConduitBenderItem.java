@@ -22,6 +22,7 @@ import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
+import com.nolanbaker.pgmodernized.util.BodySpace;
 import org.jetbrains.annotations.Nullable;
 import org.patryk3211.powergrid.electricity.wire.BlockWireEntity;
 import org.patryk3211.powergrid.electricity.wire.ImaginaryWireEndpoint;
@@ -266,6 +267,9 @@ public class ConduitBenderItem extends Item {
      * nearest: the closest point of the diagonal's line to the ray, clamped to the diagonal.
      */
     public static double alongDiagonal(ConduitRunEntity run, ConduitRunEntity.Diagonal d, Vec3 eye, Vec3 look) {
+        // The ray comes in the level's coordinates; the legs are in the run's own frame.
+        eye = BodySpace.local(run, eye);
+        look = BodySpace.local(run, look);
         var p = pointOnLeg(run, d.legA(), d.pxA());
         var q = pointOnLeg(run, d.legB(), d.pxB());
         var u = q.subtract(p);
@@ -306,7 +310,7 @@ public class ConduitBenderItem extends Item {
         list.add(moved);
         list.sort(java.util.Comparator.comparingInt(ConduitRunEntity.Diagonal::legA));
         run.setDiagonals(list);
-        var point = pointOnLeg(run, where[0], where[1]);
+        var point = BodySpace.world(run, pointOnLeg(run, where[0], where[1]));
         run.level().playSound(null, point.x, point.y, point.z, SoundEvents.CHAIN_PLACE, SoundSource.BLOCKS, 0.5f, 1.4f);
         player.displayClientMessage(Lang.translate("message.conduit.diag_moved").style(ChatFormatting.GRAY).component(), true);
         return InteractionResult.SUCCESS;
@@ -376,7 +380,7 @@ public class ConduitBenderItem extends Item {
         list.sort(java.util.Comparator.comparingInt(ConduitRunEntity.Diagonal::legA));
         run.setDiagonals(list);
         release(stack);
-        var at = pointOnLeg(run, a, pa);
+        var at = BodySpace.world(run, pointOnLeg(run, a, pa));
         run.level().playSound(null, at.x, at.y, at.z, SoundEvents.CHAIN_PLACE, SoundSource.BLOCKS, 0.5f, 1.4f);
         player.displayClientMessage(Lang.translate("message.conduit.diag_made").style(ChatFormatting.GRAY).component(), true);
         return InteractionResult.SUCCESS;
@@ -392,7 +396,8 @@ public class ConduitBenderItem extends Item {
         if(!removed)
             return fail(player, "message.conduit.diag_none");
         run.setDiagonals(list);
-        run.level().playSound(null, leg.point().x, leg.point().y, leg.point().z, SoundEvents.CHAIN_BREAK, SoundSource.BLOCKS, 0.5f, 1.4f);
+        var at = BodySpace.world(run, leg.point());
+        run.level().playSound(null, at.x, at.y, at.z, SoundEvents.CHAIN_BREAK, SoundSource.BLOCKS, 0.5f, 1.4f);
         player.displayClientMessage(Lang.translate("message.conduit.diag_removed").style(ChatFormatting.GRAY).component(), true);
         return InteractionResult.SUCCESS;
     }
@@ -488,9 +493,9 @@ public class ConduitBenderItem extends Item {
         return new Vec3i(shift[0], shift[1], shift[2]);
     }
 
-    /** Where leg {@code index} begins, in the level's coordinates. */
+    /** Where leg {@code index} begins, in the run's own frame: the body's coordinates on a body, where its blocks and the clicks on them are too. */
     private static Vec3 legStart(ConduitRunEntity run, int index) {
-        var p = run.position();
+        var p = BodySpace.start(run);
         for(int k = 0; k < index; ++k)
             p = p.add(run.segments.get(k).vector());
         return p;
@@ -525,7 +530,7 @@ public class ConduitBenderItem extends Item {
             legs.set(index, new BlockWireEntity.Point(last.direction, last.gridLength - Knockouts.STUB_PX));
             legs.add(new BlockWireEntity.Point(last.direction, Knockouts.STUB_PX));
         }
-        var legStart = run.position();
+        var legStart = BodySpace.start(run);
         for(int k = 0; k < index; ++k)
             legStart = legStart.add(legs.get(k).vector());
         var plan = plan(legs, index, shift, fixStart, fixEnd);
@@ -561,7 +566,7 @@ public class ConduitBenderItem extends Item {
                 player.getInventory().placeItemBackInInventory(new ItemStack(run.getItem(), -delta));
         }
         run.incrementWireCount(delta);
-        var at = legStart.add(applied);
+        var at = BodySpace.world(run, legStart.add(applied));
         run.level().playSound(null, at.x, at.y, at.z, SoundEvents.CHAIN_PLACE, SoundSource.BLOCKS, 0.5f, 1.6f);
         int moved = Math.abs(shift.getX()) + Math.abs(shift.getY()) + Math.abs(shift.getZ());
         player.displayClientMessage(Lang.builder().translate("message.conduit.bend_moved", moved).style(ChatFormatting.GRAY).component(), true);
@@ -683,7 +688,7 @@ public class ConduitBenderItem extends Item {
         var e2 = run.getEndpoint2();
         int color = run.getColor();
         var item = run.getItem();
-        var origin = run.position();
+        var origin = BodySpace.start(run);   // the run's own frame: a cut keeps both halves on its body
         var level = run.level();
         run.discard();
         var first = e1 != null && !(e1 instanceof ImaginaryWireEndpoint)
@@ -694,15 +699,16 @@ public class ConduitBenderItem extends Item {
             second.setEndpoint2(e2);
         first.setColor(color);
         second.setColor(color);
-        first.ride().inherit(run.ride(), level, first.position());
-        second.ride().inherit(run.ride(), level, second.position());
+        first.ride().inheritAt(run.ride(), first.position());
+        second.ride().inheritAt(run.ride(), second.position());
         SubLevelStick.stick(first);
         SubLevelStick.stick(second);
         ((ServerLevel) level).tryAddFreshEntityWithPassengers(first);
         ((ServerLevel) level).tryAddFreshEntityWithPassengers(second);
         ConduitConnection.clear(stack);
         release(stack);
-        level.playSound(null, cutPoint.x, cutPoint.y, cutPoint.z, SoundEvents.CHAIN_BREAK, SoundSource.BLOCKS, 0.6f, 1.2f);
+        var snap = BodySpace.world(second, cutPoint);
+        level.playSound(null, snap.x, snap.y, snap.z, SoundEvents.CHAIN_BREAK, SoundSource.BLOCKS, 0.6f, 1.2f);
         player.displayClientMessage(Lang.builder().translate(conductors.isEmpty() ? "message.conduit.cut_done" : "message.conduit.cut_wires", conductors.size())
                 .style(ChatFormatting.GRAY).component(), true);
         return InteractionResult.SUCCESS;

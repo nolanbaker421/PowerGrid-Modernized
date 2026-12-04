@@ -78,11 +78,13 @@ public final class Cat6Placement {
     /** A laid cable was clicked with the cable item (server side): continue from its nearer free end. */
     public static InteractionResult attach(Cat6BlockWireEntity wire, Player player, ItemStack stack) {
         var level = wire.level();
-        var eye = player.getEyePosition();
-        var hit = wire.raycast(eye, eye.add(player.getLookAngle().scale(PlayerUtilities.getReachDistance(player) + 1)));
+        // In the cable's own frame: on a body its legs are in the body's coordinates, the player's eye in the world's.
+        var eye = BodySpace.local(wire, player.getEyePosition());
+        var far = BodySpace.local(wire, player.getEyePosition().add(player.getLookAngle().scale(PlayerUtilities.getReachDistance(player) + 1)));
+        var hit = wire.raycast(eye, far);
         var reference = hit != null ? hit : eye;
-        var start = wire.position();
-        var end = endPosition(wire);
+        var start = BodySpace.start(wire);
+        var end = BodySpace.end(wire);
         boolean atStart = reference.distanceToSqr(start) < reference.distanceToSqr(end);
 
         if(atStart) {
@@ -288,8 +290,8 @@ public final class Cat6Placement {
             return InteractionResultHolder.fail(null);
         }
 
-        var lastPoint = BodySpace.local(entity1, endPosition(entity1));
-        var targetPoint = BodySpace.local(entity2, entity2.position());
+        var lastPoint = BodySpace.end(entity1);
+        var targetPoint = BodySpace.start(entity2);
         var continueDir = entity1.segments.get(entity1.segments.size() - 1).direction;
         if(!SableUtils.sameSubLevel(level, lastPoint, targetPoint)) {
             message(player, "message.connection_different_bodies", ChatFormatting.RED);
@@ -328,13 +330,6 @@ public final class Cat6Placement {
             return cable;
         message(player, entity == null ? "message.connection_failed" : "message.connection_incorrect_wire_type", ChatFormatting.RED);
         return null;
-    }
-
-    static Vec3 endPosition(BlockWireEntity wire) {
-        var pos = wire.position();
-        for(var segment : wire.segments)
-            pos = pos.add(segment.vector());
-        return pos;
     }
 
     @Nullable

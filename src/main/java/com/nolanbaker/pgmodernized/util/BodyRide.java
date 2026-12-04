@@ -2,7 +2,6 @@ package com.nolanbaker.pgmodernized.util;
 
 import dev.ryanhcode.sable.companion.SableCompanion;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.patryk3211.powergrid.compat.sable.SableUtils;
@@ -57,10 +56,8 @@ public final class BodyRide {
         var world = SableCompanion.INSTANCE.projectOutOfSubLevel(level, origin);
         if(world == null)
             return;
-        if(world.distanceToSqr(entity.position()) > 1e-8) {
-            entity.setPos(world);
-            entity.bakeBoundingBoxes();
-        }
+        if(world.distanceToSqr(entity.position()) > 1e-8)
+            entity.setPos(world);   // the entity's box follows; the legs' boxes are relative to it and stand
         if(!tracked) {
             entity.setOldPosAndRot();
             SableUtils.PROXY.setSubLevelTracking(entity, subLevel);
@@ -100,15 +97,18 @@ public final class BodyRide {
         tracked = false;
     }
 
-    /** A new entity made out of a riding one, flipped or cut, takes the same body: its origin is where it now stands, in the body's coordinates. */
-    public void inherit(BodyRide from, Level level, Vec3 worldPosition) {
+    /** A new entity made out of a riding one, flipped or cut, takes the same body, starting at {@code local}, a point already in the body's coordinates. */
+    public void inheritAt(BodyRide from, Vec3 local) {
         if(disabled || from.origin == null)
             return;
-        var subLevel = SableCompanion.INSTANCE.getContaining(level, from.origin);
-        if(subLevel == null)
-            return;
-        origin = subLevel.logicalPose().transformPositionInverse(worldPosition);
+        origin = local;
         tracked = false;
+    }
+
+    /** The run was slid in its own frame (the bender): its place on the body goes with it, and the next tick puts the entity where the body holds that. */
+    public void shift(Vec3 delta) {
+        if(origin != null)
+            origin = origin.add(delta);
     }
 
     public boolean riding() {

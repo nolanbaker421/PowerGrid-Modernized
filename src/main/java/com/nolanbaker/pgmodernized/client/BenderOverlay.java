@@ -3,6 +3,7 @@ package com.nolanbaker.pgmodernized.client;
 import com.nolanbaker.pgmodernized.conduit.ConduitBenderItem;
 import com.nolanbaker.pgmodernized.conduit.ConduitRunEntity;
 import com.nolanbaker.pgmodernized.conduit.Offsets;
+import com.nolanbaker.pgmodernized.util.BodySpace;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.RenderType;
@@ -47,8 +48,8 @@ public final class BenderOverlay {
                 if(d.legA() == ConduitBenderItem.grabbedDiagonal(stack))
                     heldDiag = d;
             if(heldDiag != null) {
-                mark = ConduitBenderItem.pointOnLeg(grabbed, heldDiag.legA(), heldDiag.pxA());
-                mark2 = ConduitBenderItem.pointOnLeg(grabbed, heldDiag.legB(), heldDiag.pxB());
+                mark = BodySpace.world(grabbed, ConduitBenderItem.pointOnLeg(grabbed, heldDiag.legA(), heldDiag.pxA()));
+                mark2 = BodySpace.world(grabbed, ConduitBenderItem.pointOnLeg(grabbed, heldDiag.legB(), heldDiag.pxB()));
             }
         } else if(grabbed != null && ConduitBenderItem.grabbedOffset(stack) != null) {
             var o = ConduitBenderItem.grabbedOffset(stack);
@@ -67,7 +68,7 @@ public final class BenderOverlay {
             int leg = ConduitBenderItem.grabbedLeg(stack);
             if(leg < grabbed.boundingBoxes.size()) {
                 held = grabbed.legBox(leg);
-                mark = ConduitBenderItem.pointOnLeg(grabbed, leg, ConduitBenderItem.grabbedPx(stack));
+                mark = BodySpace.world(grabbed, ConduitBenderItem.pointOnLeg(grabbed, leg, ConduitBenderItem.grabbedPx(stack)));
                 if(mc.hitResult instanceof BlockHitResult hit && hit.getType() == HitResult.Type.BLOCK) {
                     var shift = ConduitBenderItem.targetShift(grabbed, leg, hit, ConduitBenderItem.standoff(stack));
                     if(shift != null && !shift.equals(Vec3i.ZERO))
@@ -93,7 +94,7 @@ public final class BenderOverlay {
                     double t = ConduitBenderItem.alongDiagonal(run, heldDiag, eye, far);
                     int distA = run.runPixels(heldDiag.legA(), heldDiag.pxA()), distB = run.runPixels(heldDiag.legB(), heldDiag.pxB());
                     var where = ConduitBenderItem.legAtRunPixels(run, (int) Math.round(distA + t * (distB - distA)));
-                    to = ConduitBenderItem.pointOnLeg(run, where[0], where[1]);
+                    to = BodySpace.world(run, ConduitBenderItem.pointOnLeg(run, where[0], where[1]));
                     mark = t <= 0.5 ? mark2 : mark;
                     hover = null;
                 } else if(heldDiag != null && run == grabbed && overDiag == null) {
@@ -101,11 +102,11 @@ public final class BenderOverlay {
                     int at = run.runPixels(leg.index(), px);
                     boolean startEnd = Math.abs(at - run.runPixels(heldDiag.legA(), heldDiag.pxA())) <= Math.abs(at - run.runPixels(heldDiag.legB(), heldDiag.pxB()));
                     var from = startEnd ? mark2 : mark;
-                    var end = ConduitBenderItem.pointOnLeg(run, leg.index(), px);
+                    var end = BodySpace.world(run, ConduitBenderItem.pointOnLeg(run, leg.index(), px));
                     to = end;
                     mark = from;
                 } else if(mark != null && heldDiag == null && run == grabbed && leg.index() != ConduitBenderItem.grabbedLeg(stack))
-                    to = ConduitBenderItem.pointOnLeg(run, leg.index(), ConduitBenderItem.pxAlong(run, leg.index(), leg.point()));
+                    to = BodySpace.world(run, ConduitBenderItem.pointOnLeg(run, leg.index(), ConduitBenderItem.pxAlong(run, leg.index(), leg.point())));
             }
         }
         if(held == null && ghost == null && hover == null && mark == null)

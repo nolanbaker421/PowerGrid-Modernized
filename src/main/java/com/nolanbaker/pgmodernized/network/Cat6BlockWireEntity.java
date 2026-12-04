@@ -2,6 +2,7 @@ package com.nolanbaker.pgmodernized.network;
 
 import net.minecraft.nbt.CompoundTag;
 import com.nolanbaker.pgmodernized.util.BodyRider;
+import com.nolanbaker.pgmodernized.util.BodySpace;
 import com.nolanbaker.pgmodernized.util.BodyRide;
 import com.nolanbaker.pgmodernized.util.SubLevelStick;
 import com.nolanbaker.pgmodernized.registry.ModEntities;
@@ -14,6 +15,9 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
 import org.patryk3211.powergrid.collections.ModdedTags;
 import org.patryk3211.powergrid.electricity.wire.BaseWireEntity;
 import org.patryk3211.powergrid.electricity.wire.BlockWireEntity;
@@ -99,6 +103,42 @@ public class Cat6BlockWireEntity extends BlockWireEntity implements ICat6Cable, 
         link.tick();
     }
 
+    /** On a body the legs are turned with it: the box is their hull as the body holds them. Asked by the entity's constructor before the ride exists. */
+    @Override
+    protected AABB makeBoundingBox() {
+        if(ride == null || !ride.riding() || mainBoundingBox == null)
+            return super.makeBoundingBox();
+        return BodySpace.worldBox(this, mainBoundingBox);
+    }
+
+    /** Power Grid's pick casts its ray in the body's coordinates for an entity on a body: the boxes answer in that frame, from the cable's origin there. */
+    @Override
+    public AABB getDeSabledBB() {
+        return ride.riding() && mainBoundingBox != null ? mainBoundingBox.move(ride.origin()) : super.getDeSabledBB();
+    }
+
+    @Override
+    public @Nullable Vec3 raycast(Vec3 from, Vec3 to) {
+        if(!ride.riding())
+            return super.raycast(from, to);
+        var origin = ride.origin();
+        var start = from.subtract(origin);
+        var end = to.subtract(origin);
+        Vec3 best = null;
+        double bestDistance = Double.MAX_VALUE;
+        for(var box : boundingBoxes) {
+            var clip = box.clip(start, end);
+            if(clip.isEmpty())
+                continue;
+            double d = clip.get().distanceToSqr(start);
+            if(d < bestDistance) {
+                bestDistance = d;
+                best = clip.get().add(origin);
+            }
+        }
+        return best;
+    }
+
     /** Same as Power Grid's flip, but the replacement stays a Cat6 cable. */
     @Override
     public BlockWireEntity flip() {
@@ -108,9 +148,9 @@ public class Cat6BlockWireEntity extends BlockWireEntity implements ICat6Cable, 
         entity.setEndpoint2(getEndpoint1());
         entity.getEntityData().set(TEMPERATURE, getTemperature());
         entity.setColor(getColor());
-        var pos = position();
+        // The new cable starts where this one ends, in this one's own frame: the body's coordinates on a body.
+        var pos = BodySpace.end(this);
         for(var segment : segments) {
-            pos = pos.add(segment.vector());
             if(segment.gridLength > 0)
                 entity.segments.add(0, new Point(segment.direction.getOpposite(), segment.gridLength));
         }
@@ -120,6 +160,7 @@ public class Cat6BlockWireEntity extends BlockWireEntity implements ICat6Cable, 
         entity.setXRot(0);
         entity.setOldPosAndRot();
         entity.reapplyPosition();
+        entity.ride.inheritAt(ride, pos);
         discard();
         SubLevelStick.stick(entity);
         ((ServerLevel) level()).tryAddFreshEntityWithPassengers(entity);

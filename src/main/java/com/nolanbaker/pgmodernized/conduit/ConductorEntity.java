@@ -1,6 +1,7 @@
 package com.nolanbaker.pgmodernized.conduit;
 
 import com.nolanbaker.pgmodernized.util.BodyRider;
+import com.nolanbaker.pgmodernized.util.BodySpace;
 import com.nolanbaker.pgmodernized.util.BodyRide;
 import com.nolanbaker.pgmodernized.util.SubLevelStick;
 import com.nolanbaker.pgmodernized.registry.ModEntities;
@@ -75,6 +76,14 @@ public class ConductorEntity extends BlockWireEntity implements BodyRider {
         return entity;
     }
 
+    /** On a body the legs are turned with it: the box is their hull as the body holds them. Asked by the entity's constructor before the ride exists. */
+    @Override
+    protected net.minecraft.world.phys.AABB makeBoundingBox() {
+        if(ride == null || !ride.riding() || mainBoundingBox == null)
+            return super.makeBoundingBox();
+        return BodySpace.worldBox(this, mainBoundingBox);
+    }
+
     @Override
     protected void defineSynchedData(SynchedEntityData.Builder builder) {
         super.defineSynchedData(builder);
@@ -128,7 +137,7 @@ public class ConductorEntity extends BlockWireEntity implements BodyRider {
             return;
         var end = run.inMySpace(IElectric.getTerminalPos(level(), b.getPos(), b.getTerminal()));
         segments.clear();
-        segments.addAll(run.conductorPath(position(), end));
+        segments.addAll(run.conductorPath(BodySpace.start(this), end));
         bakeBoundingBoxes();
         sendExtraData();
     }

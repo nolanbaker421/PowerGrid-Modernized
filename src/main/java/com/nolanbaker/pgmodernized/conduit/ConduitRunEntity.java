@@ -157,6 +157,46 @@ public class ConduitRunEntity extends BlockWireEntity implements BodyRider {
                 boundingBoxes.set(d.legA(), boundingBoxes.get(d.legA()).minmax(envelope));
         }
     }
+    /**
+     * On a body the legs are turned with it: the entity's box is the hull of them as the body
+     * holds them, so the vanilla pick and the lookups around a knockout find the run where it is
+     * seen. Asked by the entity's constructor before the ride exists.
+     */
+    @Override
+    protected AABB makeBoundingBox() {
+        if(ride == null || !ride.riding() || mainBoundingBox == null)
+            return super.makeBoundingBox();
+        return BodySpace.worldBox(this, mainBoundingBox);
+    }
+
+    /** Power Grid's pick casts its ray in the body's coordinates for an entity on a body: the boxes answer in that frame, from the run's origin there. */
+    @Override
+    public AABB getDeSabledBB() {
+        return ride.riding() && mainBoundingBox != null ? mainBoundingBox.move(ride.origin()) : super.getDeSabledBB();
+    }
+
+    @Override
+    public @Nullable Vec3 raycast(Vec3 from, Vec3 to) {
+        if(!ride.riding())
+            return super.raycast(from, to);
+        var origin = ride.origin();
+        var start = from.subtract(origin);
+        var end = to.subtract(origin);
+        Vec3 best = null;
+        double bestDistance = Double.MAX_VALUE;
+        for(var box : boundingBoxes) {
+            var clip = box.clip(start, end);
+            if(clip.isEmpty())
+                continue;
+            double d = clip.get().distanceToSqr(start);
+            if(d < bestDistance) {
+                bestDistance = d;
+                best = clip.get().add(origin);
+            }
+        }
+        return best;
+    }
+
     public ConduitRunEntity(EntityType<?> type, Level level) {
         super(type, level);
     }
@@ -363,11 +403,9 @@ public class ConduitRunEntity extends BlockWireEntity implements BodyRider {
         return (e1.getPos().equals(a) && e2.getPos().equals(b)) || (e1.getPos().equals(b) && e2.getPos().equals(a));
     }
 
+    /** Where the legs end, in the run's own frame: the body's coordinates when it rides one. */
     private Vec3 endPosition() {
-        var pos = position();
-        for(var segment : segments)
-            pos = pos.add(segment.vector());
-        return pos;
+        return BodySpace.end(this);
     }
 
     // ------------------------------------------------------------------ pulled wires
@@ -622,16 +660,17 @@ public class ConduitRunEntity extends BlockWireEntity implements BodyRider {
         return true;
     }
 
-    /** A leg hit by a look ray, and where. */
+    /** A leg hit by a look ray, and where, in the run's own frame: the body's coordinates on a body, as the bender works. */
     public record Hit(int index, Vec3 point) {}
 
-    /** The leg under a look ray from {@code from} to {@code to}, nearest first, or null. Works on both sides. */
+    /** The leg under a look ray from {@code from} to {@code to} in the level's coordinates, nearest first, or null. Works on both sides. */
     @Nullable
     public Hit segmentAt(Vec3 from, Vec3 to) {
-        // Power Grid keeps the legs' boxes relative to the run; the ray comes in the level's coordinates.
-        var origin = position();
-        var start = from.subtract(origin);
-        var end = to.subtract(origin);
+        // Power Grid keeps the legs' boxes relative to the run, in the run's own frame; the ray
+        // comes in the level's coordinates, which on a body are not that frame.
+        var origin = BodySpace.start(this);
+        var start = BodySpace.local(this, from).subtract(origin);
+        var end = BodySpace.local(this, to).subtract(origin);
         Hit best = null;
         double bestDistance = Double.MAX_VALUE;
         for(int i = 0; i < boundingBoxes.size() && i < segments.size(); ++i) {
@@ -663,7 +702,15 @@ public class ConduitRunEntity extends BlockWireEntity implements BodyRider {
         segments.addAll(result.points());
         var shift = result.startShift();
         if(!shift.equals(Vec3i.ZERO)) {
-            var p = position().add(shift.getX() / 16.0, shift.getY() / 16.0, shift.getZ() / 16.0);
+            var delta = new Vec3(shift.getX() / 16.0, shift.getY() / 16.0, shift.getZ() / 16.0);
+            Vec3 p;
+            if(ride.riding()) {
+                // The shift is in the body's frame: the run's place on the body moves, and the entity goes where the body holds that.
+                ride.shift(delta);
+                p = BodySpace.world(this, ride.origin());
+            } else {
+                p = position().add(delta);
+            }
             setPosRaw(p.x, p.y, p.z);
             setOldPosAndRot();
             reapplyPosition();
@@ -756,7 +803,8 @@ public class ConduitRunEntity extends BlockWireEntity implements BodyRider {
 
     protected List<Point> conductorPath(Vec3 start, Vec3 end) {
         var path = new ArrayList<Point>();
-        path.addAll(manhattan(start, position()));
+        // In the run's own frame: on a body the landings and the legs are in the body's coordinates, the entity's position is not.
+        path.addAll(manhattan(start, BodySpace.start(this)));
         for(var segment : segments)
             path.add(new Point(segment.direction, segment.gridLength));
         path.addAll(manhattan(endPosition(), end));
@@ -835,9 +883,9 @@ public class ConduitRunEntity extends BlockWireEntity implements BodyRider {
         entity.setEndpoint2(getEndpoint1());
         entity.getEntityData().set(TEMPERATURE, getTemperature());
         entity.setColor(getColor());
-        var pos = position();
+        // The new run starts where this one ends, in this one's own frame: the body's coordinates on a body.
+        var pos = BodySpace.end(this);
         for(var segment : segments) {
-            pos = pos.add(segment.vector());
             if(segment.gridLength > 0)
                 entity.segments.add(0, new Point(segment.direction.getOpposite(), segment.gridLength));
         }
@@ -856,7 +904,7 @@ public class ConduitRunEntity extends BlockWireEntity implements BodyRider {
         entity.setXRot(0);
         entity.setOldPosAndRot();
         entity.reapplyPosition();
-        entity.ride.inherit(ride, level(), entity.position());
+        entity.ride.inheritAt(ride, pos);
         discard();
         SubLevelStick.stick(entity);
         ((ServerLevel) level()).tryAddFreshEntityWithPassengers(entity);

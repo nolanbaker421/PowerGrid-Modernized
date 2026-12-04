@@ -4,6 +4,37 @@ Every release of PowerGrid: Modernized, newest first. Versions follow the jar na
 `powergrid-modernized-mc1.21.1-<version>.jar`. The user guide in `docs/USER_GUIDE.md` describes
 each feature in full; this file says what changed and when.
 
+## 0.118.4 — 2026-12-03
+
+### Fixed
+- Conduit routed aboard a Sable ship, second pass at GitHub #10. A run on a ship stands at the
+  world position the ship holds it at but keeps its legs in the ship's own frame, and the open
+  end of such a run was located as its world position plus its legs, which is right only while
+  the ship still lies exactly as its plot does. Once the ship had tilted or turned, every click
+  that went on from a run's end (a route laid wall by wall, a run finished on a knockout, two
+  runs joined, a run picked up at its end) started from a point off the wall or inside it, so
+  the tracer found no path or laid the next piece from the wrong place, and the preview showed
+  the same. Ends are now found in the ship's frame, from where the run was laid there.
+  - Flipping or sliding a run with the bender keeps its place on the ship; it was set down at
+    the wrong spot, or put back by the next tick.
+  - A conductor pulled through a run aboard was routed from its landing to the run's world
+    position, a path across the whole map, so its hit box spanned the map and every entity
+    lookup in the level had it to consider. It is routed in the ship's frame now.
+  - A run's hit box aboard is the hull of its legs as the ship holds them, so a run on a turned
+    ship is clicked where it is seen and found by the lookups around a knockout; Power Grid's
+    own pick, which casts in the ship's frame, is answered in that frame.
+  - A run aboard takes its light, and a concealed run its exposed stretches, from the ship's
+    own blocks rather than from whatever lies in the world beneath it.
+  - The bender's leg picking, grabbing, sliding, diagonals and cuts work in the ship's frame,
+    where the clicks on the ship's blocks already are; a cut keeps both halves on the ship. Its
+    outlines are still drawn as axis-aligned boxes, which fit only while the ship lies as its
+    plot does.
+  - A carried run no longer rebakes its leg boxes every tick on a moving ship.
+  Needs testing on a ship that has moved since assembly (sailed, tilted, turned): a run from a
+  knockout along two walls to another knockout, click by click, with the preview watched; two
+  open runs joined end to end; a run grabbed, slid, cut and flipped with the bender; wire
+  pulled through a run laid aboard, and the splice editor of both boxes.
+
 ## 0.118.3 — 2026-12-01
 
 ### Fixed
