@@ -78,11 +78,11 @@ public final class Cat6Placement {
     /** A laid cable was clicked with the cable item (server side): continue from its nearer free end. */
     public static InteractionResult attach(Cat6BlockWireEntity wire, Player player, ItemStack stack) {
         var level = wire.level();
-        // In the cable's own frame: on a body its legs are in the body's coordinates, the player's eye in the world's.
-        var eye = BodySpace.local(wire, player.getEyePosition());
-        var far = BodySpace.local(wire, player.getEyePosition().add(player.getLookAngle().scale(PlayerUtilities.getReachDistance(player) + 1)));
+        // The look ray is cast in the level's coordinates; the nearer end is judged in the cable's own frame, where its legs are.
+        var eye = player.getEyePosition();
+        var far = eye.add(player.getLookAngle().scale(PlayerUtilities.getReachDistance(player) + 1));
         var hit = wire.raycast(eye, far);
-        var reference = hit != null ? hit : eye;
+        var reference = BodySpace.local(wire, hit != null ? hit : eye);
         var start = BodySpace.start(wire);
         var end = BodySpace.end(wire);
         boolean atStart = reference.distanceToSqr(start) < reference.distanceToSqr(end);

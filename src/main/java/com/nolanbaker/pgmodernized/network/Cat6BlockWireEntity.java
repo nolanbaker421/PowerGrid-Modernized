@@ -111,19 +111,18 @@ public class Cat6BlockWireEntity extends BlockWireEntity implements ICat6Cable, 
         return BodySpace.worldBox(this, mainBoundingBox);
     }
 
-    /** Power Grid's pick casts its ray in the body's coordinates for an entity on a body: the boxes answer in that frame, from the cable's origin there. */
-    @Override
-    public AABB getDeSabledBB() {
-        return ride.riding() && mainBoundingBox != null ? mainBoundingBox.move(ride.origin()) : super.getDeSabledBB();
-    }
-
+    /**
+     * Power Grid's pick, the only thing that picks a block wire, casts in the level's coordinates
+     * for an entity standing in the world and wants the point back in them: the legs are met in
+     * the body's frame and the point brought back out.
+     */
     @Override
     public @Nullable Vec3 raycast(Vec3 from, Vec3 to) {
         if(!ride.riding())
             return super.raycast(from, to);
         var origin = ride.origin();
-        var start = from.subtract(origin);
-        var end = to.subtract(origin);
+        var start = BodySpace.local(this, from).subtract(origin);
+        var end = BodySpace.local(this, to).subtract(origin);
         Vec3 best = null;
         double bestDistance = Double.MAX_VALUE;
         for(var box : boundingBoxes) {
@@ -136,7 +135,7 @@ public class Cat6BlockWireEntity extends BlockWireEntity implements ICat6Cable, 
                 best = clip.get().add(origin);
             }
         }
-        return best;
+        return best == null ? null : BodySpace.world(this, best);
     }
 
     /** Same as Power Grid's flip, but the replacement stays a Cat6 cable. */

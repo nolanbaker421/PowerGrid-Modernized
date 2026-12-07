@@ -4,6 +4,29 @@ Every release of PowerGrid: Modernized, newest first. Versions follow the jar na
 `powergrid-modernized-mc1.21.1-<version>.jar`. The user guide in `docs/USER_GUIDE.md` describes
 each feature in full; this file says what changed and when.
 
+## 0.118.5 — 2026-12-06
+
+### Fixed
+- Conduit aboard a Sable ship could not be clicked at all in 0.118.4 (GitHub #10): no wire
+  pulled, no cutters, no bender. The game's own ray never picks a Power Grid block wire; Power
+  Grid's pick does, and for a run standing in the world it casts in the world's coordinates from
+  the entity's box and wants the point back in them. 0.118.4 answered that pick in the ship's
+  frame, which it never asks in, so no run aboard was ever hit. It is answered in the world
+  again, with the legs met in the ship's frame and the point brought back out, so a run on a
+  turned ship is clicked where it is seen.
+- The splice editor no longer outgrows the window. With enough runs landed on a cabinet or a
+  panel, the hub columns made the panel taller than the screen and it ran off the top and the
+  bottom; aboard a ship this first showed in 0.118.3, when the editor began finding the runs
+  there. The panel now stops at the window's edge and the gutters, hub columns and centre scroll
+  between the title and the hint, with a scrollbar at the right. The editor also waits a second
+  for its box to reach the client before closing, instead of closing at once when the box lags
+  the click aboard.
+  Needs testing aboard an assembled ship, turned since assembly if possible: wire pulled through
+  a run laid aboard, cutters and the bender on it, a run continued from its end; a cabinet or
+  panel with enough runs landed that the editor scrolls, and the "List view" link and the hint
+  staying put while it does; whether a panel aboard still takes several clicks to open its
+  editor, and what each click that fails does instead.
+
 ## 0.118.4 — 2026-12-03
 
 ### Fixed

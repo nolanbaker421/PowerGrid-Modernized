@@ -159,8 +159,9 @@ public class ConduitRunEntity extends BlockWireEntity implements BodyRider {
     }
     /**
      * On a body the legs are turned with it: the entity's box is the hull of them as the body
-     * holds them, so the vanilla pick and the lookups around a knockout find the run where it is
-     * seen. Asked by the entity's constructor before the ride exists.
+     * holds them, so Power Grid's pick, which starts from the box, and the lookups around a
+     * knockout find the run where it is seen. Asked by the entity's constructor before the ride
+     * exists.
      */
     @Override
     protected AABB makeBoundingBox() {
@@ -169,32 +170,20 @@ public class ConduitRunEntity extends BlockWireEntity implements BodyRider {
         return BodySpace.worldBox(this, mainBoundingBox);
     }
 
-    /** Power Grid's pick casts its ray in the body's coordinates for an entity on a body: the boxes answer in that frame, from the run's origin there. */
-    @Override
-    public AABB getDeSabledBB() {
-        return ride.riding() && mainBoundingBox != null ? mainBoundingBox.move(ride.origin()) : super.getDeSabledBB();
-    }
-
+    /**
+     * Power Grid's pick is the only thing that picks a block wire (the game's own ray skips them).
+     * For an entity standing in the world, as a carried run does, it casts in the level's
+     * coordinates from the entity's box and wants the point back in them; Power Grid's own answer
+     * is the position plus the legs, right only while the body lies as its plot does. The legs
+     * are met in the body's frame and the point brought back out. (0.118.4 answered in the
+     * body's frame, which that pick never asks in, so no run aboard could be clicked at all.)
+     */
     @Override
     public @Nullable Vec3 raycast(Vec3 from, Vec3 to) {
         if(!ride.riding())
             return super.raycast(from, to);
-        var origin = ride.origin();
-        var start = from.subtract(origin);
-        var end = to.subtract(origin);
-        Vec3 best = null;
-        double bestDistance = Double.MAX_VALUE;
-        for(var box : boundingBoxes) {
-            var clip = box.clip(start, end);
-            if(clip.isEmpty())
-                continue;
-            double d = clip.get().distanceToSqr(start);
-            if(d < bestDistance) {
-                bestDistance = d;
-                best = clip.get().add(origin);
-            }
-        }
-        return best;
+        var hit = segmentAt(from, to);
+        return hit == null ? null : BodySpace.world(this, hit.point());
     }
 
     public ConduitRunEntity(EntityType<?> type, Level level) {

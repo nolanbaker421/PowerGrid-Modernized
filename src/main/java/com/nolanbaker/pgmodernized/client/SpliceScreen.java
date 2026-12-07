@@ -159,7 +159,11 @@ public class SpliceScreen extends Screen {
     @Nullable
     private Header listLink;
     private int selected = -1;
-    private int scroll;
+    private int scroll, scrollMax;
+    /** The scrolling part of the panel, between the title block and the hint: the gutters, the hub columns and the centre. */
+    private int regionTop, regionBottom;
+    /** Frames the host has been missing: a box aboard a ship can be a moment behind the click on the client. */
+    private int missing;
     private long layoutKey = -1, splicesKey = -1;
 
     public SpliceScreen(BlockPos pos) {
@@ -257,12 +261,17 @@ public class SpliceScreen extends Screen {
 
         int contentH = Math.max(Math.max(hubsHeight(host, left), hubsHeight(host, right)), centre.h);
         panelW = Math.max(PADDING * 2 + HUB_W * 2 + DUCT_W * 2 + centre.w, PADDING * 2 + readingsWidth);
-        panelH = PADDING * 2 + TITLE_H + headerHeight + GUTTER_H + contentH + GUTTER_H + HINT_H;
+        // The panel never outgrows the window: what does not fit scrolls between the title and the hint.
+        int fullH = PADDING * 2 + TITLE_H + headerHeight + GUTTER_H + contentH + GUTTER_H + HINT_H;
+        panelH = Math.min(height - 8, fullH);
         panelX = (width - panelW) / 2;
         panelY = Math.max(4, (height - panelH) / 2);
-        scroll = Math.max(0, Math.min(scroll, panelH + 8 - height));
+        scrollMax = fullH - panelH;
+        scroll = Math.max(0, Math.min(scroll, scrollMax));
 
         gutterTopY = panelY + PADDING + TITLE_H + headerHeight;
+        regionTop = gutterTopY;
+        regionBottom = panelY + panelH - PADDING - HINT_H;
         contentTop = gutterTopY + GUTTER_H;
         contentBottom = contentTop + contentH;
         gutterBottomY = contentBottom;
@@ -984,18 +993,19 @@ public class SpliceScreen extends Screen {
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         var host = host();
         if(host == null) {
-            onClose();
+            // A box aboard a ship can be a moment behind the click on the client: wait a second before giving up.
+            if(++missing > 60)
+                onClose();
             return;
         }
+        missing = 0;
         if(layoutKey != layoutKey(host))
             layout(host);
         if(splicesKey != splicesKey(host))
             route(host);
         super.render(graphics, mouseX, mouseY, partialTick);
-        int my = mouseY + scroll;
+        int my = scrolledY(mouseY);
 
-        graphics.pose().pushPose();
-        graphics.pose().translate(0, -scroll, 0);
         graphics.fill(panelX, panelY, panelX + panelW, panelY + panelH, PANEL_BG);
         graphics.renderOutline(panelX, panelY, panelW, panelH, PANEL_BORDER);
         graphics.drawString(font, title, panelX + PADDING, panelY + PADDING, TEXT);
@@ -1006,13 +1016,26 @@ public class SpliceScreen extends Screen {
                 ry += 10;
             }
         }
+        if(listLink != null)
+            graphics.drawString(font, listLink.label, listLink.x, listLink.y, listLink.contains(mouseX, mouseY) ? LINE : 0xFF6FD3E8, false);
+        var hint = Component.translatable(selected < 0 ? "powergrid.gui.splice.hint_pick" : "powergrid.gui.splice.hint_second");
+        graphics.drawString(font, hint, panelX + PADDING, panelY + panelH - PADDING - 8, DIM);
+        if(scrollMax > 0) {
+            int track = regionBottom - regionTop, thumb = Math.max(10, track * track / (track + scrollMax));
+            int thumbY = regionTop + (track - thumb) * scroll / scrollMax;
+            graphics.fill(panelX + panelW - 5, regionTop, panelX + panelW - 2, regionBottom, 0xFF303034);
+            graphics.fill(panelX + panelW - 5, thumbY, panelX + panelW - 2, thumbY + thumb, 0xFF8A8A92);
+        }
+
+        // The gutters, the hub columns and the centre scroll together between the title and the hint.
+        graphics.enableScissor(panelX, regionTop, panelX + panelW, regionBottom);
+        graphics.pose().pushPose();
+        graphics.pose().translate(0, -scroll, 0);
         // Ducts and raceways: the ways the wires run in.
         graphics.fill(ductLX, gutterTopY, ductLX + DUCT_W, gutterBottomY + GUTTER_H, DUCT_FILL);
         graphics.fill(ductRX, gutterTopY, ductRX + DUCT_W, gutterBottomY + GUTTER_H, DUCT_FILL);
         for(int ry : racewayY)
             graphics.fill(ductLX, ry, ductRX + DUCT_W, ry + GUTTER_H, DUCT_FILL);
-        if(listLink != null)
-            graphics.drawString(font, listLink.label, listLink.x, listLink.y, listLink.contains(mouseX, my) ? LINE : 0xFF6FD3E8, false);
 
         for(var box : boxes) {
             graphics.fill(box.x, box.y, box.x + box.w, box.y + box.h, box.fill);
@@ -1114,9 +1137,8 @@ public class SpliceScreen extends Screen {
                 graphics.renderOutline(pin.x - 2, pin.y - 2, pin.w + 4, pin.h + 4, outline);
         }
 
-        var hint = Component.translatable(selected < 0 ? "powergrid.gui.splice.hint_pick" : "powergrid.gui.splice.hint_second");
-        graphics.drawString(font, hint, panelX + PADDING, panelY + panelH - PADDING - 8, DIM);
         graphics.pose().popPose();
+        graphics.disableScissor();
 
         for(var pin : pins) {
             if(pin.contains(mouseX, my)) {
@@ -1181,7 +1203,7 @@ public class SpliceScreen extends Screen {
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        double my = mouseY + scroll;
+        double my = scrolledY(mouseY);
         if(button == 0) {
             for(var pin : pins) {
                 if(!pin.contains(mouseX, my))
@@ -1205,7 +1227,7 @@ public class SpliceScreen extends Screen {
                     return true;
                 }
             }
-            if(listLink != null && listLink.contains(mouseX, my)) {
+            if(listLink != null && listLink.contains(mouseX, mouseY)) {
                 ControlsCabinetScreen.forgetFocus();
                 Minecraft.getInstance().setScreen(new ControlsCabinetScreen(pos));
                 return true;
@@ -1236,12 +1258,16 @@ public class SpliceScreen extends Screen {
         return super.mouseClicked(mouseX, mouseY, button);
     }
 
+    /** The mouse's y in the scrolled content, or one far off it while the mouse is outside the scrolling part of the panel. */
+    private int scrolledY(double mouseY) {
+        return mouseY >= regionTop && mouseY < regionBottom ? (int) mouseY + scroll : Integer.MIN_VALUE / 2;
+    }
+
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
-        int max = Math.max(0, panelH + 8 - height);
-        if(max == 0)
+        if(scrollMax <= 0)
             return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
-        scroll = (int) Math.max(0, Math.min(max, scroll - scrollY * 14));
+        scroll = (int) Math.max(0, Math.min(scrollMax, scroll - scrollY * 14));
         return true;
     }
 

@@ -499,11 +499,11 @@ public final class ConduitPlacement {
             message(player, "message.connection_incorrect_wire_type", ChatFormatting.RED);
             return InteractionResult.FAIL;
         }
-        // In the run's own frame: on a body its legs are in the body's coordinates, the player's eye in the world's.
-        var eye = BodySpace.local(run, player.getEyePosition());
-        var far = BodySpace.local(run, player.getEyePosition().add(player.getLookAngle().scale(PlayerUtilities.getReachDistance(player) + 1)));
-        var hit = run.raycast(eye, far);
-        var reference = hit != null ? hit : eye;
+        // The look ray is cast in the level's coordinates; the nearer end is judged in the run's own frame, where its legs are.
+        var eye = player.getEyePosition();
+        var far = eye.add(player.getLookAngle().scale(PlayerUtilities.getReachDistance(player) + 1));
+        var hit = run.segmentAt(eye, far);
+        var reference = hit != null ? hit.point() : BodySpace.local(run, eye);
         var start = BodySpace.start(run);
         var end = BodySpace.end(run);
         boolean atStart = reference.distanceToSqr(start) < reference.distanceToSqr(end);
