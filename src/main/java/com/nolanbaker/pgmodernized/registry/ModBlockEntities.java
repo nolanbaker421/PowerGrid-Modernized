@@ -44,6 +44,7 @@ import com.nolanbaker.pgmodernized.client.SwitchgearRenderer;
 import com.nolanbaker.pgmodernized.device.breaker.SwitchgearBlockEntity;
 import com.nolanbaker.pgmodernized.conduit.ConduitBoxBlockEntity;
 import com.nolanbaker.pgmodernized.conduit.ConduitSocketBlockEntity;
+import com.nolanbaker.pgmodernized.conduit.ConduitTerminalBlockEntity;
 import com.nolanbaker.pgmodernized.device.analogio.AnalogIOBlockEntity;
 import com.nolanbaker.pgmodernized.device.breaker.BreakerPanelBlockEntity;
 import com.nolanbaker.pgmodernized.device.ctcabinet.CtCabinetBlockEntity;
@@ -133,6 +134,11 @@ public class ModBlockEntities {
     public static final BlockEntityEntry<ConduitSocketBlockEntity> CONDUIT_SOCKET =
             REGISTRATE.blockEntity("conduit_socket", ConduitSocketBlockEntity::new)
                     .validBlock(ModBlocks.CONDUIT_SOCKET)
+                    .register();
+
+    public static final BlockEntityEntry<ConduitTerminalBlockEntity> CONDUIT_TERMINAL =
+            REGISTRATE.blockEntity("conduit_terminal_block", ConduitTerminalBlockEntity::new)
+                    .validBlock(ModBlocks.CONDUIT_TERMINAL)
                     .register();
 
     public static final BlockEntityEntry<com.nolanbaker.pgmodernized.conduit.trough.WireTroughBlockEntity> WIRE_TROUGH =

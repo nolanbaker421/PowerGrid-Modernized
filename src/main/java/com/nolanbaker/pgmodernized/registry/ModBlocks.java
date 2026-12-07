@@ -43,6 +43,7 @@ import com.nolanbaker.pgmodernized.conduit.DisconnectBlock;
 import com.nolanbaker.pgmodernized.conduit.CeilingConduitBoxBlock;
 import com.nolanbaker.pgmodernized.conduit.ConduitBoxBlock;
 import com.nolanbaker.pgmodernized.conduit.ConduitSocketBlock;
+import com.nolanbaker.pgmodernized.conduit.ConduitTerminalBlock;
 import com.nolanbaker.pgmodernized.device.analogio.AnalogIOBlock;
 import com.nolanbaker.pgmodernized.device.breaker.BreakerPanelBlock;
 import com.nolanbaker.pgmodernized.device.breaker.PanelSpec;
@@ -606,6 +607,18 @@ public class ModBlocks {
             .properties(p -> p.noOcclusion())
             .transform(pickaxeOnly())
             .lang("Conduit Socket")
+            .item()
+                .model(NonNullBiConsumer.noop())
+                .build()
+            .register();
+
+    /** Ends one run in four studs for hanging wire; Power Grid's wire connector for conduit. */
+    public static final BlockEntry<ConduitTerminalBlock> CONDUIT_TERMINAL = REGISTRATE.block("conduit_terminal_block", ConduitTerminalBlock::new)
+            .blockstate(NonNullBiConsumer.noop())
+            .initialProperties(SharedProperties::softMetal)
+            .properties(p -> p.noOcclusion())
+            .transform(pickaxeOnly())
+            .lang("Conduit Terminal Block")
             .item()
                 .model(NonNullBiConsumer.noop())
                 .build()

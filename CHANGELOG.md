@@ -4,6 +4,20 @@ Every release of PowerGrid: Modernized, newest first. Versions follow the jar na
 `powergrid-modernized-mc1.21.1-<version>.jar`. The user guide in `docs/USER_GUIDE.md` describes
 each feature in full; this file says what changed and when.
 
+## 0.119.0 — 2026-12-06
+
+### Added
+- **Conduit Terminal Block**: Power Grid's Wire Connector for the end of a conduit run. The
+  Conduit Socket's 6 x 6 x 3 fitting with a knockout on one edge and four studs, L1, L2, L3 and
+  N, on its face. The first four wires pulled through the run land on the studs by themselves,
+  ordinary Power Grid wire lands on the studs from the room, and an empty hand opens the splice
+  editor to move the landings. Mounts on any face and turns four ways with the wrench, like the
+  socket and the RF connector. Crafted from a Power Grid Wire Connector between two iron nuggets
+  with a nugget below.
+  Needs testing: a run into the knockout with four wires pulled lands them on L1, L2, L3, N and
+  hanging wire from a stud reaches a lamp or a panel lug; the studs are clickable on every
+  mounting face and turn; the item model and the recipe show in JEI.
+
 ## 0.118.6 — 2026-12-06
 
 ### Changed

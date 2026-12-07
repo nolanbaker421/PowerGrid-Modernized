@@ -63,6 +63,7 @@ regular build.
 | Conduit 1/2", 3/4", 1" | Empty raceway, laid along surfaces, that wire is pulled through |
 | Conduit Box | Small wall box: ends and splices conduit runs; takes a blank, node, light socket or receptacle cover plate |
 | Conduit Socket | Tiny fitting that turns the end of a conduit into a cord socket |
+| Conduit Terminal Block | The same fitting with four studs on its face: a run ends here and leaves as hanging wire |
 | Blank, Node, Light Socket, Receptacle Cover | Cover plates for a conduit box: closed, twelve terminals, a lamp, a cord socket |
 | Panel Cover | A door for any breaker panel |
 | Switchgear Cell | Cabinet with a 3 x 3 grid of slots for bus bars, neutral and ground bars, lug blocks, breakers, fuse sets, switch units, contactors, combination starters and metering units |
@@ -295,6 +296,17 @@ copper cord plugs into it with one click, then splits onto the machine as usual.
 with an empty hand to unplug the cord, or, with no cord in it, to open the splice editor for its two
 knockouts. Place it with the clicked face as its back; wrench its face to
 turn the hub to any of the four directions. There is nothing to splice.
+
+### Conduit Terminal Block
+
+The Conduit Socket's box with **four studs, L1, L2, L3 and N**, on its face instead of a cord
+socket: Power Grid's Wire Connector for the end of a run. Run conduit into the knockout and pull
+wire through: the first four wires land on the studs by themselves, in that order, and ordinary
+Power Grid wire lands on the studs from the room, so a run that ends here carries on as hanging
+wire to whatever the wire reaches. An empty hand opens the splice editor to move the landings; the
+studs and the knockout's conductors are its points. Mounts on any face; wrench the face to turn
+the knockout to any of the four directions. Recipe: a Power Grid Wire Connector between two iron
+nuggets, a nugget below.
 
 ### Pull Box
 
