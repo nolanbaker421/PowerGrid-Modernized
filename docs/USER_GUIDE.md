@@ -2347,7 +2347,10 @@ the door off again once its cells are empty.
 
   Ctrl+wheel or the - and + buttons zoom the canvas out for the whole picture and back in.
 
-  **Scan.** The Scan button lists everything the PLC can reach, in two sections. The controls
+  **Scan.** The Scan button lists everything the PLC can reach, in two sections. Each device is
+  one line, closed until you click it, so a big plant reads as a list of names; the search box at
+  the top narrows the list to the devices, tags and methods whose text contains what you type and
+  opens the matches. The controls
   network first: every station with the `B<station>.<cell>` tag of each door device, every
   redstone port with its `RS<n>` and `RI<n>`, the fire alarm panel with `FA`, its zones and
   every addressed device, each drive with the VFD module that runs it and that module's

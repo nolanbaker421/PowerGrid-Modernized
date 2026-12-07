@@ -4,6 +4,18 @@ Every release of PowerGrid: Modernized, newest first. Versions follow the jar na
 `powergrid-modernized-mc1.21.1-<version>.jar`. The user guide in `docs/USER_GUIDE.md` describes
 each feature in full; this file says what changed and when.
 
+## 0.124.0 — 2026-12-06
+
+### Changed
+- **PLC Scan: search and collapsed devices.** Every device in the scan is now one header line,
+  closed until clicked, so a plant with many stations and devices reads as a list of names; click
+  a name to show its tags or methods, click again to close it. A search box at the top narrows
+  the list to the devices, tags and methods whose text contains what is typed and opens the
+  matches, so typing `RS` shows every redstone port's tags and `getVoltage` every meter's method.
+  Needs testing: devices start closed and open on click; typing in the box filters live and the
+  list refresh every second keeps the open ones open; clicking a tag or method in a search result
+  still drops the block.
+
 ## 0.123.0 — 2026-12-06
 
 ### Changed
