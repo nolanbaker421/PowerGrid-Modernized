@@ -41,6 +41,28 @@ public class ControlsCabinetRenderer extends SafeBlockEntityRenderer<ControlsCab
             interior(be, ms, buffer, light);
         if(be.hasCover())
             door(be, ms, buffer, light);
+        jackLabels(ms, buffer, light);
+        ms.popPose();
+    }
+
+    private static final float JACK_TEXT = 1 / 176f;
+    private static final int JACK_TEXT_COLOR = 0xF0F0F0;
+
+    /**
+     * The two jacks' names, lettered on the side faces just above them: PC on the viewer's left
+     * (+x), the cabinet's own network, and CONTROLS on the right, the PLC's external port. The
+     * faces look along x, so the north-frame text is turned a quarter to face out of each.
+     */
+    private static void jackLabels(PoseStack ms, MultiBufferSource buffer, int light) {
+        ms.pushPose();
+        ms.translate(14.05 / 16, 10 / 16.0, 13.4 / 16);
+        ms.mulPose(Axis.YP.rotationDegrees(-90));
+        DeviceDraw.text(ms, buffer, light, "PC", 0, 0, 0, JACK_TEXT, JACK_TEXT_COLOR, false, 0.5);
+        ms.popPose();
+        ms.pushPose();
+        ms.translate(1.95 / 16, 10 / 16.0, 13.4 / 16);
+        ms.mulPose(Axis.YP.rotationDegrees(90));
+        DeviceDraw.text(ms, buffer, light, "CONTROLS", 0, 0, 0, JACK_TEXT, JACK_TEXT_COLOR, false, 0.5);
         ms.popPose();
     }
 

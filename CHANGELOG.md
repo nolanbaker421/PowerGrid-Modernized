@@ -4,6 +4,16 @@ Every release of PowerGrid: Modernized, newest first. Versions follow the jar na
 `powergrid-modernized-mc1.21.1-<version>.jar`. The user guide in `docs/USER_GUIDE.md` describes
 each feature in full; this file says what changed and when.
 
+## 0.118.6 — 2026-12-06
+
+### Changed
+- The Controls Cabinet's two network jacks are labelled. Aimed at with a cable, the left one
+  reads "PC Connection" (the cabinet's own network, where computers see it) and the right one
+  "Controls Connection" (the PLC's external port) instead of both saying "Network Jack", and the
+  cabinet carries the lettering PC and CONTROLS on its sides just above each jack.
+  Needs testing: the lettering sits on the side faces between the jack and the knockout above it
+  on all four facings, reads the right way round, and is on the matching side of the hover name.
+
 ## 0.118.5 — 2026-12-06
 
 ### Fixed

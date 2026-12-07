@@ -31,6 +31,8 @@
   "entity.powergrid_modernized.cat6_cable": "Cat6 Cable",
   "entity.powergrid_modernized.cat6_block_cable": "Cat6 Cable",
   "powergrid.generic.network_jack": "Network Jack",
+  "powergrid.controls.jack_pc": "PC Connection",
+  "powergrid.controls.jack_controls": "Controls Connection",
   "powergrid.message.cat6_only": "Only a Cat6 cable fits this jack",
   "powergrid.message.cat6_needs_jack": "Cat6 cables only plug into network jacks",
   "powergrid.message.cat6_no_junction": "Cat6 cables cannot branch, continue from a free end",

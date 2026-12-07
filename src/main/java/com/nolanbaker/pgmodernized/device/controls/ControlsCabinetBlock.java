@@ -45,8 +45,9 @@ import com.nolanbaker.pgmodernized.conduit.ConductorColors;
  * onto the rails (power supply, inputs, outputs, relays, the relay-panel devices); buttons,
  * switches, lights and a display mount in the door's cells and are wired to the modules'
  * channels in the cabinet's screen. Line and neutral feed the power supply through the knockouts
- * and the splice editor; the relay modules' contacts are on the same terminals. One Cat6 jack
- * puts the whole cabinet on the computer network.
+ * and the splice editor; the relay modules' contacts are on the same terminals. Two Cat6 jacks,
+ * lettered on the sides above them: PC, which puts the whole cabinet on the computer network,
+ * and CONTROLS, the PLC's external port.
  * <p>
  * North frame like the CT cabinet: enclosure against the south wall, front facing north, +x on the
  * viewer's left. Twelve knockouts: four top, four bottom, two each side. Mirrored by
@@ -193,8 +194,8 @@ public class ControlsCabinetBlock extends HorizontalElectricBlock implements IBE
                         .withColor(0xF0E060);
             }
         }
-        terminals[JACK] = JackTerminals.jack(JACK_BOX.minX, JACK_BOX.minY, JACK_BOX.minZ, JACK_BOX.maxX, JACK_BOX.maxY, JACK_BOX.maxZ);
-        terminals[PLC_JACK] = JackTerminals.jack(PLC_JACK_BOX.minX, PLC_JACK_BOX.minY, PLC_JACK_BOX.minZ, PLC_JACK_BOX.maxX, PLC_JACK_BOX.maxY, PLC_JACK_BOX.maxZ);
+        terminals[JACK] = JackTerminals.jack("controls.jack_pc", JACK_BOX.minX, JACK_BOX.minY, JACK_BOX.minZ, JACK_BOX.maxX, JACK_BOX.maxY, JACK_BOX.maxZ);
+        terminals[PLC_JACK] = JackTerminals.jack("controls.jack_controls", PLC_JACK_BOX.minX, PLC_JACK_BOX.minY, PLC_JACK_BOX.minZ, PLC_JACK_BOX.maxX, PLC_JACK_BOX.maxY, PLC_JACK_BOX.maxZ);
         return terminals;
     }
 

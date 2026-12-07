@@ -2330,7 +2330,8 @@ the door off again once its cells are empty.
   the top bar and outlines its block in red.
 
   **The external port.** Fitting a PLC module opens the second Cat6 jack on the right side of
-  the cabinet, on a network of its own. A computer there sees only component `powergrid_plc`:
+  the cabinet, lettered CONTROLS above it (the left one is PC; the two names also show on the
+  jacks when you aim at them with a cable), on a network of its own. A computer there sees only component `powergrid_plc`:
   `get(name)` and `set(name, value)` for every name above, `getRungs`, `setRungs`,
   `getError`, `getDevices`, and the signal `plc_bit` when the program moves a network bit. The
   machine runs by itself; the computer watches it and nudges it through N bits, and never sees

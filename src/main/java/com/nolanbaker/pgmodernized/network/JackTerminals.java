@@ -18,7 +18,12 @@ public final class JackTerminals {
 
     /** A jack terminal box, in the block's local 16ths like the other terminals. */
     public static TerminalBoundingBox jack(double x1, double y1, double z1, double x2, double y2, double z2) {
-        var name = Lang.builder().translate("generic.network_jack").style(ChatFormatting.AQUA).component();
+        return jack("generic.network_jack", x1, y1, z1, x2, y2, z2);
+    }
+
+    /** A jack terminal with a name of its own, for a block with more than one: {@code key} is under {@code powergrid.}. */
+    public static TerminalBoundingBox jack(String key, double x1, double y1, double z1, double x2, double y2, double z2) {
+        var name = Lang.builder().translate(key).style(ChatFormatting.AQUA).component();
         return new TerminalBoundingBox(name, x1, y1, z1, x2, y2, z2).withColor(COLOR);
     }
 
