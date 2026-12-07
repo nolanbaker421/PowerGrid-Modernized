@@ -186,16 +186,13 @@ public class DeviceScanScreen extends Screen {
         return true;
     }
 
-    /** Rows from the report: the controls section, a header a device and a line a tag with its value; then the computer section the same way by method. */
-    private void rebuild() {
-        rows.clear();
-        if(report == null)
-            return;
-        rows.add(Row.plain(text("plc_scan_controls"), SECTION));
-        var controls = report.getList("Controls", Tag.TAG_COMPOUND);
+    /** A section of tag groups: a header a group, under it a line a tag with its value and a dim line with what it is. */
+    private void tagSection(String listName, String titleKey, String emptyKey) {
+        rows.add(Row.plain(text(titleKey), SECTION));
+        var groups = report.getList(listName, Tag.TAG_COMPOUND);
         int shown = 0;
-        for(int i = 0; i < controls.size(); ++i) {
-            var g = controls.getCompound(i);
+        for(int i = 0; i < groups.size(); ++i) {
+            var g = groups.getCompound(i);
             String head = g.getString("Name");
             String label = g.getString("Label");
             if(!label.isEmpty())
@@ -223,11 +220,21 @@ public class DeviceScanScreen extends Screen {
                 ++shown;
         }
         if(shown == 0)
-            rows.add(Row.plain("  " + text(controls.isEmpty() ? "plc_scan_controls_none" : "plc_scan_no_match"), DIM));
+            rows.add(Row.plain("  " + text(groups.isEmpty() ? emptyKey : "plc_scan_no_match"), DIM));
+    }
+
+    /** Rows from the report: the cabinet and controls sections, a header a device and a line a tag with its value; then the computer section the same way by method. */
+    private void rebuild() {
+        rows.clear();
+        if(report == null)
+            return;
+        tagSection("Cabinet", "plc_scan_cabinet", "plc_scan_cabinet");
+        rows.add(Row.plain("", TEXT));
+        tagSection("Controls", "plc_scan_controls", "plc_scan_controls_none");
         rows.add(Row.plain("", TEXT));
         rows.add(Row.plain(text("plc_scan_computer"), SECTION));
         var devices = report.getList("Devices", Tag.TAG_COMPOUND);
-        shown = 0;
+        int shown = 0;
         for(int i = 0; i < devices.size(); ++i) {
             var d = devices.getCompound(i);
             String alias = d.getString("Alias");

@@ -880,6 +880,7 @@
   "powergrid.gui.controls.plc_method": "Method",
   "powergrid.gui.controls.plc_scan": "Scan",
   "powergrid.gui.controls.plc_scan_title": "Devices on the PLC's networks",
+  "powergrid.gui.controls.plc_scan_cabinet": "This cabinet (PLC tags)",
   "powergrid.gui.controls.plc_scan_controls": "Controls network (PLC tags)",
   "powergrid.gui.controls.plc_scan_controls_none": "Nothing on the controls jack: no stations, redstone ports, drives, fire alarm panel or HMIs.",
   "powergrid.gui.controls.plc_scan_computer": "Computer devices (OpenComputers)",

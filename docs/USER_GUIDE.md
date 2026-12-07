@@ -2225,7 +2225,11 @@ the door off again once its cells are empty.
   phases landed on its `L1`, `L2`, `L3` sense terminals, sit between its under and over
   percentages of the nominal voltage for its delay, and, with the AC fork, come in the phase
   order it is set to want, reading each phase against its `N` terminal or phase to phase as it
-  is set, and tripping on whichever of under voltage, over voltage and a lost phase are ticked.
+  is set, and tripping on whichever of under voltage, over voltage and a lost phase are ticked
+  (tick none and it is a plain meter that never opens). Its readings are tags for the PLC and an
+  HMI: `VM4.V1`, `VM4.V2`, `VM4.V3` each phase to N, `VM4.V12`, `VM4.V23`, `VM4.V31` line to
+  line, `VM4.HZ` the frequency (on the AC fork), `VM4.V` the lowest reading as it is set to read,
+  `VM4.FAULT` why it is open.
   Every coil has `A1` and `A2` terminals on its device and must be fed: splice them to the
   supply's `+` and `-` for a **24 V** coil, or to a line and neutral for a **120 V** or
   **208/240 V** one, straight or through whatever contacts you like, since the coil pulls in only
@@ -2350,8 +2354,12 @@ the door off again once its cells are empty.
   **Scan.** The Scan button lists everything the PLC can reach, in two sections. Each device is
   one line, closed until you click it, so a big plant reads as a list of names; the search box at
   the top narrows the list to the devices, tags and methods whose text contains what you type and
-  opens the matches. The controls
-  network first: every station with the `B<station>.<cell>` tag of each door device, every
+  opens the matches. This cabinet first: the door with `D<cell>` for each device, `E` and `P`,
+  then every module on the rail with its tags (`X1.1`.., `Y2.1`.., `R3.1`.., `AI4.1`..,
+  `AO5.1`.., a VFD or drive module's `V6.…`, a contactor's `K7`, `K7.COIL`, `K7.OL`, `K7.A`.., a
+  relay's `CR8`, a timer's `TR9.ELAPSED`, a monitor's `VM10.V` and `VM10.FAULT`), and the
+  program memory written so far: `C`, `N`, `T` and `S` names with their values. Then the controls
+  network: every station with the `B<station>.<cell>` tag of each door device, every
   redstone port with its `RS<n>` and `RI<n>`, the fire alarm panel with `FA`, its zones and
   every addressed device, each drive with the VFD module that runs it and that module's
   `V<slot>.…` tags, and the HMIs. Every tag shows its live value, refreshed each second, and

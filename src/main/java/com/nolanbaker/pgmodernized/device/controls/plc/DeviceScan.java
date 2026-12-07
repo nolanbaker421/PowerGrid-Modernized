@@ -99,6 +99,17 @@ public final class DeviceScan {
         ((ListTag) group.get("Tags")).add(t);
     }
 
+    /** A line with a value the caller already has: program memory, which the cabinet keeps outside its I/O. */
+    public static void entry(CompoundTag group, String name, String description, @Nullable String value, boolean write) {
+        var t = new CompoundTag();
+        t.putString("Name", name);
+        t.putString("Desc", description);
+        if(value != null)
+            t.putString("Value", value);
+        t.putBoolean("Write", write);
+        ((ListTag) group.get("Tags")).add(t);
+    }
+
     /** No arguments, a documented return value, and a getter's name. */
     public static boolean readable(String name, String doc) {
         if(!doc.startsWith("function():"))
@@ -120,7 +131,7 @@ public final class DeviceScan {
         return dash < 0 ? (doc.startsWith("function") ? "" : doc) : doc.substring(dash + 4).trim();
     }
 
-    static String format(@Nullable Object value) {
+    public static String format(@Nullable Object value) {
         if(value == null)
             return "nil";
         if(value instanceof Number n) {

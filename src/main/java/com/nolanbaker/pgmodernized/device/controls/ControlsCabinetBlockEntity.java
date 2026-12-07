@@ -165,6 +165,8 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
     private final int[] vmSequenceMode = new int[MAX_RAIL];
     private final boolean[] vmSequence = new boolean[MAX_RAIL];
     private final double[] vmVolts = new double[MAX_RAIL * 3];
+    /** A monitor's line frequency from its senses, 0 when none reads one. Server side, not saved. */
+    private final double[] vmHz = new double[MAX_RAIL];
     private final double[] poleAmps = new double[MAX_RAIL];
     // Their wires: up to four poles or contacts on the slot's I/O terminals, a monitor's three phase senses on its analog terminals.
     public static final int SLOT_CONTACTS = 4;
@@ -1118,6 +1120,16 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
                 vmReadingLL[i].sample(vmSenseLL[i]);
                 vmVoltsLL[i] = vmReadingLL[i].rmsVoltage();
             }
+            double hz = 0;
+            for(int ph = 0; ph < 3; ++ph) {
+                int i = slot * 3 + ph;
+                if(vmSense[i] == null || vmVolts[i] <= 10)
+                    continue;
+                double f = ForkHooks.get().frequency(vmSense[i]);
+                if(!Double.isNaN(f) && f > hz)
+                    hz = f;
+            }
+            vmHz[slot] = hz;
             vmSequence[slot] = sequenceReads(slot);
         }
     }
@@ -1418,7 +1430,8 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
      * A relay device's tags. Any device: K3 (or .13, .14, .NO) its contacts' on position, .21,
      * .22, .NC the opposite. A contactor: .COIL, .OL tripped, .95 and .96 the overload's NC,
      * .97 and .98 its NO, .A the hottest pole's amps, .POLES. A timer: .IN its rung, .ELAPSED
-     * seconds. A monitor: .V the lowest phase it sees, .FAULT 0 fine, 1 under, 2 over, 3 sequence.
+     * seconds. A monitor: .V the lowest phase it sees, .FAULT 0 fine, 1 under, 2 over, 3 sequence,
+     * 4 loss; .V1, .V2, .V3 each phase to N, .V12, .V23, .V31 line to line, .HZ the frequency.
      */
     private double readRelayTag(int slot, String name) {
         var what = tagPart(name);
@@ -1452,6 +1465,11 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
                     yield low == Double.MAX_VALUE ? 0 : low;
                 }
                 case "FAULT" -> monitors[slot].fault;
+                case "V1", "V2", "V3" -> vmVolts[slot * 3 + (what.charAt(1) - '1')];
+                case "V12" -> vmVoltsLL[slot * 3];
+                case "V23" -> vmVoltsLL[slot * 3 + 1];
+                case "V31" -> vmVoltsLL[slot * 3 + 2];
+                case "HZ" -> vmHz[slot];
                 default -> Double.NaN;
             };
             default -> Double.NaN;
@@ -2232,6 +2250,7 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
      */
     public net.minecraft.nbt.CompoundTag scanDevices() {
         var report = DeviceScan.report(bridge);
+        report.put("Cabinet", scanCabinet());
         var controls = new net.minecraft.nbt.ListTag();
         for(var station : stationEntities()) {
             int n = station.station();
@@ -2307,6 +2326,126 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         }
         report.put("Controls", controls);
         return report;
+    }
+
+    /**
+     * The cabinet's own section of the scan: the door with its devices, the E-stop and the bus,
+     * then every module on the rail with the tags that reach it, then the program memory the
+     * program, an HMI or a computer has written so far.
+     */
+    private net.minecraft.nbt.ListTag scanCabinet() {
+        var cabinet = new net.minecraft.nbt.ListTag();
+        var door = DeviceScan.group(cabinet, "Door", cabinetLabel, worldPosition);
+        DeviceScan.tag(door, plcIo, "P", "1 while the control bus is live");
+        DeviceScan.tag(door, plcIo, "E", "1 while an E-stop is pressed");
+        for(int cell = 0; cell < MAX_CELLS; ++cell) {
+            var device = panel[cell];
+            if(device == null)
+                continue;
+            String label = labels[cell];
+            DeviceScan.tag(door, plcIo, "D" + (cell + 1), deviceTitle(device) + (label.isEmpty() ? "" : " \"" + label + "\"") + " in door cell " + (cell + 1));
+        }
+        for(int slot = 0; slot < MAX_RAIL; ++slot) {
+            var module = rail[slot];
+            if(module == null)
+                continue;
+            int n = slot + 1;
+            String tag = tagOf(slot);
+            String title = ModItems.CONTROL_MODULES.get(module).asStack().getHoverName().getString() + ", slot " + n;
+            var g = DeviceScan.group(cabinet, module.isRelayDevice() ? tag + "  " + title : title, "", null);
+            switch(module) {
+                case DIGITAL_IN -> {
+                    for(int ch = 0; ch < CHANNELS; ++ch)
+                        DeviceScan.tag(g, plcIo, "X" + n + "." + (ch + 1), "input channel " + (ch + 1));
+                }
+                case DIGITAL_OUT -> {
+                    for(int ch = 0; ch < CHANNELS; ++ch)
+                        DeviceScan.tag(g, plcIo, "Y" + n + "." + (ch + 1), "output channel " + (ch + 1));
+                }
+                case RELAY -> {
+                    for(int ch = 0; ch < RELAY_CHANNELS; ++ch)
+                        DeviceScan.tag(g, plcIo, "R" + n + "." + (ch + 1), "relay contact " + (ch + 1));
+                }
+                case ANALOG_IN -> {
+                    for(int ch = 0; ch < ANALOG_CHANNELS; ++ch)
+                        DeviceScan.tag(g, plcIo, "AI" + n + "." + (ch + 1), "analog input " + (ch + 1) + ": volts, or 0 to 100 from a wired dial");
+                }
+                case ANALOG_OUT -> {
+                    for(int ch = 0; ch < ANALOG_CHANNELS; ++ch)
+                        DeviceScan.tag(g, plcIo, "AO" + n + "." + (ch + 1), "analog output " + (ch + 1) + ", put out as volts on its terminal");
+                }
+                case VFD, DRIVE -> {
+                    String v = "V" + n + ".";
+                    DeviceScan.tag(g, plcIo, v + "RUN", "1 while the module runs the drive");
+                    DeviceScan.tag(g, plcIo, v + "HZ", "the drive's output frequency");
+                    DeviceScan.tag(g, plcIo, v + "OUT", "the drive's output volts");
+                    DeviceScan.tag(g, plcIo, v + "AMPS", "the drive's amps");
+                    DeviceScan.tag(g, plcIo, v + "IN", "the drive's line volts");
+                    DeviceScan.tag(g, plcIo, v + "START", "the program's Start; write 1 to run");
+                    DeviceScan.tag(g, plcIo, v + "STOP", "the program's Stop; write 1 to stop");
+                    DeviceScan.tag(g, plcIo, v + "REVERSE", "the program's Reverse");
+                    DeviceScan.tag(g, plcIo, v + "SPEED", "the program's speed reference, 0 to 100");
+                    DeviceScan.tag(g, plcIo, v + "MODE", "0 the control pins run it, 1 the program does");
+                    String[] pins = {"Start", "Stop", "Reverse"};
+                    for(int ch = 0; ch < pins.length; ++ch)
+                        DeviceScan.tag(g, plcIo, "X" + n + "." + (ch + 1), "the " + pins[ch] + " pin, 1 at 12 V or more against COM");
+                }
+                case CONTACTOR -> {
+                    DeviceScan.tag(g, plcIo, tag, "1 while pulled in; also .13, .14, .NO");
+                    DeviceScan.tag(g, plcIo, tag + ".NC", "1 while dropped out; also .21, .22");
+                    DeviceScan.tag(g, plcIo, tag + ".COIL", "the coil; write 1 or 0 to drive it from the program");
+                    DeviceScan.tag(g, plcIo, tag + ".OL", "1 while the overload is tripped");
+                    DeviceScan.tag(g, plcIo, tag + ".95", "the overload's NC, open when tripped; also .96");
+                    DeviceScan.tag(g, plcIo, tag + ".97", "the overload's NO, closed when tripped; also .98");
+                    DeviceScan.tag(g, plcIo, tag + ".A", "amps on the hottest pole");
+                    DeviceScan.tag(g, plcIo, tag + ".POLES", "poles fitted");
+                    DeviceScan.tag(g, plcIo, tag + ".RESET", "write 1 to reset the overload");
+                }
+                case CONTROL_RELAY -> {
+                    DeviceScan.tag(g, plcIo, tag, "1 while pulled in; also .13, .14, .NO");
+                    DeviceScan.tag(g, plcIo, tag + ".NC", "1 while dropped out; also .21, .22");
+                    DeviceScan.tag(g, plcIo, tag + ".COIL", "the coil; write 1 or 0 to drive it from the program");
+                }
+                case TIMER_RELAY -> {
+                    DeviceScan.tag(g, plcIo, tag, "1 while its contact is on; also .13, .14, .NO");
+                    DeviceScan.tag(g, plcIo, tag + ".NC", "the opposite; also .21, .22");
+                    DeviceScan.tag(g, plcIo, tag + ".IN", "its input; write 1 or 0 to drive it from the program");
+                    DeviceScan.tag(g, plcIo, tag + ".ELAPSED", "seconds since its input changed");
+                }
+                case VOLTAGE_MONITOR -> {
+                    DeviceScan.tag(g, plcIo, tag, "1 while the supply is good; also .13, .14, .NO");
+                    DeviceScan.tag(g, plcIo, tag + ".NC", "1 while it has tripped; also .21, .22");
+                    DeviceScan.tag(g, plcIo, tag + ".V", "the lowest phase it reads, volts, the way it is set to read");
+                    DeviceScan.tag(g, plcIo, tag + ".FAULT", "0 fine, 1 under voltage, 2 over voltage, 3 phase sequence, 4 phase loss");
+                    DeviceScan.tag(g, plcIo, tag + ".HZ", "line frequency from its senses, 0 when it cannot tell");
+                    DeviceScan.tag(g, plcIo, tag + ".V1", "L1 to N, volts");
+                    DeviceScan.tag(g, plcIo, tag + ".V2", "L2 to N, volts");
+                    DeviceScan.tag(g, plcIo, tag + ".V3", "L3 to N, volts");
+                    DeviceScan.tag(g, plcIo, tag + ".V12", "L1 to L2, volts");
+                    DeviceScan.tag(g, plcIo, tag + ".V23", "L2 to L3, volts");
+                    DeviceScan.tag(g, plcIo, tag + ".V31", "L3 to L1, volts");
+                }
+                default -> DeviceScan.note(g, "no tags of its own");
+            }
+        }
+        var memory = DeviceScan.group(cabinet, "Program memory", "", null);
+        var bits = new ArrayList<>(plcBits.keySet());
+        bits.sort(java.util.Comparator.comparing((String s) -> s.charAt(0)).thenComparingInt(s -> Integer.parseInt(s.substring(1))));
+        for(var name : bits) {
+            String kind = switch(name.charAt(0)) {
+                case 'C' -> "coil";
+                case 'N' -> "network bit, the HMI and program handshake";
+                default -> "timer";
+            };
+            DeviceScan.entry(memory, name, kind, DeviceScan.format(plcBits.get(name)), name.charAt(0) != 'T');
+        }
+        var texts = new ArrayList<>(plcText.keySet());
+        texts.sort(java.util.Comparator.comparingInt(s -> Integer.parseInt(s.substring(1))));
+        for(var name : texts)
+            DeviceScan.entry(memory, name, "text", "\"" + plcText.get(name) + "\"", true);
+        if(bits.isEmpty() && texts.isEmpty())
+            DeviceScan.note(memory, "nothing written yet: C1.., N1.., T1.. and S1.. appear here once the program, an HMI or a computer writes them");
+        return cabinet;
     }
 
     /** "Momentary button" from {@code momentary_button}. */

@@ -4,6 +4,26 @@ Every release of PowerGrid: Modernized, newest first. Versions follow the jar na
 `powergrid-modernized-mc1.21.1-<version>.jar`. The user guide in `docs/USER_GUIDE.md` describes
 each feature in full; this file says what changed and when.
 
+## 0.125.0 — 2026-12-06
+
+### Added
+- **PLC Scan lists the cabinet itself.** A "This cabinet" section opens the scan: the door with
+  `D<cell>` for every device (kind and label), `E` and `P`; every module on the rail with the
+  tags that reach it, live and marked writable (input, output, relay and analog channels, a VFD
+  or drive module's `V<slot>.…`, a contactor's `K`, `.NC`, `.COIL`, `.OL`, `.95`, `.97`, `.A`,
+  `.POLES`, `.RESET`, a relay's `CR`, a timer's `TR`, `.IN`, `.ELAPSED`, a voltage monitor's
+  `VM`, `.V`, `.FAULT`); and the program memory written so far, every `C`, `N`, `T` and `S` name
+  with its value. Click any of them for a Tag or Set tag block as in the other sections.
+  Needs testing: a cabinet with an input module, a contactor and a voltage monitor lists all
+  three with live values; pressing a door button flips its `D` tag; an HMI button on `N1`
+  makes `N1` appear under Program memory; a search for `VM` finds the monitor.
+- **Voltage monitor readings as tags.** `VM<slot>.V1`, `.V2`, `.V3` read each phase to N,
+  `.V12`, `.V23`, `.V31` each pair line to line, and `.HZ` the line frequency (AC fork; 0 on
+  stock Power Grid), all live for Tag blocks, HMI Values and Gauges, rungs and computers, next
+  to the existing `.V` and `.FAULT`.
+  Needs testing: a monitor on a 208Y/120 three-phase feed reads about 120 on `.V1`..`.V3`, 208
+  on `.V12`..`.V31` and 60 on `.HZ`; an HMI Gauge on `VM1.HZ` follows a generator's speed.
+
 ## 0.124.0 — 2026-12-06
 
 ### Changed
