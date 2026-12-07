@@ -612,7 +612,7 @@ public class ModBlocks {
                 .build()
             .register();
 
-    /** Ends one run in four studs for hanging wire; Power Grid's wire connector for conduit. */
+    /** Ends one run in the block it is mounted on; Power Grid's device connector for conduit. */
     public static final BlockEntry<ConduitTerminalBlock> CONDUIT_TERMINAL = REGISTRATE.block("conduit_terminal_block", ConduitTerminalBlock::new)
             .blockstate(NonNullBiConsumer.noop())
             .initialProperties(SharedProperties::softMetal)

@@ -63,7 +63,7 @@ regular build.
 | Conduit 1/2", 3/4", 1" | Empty raceway, laid along surfaces, that wire is pulled through |
 | Conduit Box | Small wall box: ends and splices conduit runs; takes a blank, node, light socket or receptacle cover plate |
 | Conduit Socket | Tiny fitting that turns the end of a conduit into a cord socket |
-| Conduit Terminal Block | The same fitting with four studs on its face: a run ends here and leaves as hanging wire |
+| Conduit Terminal Block | The same fitting as a device connector: a run ends here and feeds the block the box is mounted on |
 | Blank, Node, Light Socket, Receptacle Cover | Cover plates for a conduit box: closed, twelve terminals, a lamp, a cord socket |
 | Panel Cover | A door for any breaker panel |
 | Switchgear Cell | Cabinet with a 3 x 3 grid of slots for bus bars, neutral and ground bars, lug blocks, breakers, fuse sets, switch units, contactors, combination starters and metering units |
@@ -299,14 +299,18 @@ turn the hub to any of the four directions. There is nothing to splice.
 
 ### Conduit Terminal Block
 
-The Conduit Socket's box with **four studs, L1, L2, L3 and N**, on its face instead of a cord
-socket: Power Grid's Wire Connector for the end of a run. Run conduit into the knockout and pull
-wire through: the first four wires land on the studs by themselves, in that order, and ordinary
-Power Grid wire lands on the studs from the room, so a run that ends here carries on as hanging
-wire to whatever the wire reaches. An empty hand opens the splice editor to move the landings; the
-studs and the knockout's conductors are its points. Mounts on any face; wrench the face to turn
-the knockout to any of the four directions. Recipe: a Power Grid Wire Connector between two iron
-nuggets, a nugget below.
+The Conduit Socket's box with a **two-pin port** on its face instead of a cord socket: Power
+Grid's Device Connector for the end of a run. Mount it on the device to feed, run conduit into the
+knockout and pull wire through: the first two wires land on its line and neutral by themselves, in
+that order, and what they carry goes out the back into the block the box sits on. A Power Grid
+device that takes a connector (a battery, heater, factory light, pump, electromagnet, contactor,
+generator winding, solar panel) is joined to line and neutral by hidden bus bars, exactly as a
+Device Connector would join it; a Forge Energy machine is fed through the connector's converter,
+the watts it draws becoming FE pushed into the machine each tick. Nothing hangs on the face, and
+nothing else lands on the box. Goggles say what it is feeding and, for FE, how fast. An empty hand
+opens the splice editor to move the landings; line, neutral and the knockout's conductors are its
+points. Mounts on any face; wrench the face to turn the knockout to any of the four directions.
+Recipe: a Power Grid Device Connector between two iron nuggets, a nugget below.
 
 ### Pull Box
 

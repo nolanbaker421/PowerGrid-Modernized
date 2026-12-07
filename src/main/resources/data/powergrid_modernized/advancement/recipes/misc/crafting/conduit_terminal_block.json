@@ -5,7 +5,7 @@
       "conditions": {
         "items": [
           {
-            "items": "powergrid:wire_connector"
+            "items": "powergrid:device_connector"
           }
         ]
       },

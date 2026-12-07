@@ -4,6 +4,23 @@ Every release of PowerGrid: Modernized, newest first. Versions follow the jar na
 `powergrid-modernized-mc1.21.1-<version>.jar`. The user guide in `docs/USER_GUIDE.md` describes
 each feature in full; this file says what changed and when.
 
+## 0.123.0 — 2026-12-06
+
+### Changed
+- **Conduit Terminal Block is a device connector.** The four studs on its face are gone. It is now
+  Power Grid's Device Connector for the end of a run: mount it on the device to feed, pull wire
+  through the knockout, and the first two wires land on its line and neutral and feed the block
+  behind. A Power Grid device that takes a connector (battery, heater, factory light, pump,
+  electromagnet, contactor, winding, solar panel) is joined to line and neutral by hidden bus bars;
+  a Forge Energy machine is fed through the connector's converter, with goggles showing the FE/t.
+  Nothing hangs on the box any more. The recipe takes a Device Connector in place of the Wire
+  Connector. A block placed in 0.119.0 keeps its conduit, but re-land its wires: only the first two
+  points, line and neutral, exist now.
+  Needs testing: mounted on a Power Grid heater or battery with a live run, the device runs and
+  goggles say "Feeding the …"; mounted on an FE machine it charges and goggles show FE/t; mounted on
+  stone goggles say nothing takes power; a hanging wire clicked on the box is refused; breaking the
+  device behind leaves the box feeding nothing.
+
 ## 0.122.0 — 2026-12-06
 
 ### Added

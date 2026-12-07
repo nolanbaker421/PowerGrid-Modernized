@@ -5,12 +5,12 @@
     "N": {
       "item": "minecraft:iron_nugget"
     },
-    "W": {
-      "item": "powergrid:wire_connector"
+    "D": {
+      "item": "powergrid:device_connector"
     }
   },
   "pattern": [
-    "NWN",
+    "NDN",
     " N "
   ],
   "result": {
