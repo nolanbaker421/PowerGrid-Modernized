@@ -242,6 +242,8 @@
   "powergrid.gui.breaker_panel.directory_main": "Main",
   "powergrid.message.controls.labelled": "Cabinet labelled %1$s",
   "powergrid.message.controls.label_cleared": "Cabinet label cleared",
+  "powergrid.message.device.labelled": "%1$s labelled %2$s",
+  "powergrid.message.device.label_cleared": "%1$s label cleared",
   "death.attack.powergrid_modernized.lockout": "%1$s forgot their lock out tag out",
   "death.attack.powergrid_modernized.lockout.player": "%1$s forgot their lock out tag out",
   "powergrid.ct_cabinet.reference": "Reference",

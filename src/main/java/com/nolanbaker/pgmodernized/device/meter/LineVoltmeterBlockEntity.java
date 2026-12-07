@@ -112,6 +112,7 @@ public class LineVoltmeterBlockEntity extends ElectricBlockEntity implements IHa
     @Override
     protected void read(CompoundTag tag, HolderLookup.Provider registries, boolean clientPacket) {
         super.read(tag, registries, clientPacket);
+        jack.readLabel(tag);
         deviceHubs().read(tag, registries, clientPacket);
         if(clientPacket)
             voltage = tag.getFloat("Voltage");
@@ -120,6 +121,7 @@ public class LineVoltmeterBlockEntity extends ElectricBlockEntity implements IHa
     @Override
     protected void write(CompoundTag tag, HolderLookup.Provider registries, boolean clientPacket) {
         super.write(tag, registries, clientPacket);
+        jack.writeLabel(tag);
         deviceHubs().write(tag, registries, clientPacket);
         if(clientPacket) {
             tag.putFloat("Voltage", voltage);
@@ -130,6 +132,7 @@ public class LineVoltmeterBlockEntity extends ElectricBlockEntity implements IHa
     @Override
     public boolean addToGoggleTooltip(List<Component> tooltip, boolean isPlayerSneaking) {
         Lang.builder().translate("gui.line_voltmeter.title").style(ChatFormatting.GRAY).forGoggles(tooltip);
+        jack.addGoggleLabel(tooltip);
         String text = Math.abs(voltage) >= 1000 ? String.format("%.2f k", voltage / 1000) : String.format("%.2f ", voltage);
         Lang.builder().text(text).add(Unit.VOLTAGE.get()).style(ChatFormatting.GOLD).forGoggles(tooltip, 1);
         deviceHubs().addGoggleLines(tooltip, isPlayerSneaking);

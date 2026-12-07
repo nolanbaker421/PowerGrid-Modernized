@@ -444,6 +444,7 @@ public class TransformerBlockEntity extends ElectricBlockEntity implements IHave
     @Override
     protected void write(CompoundTag tag, HolderLookup.Provider registries, boolean clientPacket) {
         super.write(tag, registries, clientPacket);
+        jack.writeLabel(tag);
         deviceHubs().write(tag, registries, clientPacket);
         tag.putBoolean("Cutout", cutoutOpen);
         tag.putBoolean("FusesBlown", fusesBlown);
@@ -463,6 +464,7 @@ public class TransformerBlockEntity extends ElectricBlockEntity implements IHave
     @Override
     protected void read(CompoundTag tag, HolderLookup.Provider registries, boolean clientPacket) {
         super.read(tag, registries, clientPacket);
+        jack.readLabel(tag);
         deviceHubs().read(tag, registries, clientPacket);
         if(clientPacket && tag.contains("Legs")) {
             var list = tag.getList("Legs", net.minecraft.nbt.Tag.TAG_FLOAT);
@@ -491,6 +493,7 @@ public class TransformerBlockEntity extends ElectricBlockEntity implements IHave
     @Override
     public boolean addToGoggleTooltip(List<Component> tooltip, boolean isPlayerSneaking) {
         Lang.builder().add(getBlockState().getBlock().getName()).style(ChatFormatting.GRAY).forGoggles(tooltip);
+        jack.addGoggleLabel(tooltip);
         Lang.builder().translate("gui.transformer.taps",
                         String.format("%+d", hvTap()), TransformerSpec.volts(spec.hvAt(hvTap())),
                         String.format("%+d", lvTap()), TransformerSpec.volts(spec.lvAt(lvTap())))

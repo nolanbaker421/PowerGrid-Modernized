@@ -656,6 +656,7 @@ public class FireAlarmPanelBlockEntity extends ElectricBlockEntity implements ID
     @Override
     protected void write(CompoundTag tag, HolderLookup.Provider registries, boolean clientPacket) {
         super.write(tag, registries, clientPacket);
+        jack.writeLabel(tag);
         deviceHubs().write(tag, registries, clientPacket);
         tag.putBoolean("Alarm", alarm);
         tag.putBoolean("Silenced", silenced);
@@ -702,6 +703,7 @@ public class FireAlarmPanelBlockEntity extends ElectricBlockEntity implements ID
     @Override
     protected void read(CompoundTag tag, HolderLookup.Provider registries, boolean clientPacket) {
         super.read(tag, registries, clientPacket);
+        jack.readLabel(tag);
         deviceHubs().read(tag, registries, clientPacket);
         alarm = tag.getBoolean("Alarm");
         silenced = tag.getBoolean("Silenced");
@@ -736,6 +738,7 @@ public class FireAlarmPanelBlockEntity extends ElectricBlockEntity implements ID
     @Override
     public boolean addToGoggleTooltip(List<Component> tooltip, boolean isPlayerSneaking) {
         Lang.builder().translate("gui.fire_alarm.title").style(ChatFormatting.GRAY).forGoggles(tooltip);
+        jack.addGoggleLabel(tooltip);
         if(powered)
             Lang.builder().translate("gui.fire_alarm.powered", String.format("%.0f", feedVolts)).style(ChatFormatting.GREEN).forGoggles(tooltip, 1);
         else

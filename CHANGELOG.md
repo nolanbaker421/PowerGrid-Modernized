@@ -4,6 +4,21 @@ Every release of PowerGrid: Modernized, newest first. Versions follow the jar na
 `powergrid-modernized-mc1.21.1-<version>.jar`. The user guide in `docs/USER_GUIDE.md` describes
 each feature in full; this file says what changed and when.
 
+## 0.120.0 — 2026-12-06
+
+### Added
+- **Device labels.** A name tag or the label maker on any block with a network jack labels it:
+  line voltmeters and ammeters, VFDs and drives, radios, rangefinders, stations, redstone ports,
+  transformers, CT cabinets, fire alarm panels, HMIs, helms, rail feeds and collectors, chain
+  anchors, wall jacks. Goggles show the label under the title, and on a controls cabinet's
+  internal network the label is the alias the PLC knows the device by, so a voltmeter labelled
+  "Main V" is `Main_V` in the Device call picker, in Lua and in Rungs instead of `voltmeter1`.
+  Non-name characters become underscores and a repeated label gets `_2`, `_3`. A plain tag clears
+  the label. The controls cabinet keeps its own door nameplate.
+  Needs testing: tag a voltmeter on a cabinet's internal Cat6 and see the label in the PLC's
+  Device call picker and in `devices()`; goggles on the meter show it; the label survives a
+  reload; a plain tag clears it; a tag on the cabinet door still labels the door.
+
 ## 0.119.0 — 2026-12-06
 
 ### Added

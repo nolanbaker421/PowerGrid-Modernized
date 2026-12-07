@@ -365,6 +365,7 @@ public class ThreePhaseDriveBlockEntity extends ElectricBlockEntity implements I
     @Override
     protected void write(CompoundTag tag, HolderLookup.Provider registries, boolean clientPacket) {
         super.write(tag, registries, clientPacket);
+        jack.writeLabel(tag);
         deviceHubs().write(tag, registries, clientPacket);
         tag.putFloat("ComputerHz", computerHz);
         tag.putFloat("RatedVolts", ratedVolts);
@@ -386,6 +387,7 @@ public class ThreePhaseDriveBlockEntity extends ElectricBlockEntity implements I
     @Override
     protected void read(CompoundTag tag, HolderLookup.Provider registries, boolean clientPacket) {
         super.read(tag, registries, clientPacket);
+        jack.readLabel(tag);
         deviceHubs().read(tag, registries, clientPacket);
         computerHz = tag.contains("ComputerHz") ? tag.getFloat("ComputerHz") : -1;
         ratedVolts = tag.contains("RatedVolts") ? tag.getFloat("RatedVolts") : 120;
@@ -408,6 +410,7 @@ public class ThreePhaseDriveBlockEntity extends ElectricBlockEntity implements I
     @Override
     public boolean addToGoggleTooltip(List<Component> tooltip, boolean isPlayerSneaking) {
         Lang.builder().translate("gui.three_phase_drive.output").style(ChatFormatting.GRAY).forGoggles(tooltip);
+        jack.addGoggleLabel(tooltip);
         if(!enabled) {
             Lang.builder().translate("gui.three_phase_drive.disabled").style(ChatFormatting.RED).forGoggles(tooltip, 1);
         } else {

@@ -25,6 +25,10 @@ public class ElectricEnvironment<T extends ElectricBlockEntity> extends Abstract
         return componentName;
     }
 
+    public T blockEntity() {
+        return blockEntity;
+    }
+
     @Override
     public int priority() {
         return 5;

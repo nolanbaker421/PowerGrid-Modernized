@@ -390,6 +390,7 @@ public class VfdBlockEntity extends ElectricBlockEntity implements IHaveGoggleIn
     protected void read(CompoundTag tag, HolderLookup.Provider registries, boolean clientPacket) {
         boolean wasEnabled = !disabled;
         super.read(tag, registries, clientPacket);
+        jack.readLabel(tag);
         deviceHubs().read(tag, registries, clientPacket);
         setpoint = tag.getFloat("Setpoint");
         currentLimit = tag.contains("CurrentLimit") ? tag.getFloat("CurrentLimit") : MAX_CURRENT;
@@ -412,6 +413,7 @@ public class VfdBlockEntity extends ElectricBlockEntity implements IHaveGoggleIn
     @Override
     protected void write(CompoundTag tag, HolderLookup.Provider registries, boolean clientPacket) {
         super.write(tag, registries, clientPacket);
+        jack.writeLabel(tag);
         deviceHubs().write(tag, registries, clientPacket);
         tag.putFloat("Setpoint", setpoint);
         tag.putFloat("CurrentLimit", currentLimit);
@@ -430,6 +432,7 @@ public class VfdBlockEntity extends ElectricBlockEntity implements IHaveGoggleIn
     @Override
     public boolean addToGoggleTooltip(List<Component> tooltip, boolean isPlayerSneaking) {
         Lang.builder().translate("gui.vfd.input").style(ChatFormatting.GRAY).forGoggles(tooltip);
+        jack.addGoggleLabel(tooltip);
         line(tooltip, inputVoltage, Unit.VOLTAGE, ChatFormatting.AQUA);
         line(tooltip, getInputCurrent(), Unit.CURRENT, ChatFormatting.AQUA);
         Lang.builder().translate("gui.vfd.output").style(ChatFormatting.GRAY).forGoggles(tooltip);

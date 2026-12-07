@@ -143,6 +143,7 @@ public class CableChainAnchorBlockEntity extends ElectricBlockEntity implements 
     @Override
     protected void write(CompoundTag tag, HolderLookup.Provider registries, boolean clientPacket) {
         super.write(tag, registries, clientPacket);
+        jack.writeLabel(tag);
         deviceHubs().write(tag, registries, clientPacket);
         if(clientPacket)
             tag.putInt("ChainEntity", chainEntity);
@@ -151,6 +152,7 @@ public class CableChainAnchorBlockEntity extends ElectricBlockEntity implements 
     @Override
     protected void read(CompoundTag tag, HolderLookup.Provider registries, boolean clientPacket) {
         super.read(tag, registries, clientPacket);
+        jack.readLabel(tag);
         deviceHubs().read(tag, registries, clientPacket);
         if(clientPacket && tag.contains("ChainEntity"))
             chainEntity = tag.getInt("ChainEntity");
@@ -159,6 +161,7 @@ public class CableChainAnchorBlockEntity extends ElectricBlockEntity implements 
     @Override
     public boolean addToGoggleTooltip(List<Component> tooltip, boolean isPlayerSneaking) {
         Lang.builder().translate("gui.cable_chain.title").style(ChatFormatting.GRAY).forGoggles(tooltip);
+        jack.addGoggleLabel(tooltip);
         var chain = chain();
         if(chain == null)
             Lang.builder().translate("gui.cable_chain.free").style(ChatFormatting.GRAY).forGoggles(tooltip, 1);

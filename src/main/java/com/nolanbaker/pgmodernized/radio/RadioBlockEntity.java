@@ -552,6 +552,7 @@ public class RadioBlockEntity extends ElectricBlockEntity implements INetworkJac
     @Override
     protected void write(CompoundTag tag, HolderLookup.Provider registries, boolean clientPacket) {
         super.write(tag, registries, clientPacket);
+        jack.writeLabel(tag);
         deviceHubs().write(tag, registries, clientPacket);
         tag.putString("LinkId", linkId);
         tag.putBoolean("Relay", relay);
@@ -577,6 +578,7 @@ public class RadioBlockEntity extends ElectricBlockEntity implements INetworkJac
     @Override
     protected void read(CompoundTag tag, HolderLookup.Provider registries, boolean clientPacket) {
         super.read(tag, registries, clientPacket);
+        jack.readLabel(tag);
         deviceHubs().read(tag, registries, clientPacket);
         linkId = tag.getString("LinkId");
         relay = tag.getBoolean("Relay");
@@ -605,6 +607,7 @@ public class RadioBlockEntity extends ElectricBlockEntity implements INetworkJac
     @Override
     public boolean addToGoggleTooltip(List<Component> tooltip, boolean isPlayerSneaking) {
         Lang.builder().translate("gui.radio.title").style(ChatFormatting.GRAY).forGoggles(tooltip);
+        jack.addGoggleLabel(tooltip);
         String role = roleId();
         Lang.builder().translate("gui.radio.link_id").text(": ").text(linkId.isBlank() ? "-" : linkId).style(ChatFormatting.WHITE).forGoggles(tooltip, 1);
         if(role.isEmpty()) {

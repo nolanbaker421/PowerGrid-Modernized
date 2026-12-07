@@ -196,6 +196,7 @@ public class HelmBlockEntity extends SmartBlockEntity implements INetworkJack, I
     @Override
     protected void write(CompoundTag tag, HolderLookup.Provider registries, boolean clientPacket) {
         super.write(tag, registries, clientPacket);
+        jack.writeLabel(tag);
         if(clientPacket)
             tag.putString("Helmsman", helmsmanName);
     }
@@ -203,6 +204,7 @@ public class HelmBlockEntity extends SmartBlockEntity implements INetworkJack, I
     @Override
     protected void read(CompoundTag tag, HolderLookup.Provider registries, boolean clientPacket) {
         super.read(tag, registries, clientPacket);
+        jack.readLabel(tag);
         if(clientPacket)
             helmsmanName = tag.getString("Helmsman");
     }
@@ -210,6 +212,7 @@ public class HelmBlockEntity extends SmartBlockEntity implements INetworkJack, I
     @Override
     public boolean addToGoggleTooltip(List<Component> tooltip, boolean isPlayerSneaking) {
         Lang.builder().translate("gui.helm.title").style(ChatFormatting.GRAY).forGoggles(tooltip);
+        jack.addGoggleLabel(tooltip);
         if(helmsmanName.isEmpty())
             Lang.builder().translate("gui.helm.free").style(ChatFormatting.DARK_GRAY).forGoggles(tooltip, 1);
         else

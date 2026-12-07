@@ -95,6 +95,7 @@ public class PowerGridModernized {
         NeoForge.EVENT_BUS.register(WireGuard.class);
         NeoForge.EVENT_BUS.register(Inspections.class);
         NeoForge.EVENT_BUS.register(com.nolanbaker.pgmodernized.conduit.CeilingTileHook.class);
+        NeoForge.EVENT_BUS.register(com.nolanbaker.pgmodernized.network.DeviceLabels.class);
         NeoForge.EVENT_BUS.register(com.nolanbaker.pgmodernized.conduit.ConcealedRuns.class);
         NeoForge.EVENT_BUS.register(VillageInjector.class);
         if(FMLEnvironment.dist.isClient()) {

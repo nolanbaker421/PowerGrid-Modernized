@@ -303,6 +303,7 @@ public class RailCollectorBlockEntity extends ElectricBlockEntity implements IDe
     @Override
     protected void write(CompoundTag tag, HolderLookup.Provider registries, boolean clientPacket) {
         super.write(tag, registries, clientPacket);
+        jack.writeLabel(tag);
         deviceHubs().write(tag, registries, clientPacket);
         if(feed != null)
             tag.put("Feed", NbtUtils.writeBlockPos(feed));
@@ -322,6 +323,7 @@ public class RailCollectorBlockEntity extends ElectricBlockEntity implements IDe
     @Override
     protected void read(CompoundTag tag, HolderLookup.Provider registries, boolean clientPacket) {
         super.read(tag, registries, clientPacket);
+        jack.readLabel(tag);
         deviceHubs().read(tag, registries, clientPacket);
         feed = NbtUtils.readBlockPos(tag, "Feed").orElse(null);
         arm = tag.contains("Arm") ? Direction.from3DDataValue(tag.getInt("Arm")) : null;
@@ -337,6 +339,7 @@ public class RailCollectorBlockEntity extends ElectricBlockEntity implements IDe
     @Override
     public boolean addToGoggleTooltip(List<Component> tooltip, boolean isPlayerSneaking) {
         Lang.builder().translate("gui.rail_collector.title").style(ChatFormatting.GRAY).forGoggles(tooltip);
+        jack.addGoggleLabel(tooltip);
         if(feed == null)
             Lang.builder().translate("gui.rail_collector.off_rail").style(ChatFormatting.RED).forGoggles(tooltip, 1);
         else

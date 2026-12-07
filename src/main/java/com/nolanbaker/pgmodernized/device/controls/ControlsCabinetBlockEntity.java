@@ -3029,6 +3029,12 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         return jack;
     }
 
+    /** A tag on the cabinet is its door's nameplate, handled by the block. */
+    @Override
+    public boolean takesDeviceLabel() {
+        return false;
+    }
+
     @Override
     public int portCount() {
         return 2;

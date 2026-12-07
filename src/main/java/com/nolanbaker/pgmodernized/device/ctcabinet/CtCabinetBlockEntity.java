@@ -260,6 +260,7 @@ public class CtCabinetBlockEntity extends ElectricBlockEntity implements IDevice
     @Override
     public boolean addToGoggleTooltip(List<Component> tooltip, boolean isPlayerSneaking) {
         Lang.builder().translate("gui.ct_cabinet.title").style(ChatFormatting.GRAY).forGoggles(tooltip);
+        jack.addGoggleLabel(tooltip);
         if(lock != null)
             Lang.builder().translate("gui.lock.cabinet", lock.serial(), lock.ownerName()).style(ChatFormatting.GOLD).forGoggles(tooltip, 1);
         else if(!brokenSerial.isEmpty())
@@ -464,6 +465,7 @@ public class CtCabinetBlockEntity extends ElectricBlockEntity implements IDevice
     @Override
     protected void write(CompoundTag tag, HolderLookup.Provider registries, boolean clientPacket) {
         super.write(tag, registries, clientPacket);
+        jack.writeLabel(tag);
         deviceHubs().write(tag, registries, clientPacket);
         var joules = new long[CHANNELS];
         for(int n = 0; n < CHANNELS; ++n)
@@ -493,6 +495,7 @@ public class CtCabinetBlockEntity extends ElectricBlockEntity implements IDevice
     @Override
     protected void read(CompoundTag tag, HolderLookup.Provider registries, boolean clientPacket) {
         super.read(tag, registries, clientPacket);
+        jack.readLabel(tag);
         deviceHubs().read(tag, registries, clientPacket);
         var joules = tag.getLongArray("EnergyJ");
         for(int n = 0; n < CHANNELS && n < joules.length; ++n)

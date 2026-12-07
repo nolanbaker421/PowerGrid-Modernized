@@ -125,6 +125,7 @@ public class LineAmmeterBlockEntity extends ElectricBlockEntity implements IHave
     @Override
     protected void read(CompoundTag tag, HolderLookup.Provider registries, boolean clientPacket) {
         super.read(tag, registries, clientPacket);
+        jack.readLabel(tag);
         deviceHubs().read(tag, registries, clientPacket);
         if(clientPacket)
             current = tag.getFloat("Current");
@@ -133,6 +134,7 @@ public class LineAmmeterBlockEntity extends ElectricBlockEntity implements IHave
     @Override
     protected void write(CompoundTag tag, HolderLookup.Provider registries, boolean clientPacket) {
         super.write(tag, registries, clientPacket);
+        jack.writeLabel(tag);
         deviceHubs().write(tag, registries, clientPacket);
         if(clientPacket) {
             tag.putFloat("Current", current);
@@ -143,6 +145,7 @@ public class LineAmmeterBlockEntity extends ElectricBlockEntity implements IHave
     @Override
     public boolean addToGoggleTooltip(List<Component> tooltip, boolean isPlayerSneaking) {
         Lang.builder().translate("gui.line_ammeter.title").style(ChatFormatting.GRAY).forGoggles(tooltip);
+        jack.addGoggleLabel(tooltip);
         Lang.builder().text(String.format("%.3f ", current)).add(Unit.CURRENT.get()).style(ChatFormatting.GOLD).forGoggles(tooltip, 1);
         deviceHubs().addGoggleLines(tooltip, isPlayerSneaking);
         return true;

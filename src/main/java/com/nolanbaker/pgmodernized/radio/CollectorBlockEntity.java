@@ -252,6 +252,7 @@ public class CollectorBlockEntity extends ElectricBlockEntity implements INetwor
     @Override
     protected void write(CompoundTag tag, HolderLookup.Provider registries, boolean clientPacket) {
         super.write(tag, registries, clientPacket);
+        jack.writeLabel(tag);
         deviceHubs().write(tag, registries, clientPacket);
         tag.putString("Utility", utility);
         if(clientPacket) {
@@ -265,6 +266,7 @@ public class CollectorBlockEntity extends ElectricBlockEntity implements INetwor
     @Override
     protected void read(CompoundTag tag, HolderLookup.Provider registries, boolean clientPacket) {
         super.read(tag, registries, clientPacket);
+        jack.readLabel(tag);
         deviceHubs().read(tag, registries, clientPacket);
         utility = tag.getString("Utility");
         if(clientPacket) {
@@ -278,6 +280,7 @@ public class CollectorBlockEntity extends ElectricBlockEntity implements INetwor
     @Override
     public boolean addToGoggleTooltip(List<Component> tooltip, boolean isPlayerSneaking) {
         Lang.builder().translate("gui.collector.title").style(ChatFormatting.GRAY).forGoggles(tooltip);
+        jack.addGoggleLabel(tooltip);
         Lang.builder().translate("gui.meter_antenna.utility").text(": ").text(utility.isBlank() ? "-" : utility).style(ChatFormatting.WHITE).forGoggles(tooltip, 1);
         boolean client = level != null && level.isClientSide;
         String role = client ? clientRole : antenna == null ? "" : antenna.kind().id();

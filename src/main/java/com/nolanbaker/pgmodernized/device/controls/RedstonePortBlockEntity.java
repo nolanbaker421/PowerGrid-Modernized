@@ -130,6 +130,7 @@ public class RedstonePortBlockEntity extends SmartBlockEntity implements INetwor
     @Override
     protected void write(CompoundTag tag, HolderLookup.Provider registries, boolean clientPacket) {
         super.write(tag, registries, clientPacket);
+        jack.writeLabel(tag);
         tag.putInt("Number", number);
         tag.putInt("Level", output);
         if(cabinet != null)
@@ -139,6 +140,7 @@ public class RedstonePortBlockEntity extends SmartBlockEntity implements INetwor
     @Override
     protected void read(CompoundTag tag, HolderLookup.Provider registries, boolean clientPacket) {
         super.read(tag, registries, clientPacket);
+        jack.readLabel(tag);
         number = Math.max(1, Math.min(MAX_NUMBER, tag.getInt("Number")));
         output = Math.max(0, Math.min(15, tag.getInt("Level")));
         cabinet = tag.contains("Cabinet") ? BlockPos.of(tag.getLong("Cabinet")) : null;
@@ -147,6 +149,7 @@ public class RedstonePortBlockEntity extends SmartBlockEntity implements INetwor
     @Override
     public boolean addToGoggleTooltip(List<Component> tooltip, boolean isPlayerSneaking) {
         Lang.builder().translate("gui.redstone_port.title", number).style(ChatFormatting.GRAY).forGoggles(tooltip);
+        jack.addGoggleLabel(tooltip);
         Lang.builder().translate("gui.redstone_port.level", output).style(output > 0 ? ChatFormatting.RED : ChatFormatting.DARK_GRAY).forGoggles(tooltip, 1);
         Lang.builder().translate("gui.redstone_port.input", input).style(input > 0 ? ChatFormatting.RED : ChatFormatting.DARK_GRAY).forGoggles(tooltip, 1);
         if(cabinet == null)

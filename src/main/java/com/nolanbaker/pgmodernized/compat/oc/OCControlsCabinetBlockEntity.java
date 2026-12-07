@@ -163,14 +163,44 @@ public class OCControlsCabinetBlockEntity extends ControlsCabinetBlockEntity imp
             int byType = a.name().compareTo(b.name());
             return byType != 0 ? byType : a.address().compareTo(b.address());
         });
+        // A labelled device goes by its label, a repeated label by label_2, label_3; the rest are
+        // numbered by type in a stable order, skipping any name a label has taken.
+        var aliases = new HashMap<Component, String>();
+        var used = new java.util.HashSet<String>();
+        for(var component : components) {
+            String alias = labelAlias(component);
+            if(alias.isEmpty())
+                continue;
+            if(!used.add(alias)) {
+                int n = 2;
+                while(!used.add(alias + "_" + n))
+                    ++n;
+                alias = alias + "_" + n;
+            }
+            aliases.put(component, alias);
+        }
         var counts = new HashMap<String, Integer>();
         for(var component : components) {
             String type = component.name();
-            int n = counts.merge(type, 1, Integer::sum);
-            String alias = (type.startsWith("powergrid_") ? type.substring("powergrid_".length()) : type) + n;
+            String alias = aliases.get(component);
+            if(alias == null) {
+                String base = type.startsWith("powergrid_") ? type.substring("powergrid_".length()) : type;
+                int n = counts.merge(type, 1, Integer::sum);
+                while(!used.add(base + n))
+                    n = counts.merge(type, 1, Integer::sum);
+                alias = base + n;
+            }
             out.add(new Device(alias, type, component.address(), new ArrayList<>(component.methods())));
         }
         return out;
+    }
+
+    /** The alias a component's device label gives it, or empty: no label, or a host that takes none. */
+    private static String labelAlias(Component component) {
+        var host = component.host();
+        var be = host instanceof net.minecraft.world.level.block.entity.BlockEntity b ? b
+                : host instanceof ElectricEnvironment<?> env ? env.blockEntity() : null;
+        return be instanceof com.nolanbaker.pgmodernized.network.INetworkJack jack ? jack.networkJack().alias() : "";
     }
 
     @Override

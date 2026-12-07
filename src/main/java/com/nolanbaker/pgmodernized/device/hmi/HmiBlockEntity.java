@@ -414,6 +414,7 @@ public class HmiBlockEntity extends SmartBlockEntity implements INetworkJack, IH
     @Override
     protected void write(CompoundTag tag, HolderLookup.Provider registries, boolean clientPacket) {
         super.write(tag, registries, clientPacket);
+        jack.writeLabel(tag);
         tag.putLong("Origin", origin.asLong());
         tag.putInt("Width", width);
         tag.putInt("Height", height);
@@ -436,6 +437,7 @@ public class HmiBlockEntity extends SmartBlockEntity implements INetworkJack, IH
     @Override
     protected void read(CompoundTag tag, HolderLookup.Provider registries, boolean clientPacket) {
         super.read(tag, registries, clientPacket);
+        jack.readLabel(tag);
         origin = tag.contains("Origin") ? BlockPos.of(tag.getLong("Origin")) : worldPosition;
         width = Math.max(1, tag.getInt("Width"));
         height = Math.max(1, tag.getInt("Height"));
@@ -461,6 +463,7 @@ public class HmiBlockEntity extends SmartBlockEntity implements INetworkJack, IH
     @Override
     public boolean addToGoggleTooltip(List<Component> tooltip, boolean isPlayerSneaking) {
         Lang.builder().translate("gui.hmi.title").style(ChatFormatting.GRAY).forGoggles(tooltip);
+        jack.addGoggleLabel(tooltip);
         Lang.builder().translate("gui.hmi.size", width, height).style(ChatFormatting.DARK_GRAY).forGoggles(tooltip, 1);
         var at = cabinetPos();
         if(at == null)

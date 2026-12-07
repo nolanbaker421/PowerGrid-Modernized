@@ -630,8 +630,18 @@ the breaker sound.
 
 **Label Maker.** No anvil: sneak-right-click it, type the label, and right-click whatever takes a
 name tag with it, a breaker space, a closed panel door, a switchgear or gear cell, a controls
-cabinet, a fire alarm device. It prints the same label as often as you like and is never used
-up. Clear in its screen and it prints blanks, which clear labels the way a plain tag does.
+cabinet, a fire alarm device, any device with a network jack. It prints the same label as often as
+you like and is never used up. Clear in its screen and it prints blanks, which clear labels the
+way a plain tag does.
+
+**Device labels.** A name tag or the label maker on any block with a Cat6 jack, a line voltmeter
+or ammeter, a VFD or drive, a radio, a rangefinder, a station, a redstone port, labels the device.
+Goggles show the label under the device's title, and on a controls cabinet's internal network the
+label is the name the PLC knows the device by: a voltmeter labelled "Main V" is `Main_V` in the
+Device call picker, `call("Main_V", "getVoltage")` in Lua and `Main_V.getVoltage()` in Rungs,
+instead of `voltmeter1`. Letters, digits and underscores are kept and anything else becomes an
+underscore; two devices with the same label get `_2`, `_3` after the second. A plain tag clears
+the label and the device goes back to its numbered name.
 
 ### Ground and GFCI
 
@@ -2309,7 +2319,8 @@ the door off again once its cells are empty.
     with `get("S1")`.
   - **Device call.** Calls a method on any OpenComputers component the cabinet's internal Cat6
     reaches, picked from the devices the PLC discovered (a drive is `three_phase_drive1`, a
-    rangefinder `rangefinder1`), with its arguments on pins and its first result on an output
+    rangefinder `rangefinder1`, and a device with a label goes by the label: see *Device labels*
+    under *Breaker panels*), with its arguments on pins and its first result on an output
     pin. It calls every scan, on the rising edge of En, or only when an argument changes.
     Pins carry numbers, so arguments are converted to what the method's documentation says it
     takes: a boolean parameter gets true for nonzero and false for zero, a string gets the

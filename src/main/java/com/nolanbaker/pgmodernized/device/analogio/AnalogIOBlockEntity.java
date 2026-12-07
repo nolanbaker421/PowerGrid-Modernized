@@ -187,6 +187,7 @@ public class AnalogIOBlockEntity extends ElectricBlockEntity implements IHaveGog
     @Override
     protected void read(CompoundTag tag, HolderLookup.Provider registries, boolean clientPacket) {
         super.read(tag, registries, clientPacket);
+        jack.readLabel(tag);
         deviceHubs().read(tag, registries, clientPacket);
         for(int i = 0; i < CHANNELS; ++i) {
             setpoints[i] = tag.getFloat("Out" + i);
@@ -202,6 +203,7 @@ public class AnalogIOBlockEntity extends ElectricBlockEntity implements IHaveGog
     @Override
     protected void write(CompoundTag tag, HolderLookup.Provider registries, boolean clientPacket) {
         super.write(tag, registries, clientPacket);
+        jack.writeLabel(tag);
         deviceHubs().write(tag, registries, clientPacket);
         for(int i = 0; i < CHANNELS; ++i) {
             tag.putFloat("Out" + i, setpoints[i]);
@@ -216,6 +218,7 @@ public class AnalogIOBlockEntity extends ElectricBlockEntity implements IHaveGog
     @Override
     public boolean addToGoggleTooltip(List<Component> tooltip, boolean isPlayerSneaking) {
         Lang.builder().translate("gui.analog_io.outputs").style(ChatFormatting.GRAY).forGoggles(tooltip);
+        jack.addGoggleLabel(tooltip);
         for(int i = 0; i < CHANNELS; ++i)
             channelLine(tooltip, i, applied[i], ChatFormatting.RED);
         Lang.builder().translate("gui.analog_io.inputs").style(ChatFormatting.GRAY).forGoggles(tooltip);

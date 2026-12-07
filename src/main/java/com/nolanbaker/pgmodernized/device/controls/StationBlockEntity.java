@@ -380,6 +380,7 @@ public class StationBlockEntity extends SmartBlockEntity implements INetworkJack
     @Override
     protected void write(CompoundTag tag, HolderLookup.Provider registries, boolean clientPacket) {
         super.write(tag, registries, clientPacket);
+        jack.writeLabel(tag);
         var panelTag = new int[CELLS];
         for(int i = 0; i < CELLS; ++i)
             panelTag[i] = panel[i] == null ? -1 : panel[i].ordinal();
@@ -409,6 +410,7 @@ public class StationBlockEntity extends SmartBlockEntity implements INetworkJack
     @Override
     protected void read(CompoundTag tag, HolderLookup.Provider registries, boolean clientPacket) {
         super.read(tag, registries, clientPacket);
+        jack.readLabel(tag);
         var panelTag = tag.getIntArray("Panel");
         for(int i = 0; i < CELLS; ++i)
             panel[i] = i < panelTag.length ? PanelDevice.fromOrdinal(panelTag[i]) : null;
@@ -439,6 +441,7 @@ public class StationBlockEntity extends SmartBlockEntity implements INetworkJack
     @Override
     public boolean addToGoggleTooltip(List<Component> tooltip, boolean isPlayerSneaking) {
         Lang.builder().translate("gui.station.title", station).style(ChatFormatting.GRAY).forGoggles(tooltip);
+        jack.addGoggleLabel(tooltip);
         if(cabinet == null)
             Lang.builder().translate("gui.station.unconnected").style(ChatFormatting.RED).forGoggles(tooltip, 1);
         else

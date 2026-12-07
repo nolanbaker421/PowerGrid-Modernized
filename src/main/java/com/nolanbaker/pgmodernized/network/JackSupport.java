@@ -13,6 +13,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import net.minecraft.ChatFormatting;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import org.patryk3211.powergrid.utility.Lang;
+
 /**
  * The network side of a jack, owned by a block entity. It knows nothing about any particular computer
  * mod: each mod that is present registers a {@link LinkFactory}, and a {@link Link} wraps that mod's
@@ -215,6 +220,50 @@ public final class JackSupport {
     private void dropLinks() {
         links.values().forEach(Link::remove);
         links.clear();
+    }
+
+    // ---- label ----
+
+    /** The most a label keeps. */
+    public static final int LABEL_LENGTH = 24;
+    private String label = "";
+
+    /** The device's label, from a name tag or the label maker; empty for none. */
+    public String label() {
+        return label;
+    }
+
+    public void setLabel(String text) {
+        text = text == null ? "" : text.trim();
+        label = text.length() > LABEL_LENGTH ? text.substring(0, LABEL_LENGTH) : text;
+    }
+
+    /**
+     * The label as a program name: letters, digits and underscores, never starting with a digit,
+     * so {@code Main_V.getVoltage()} parses in a Rungs or Lua block; empty when there is no label.
+     */
+    public String alias() {
+        if(label.isEmpty())
+            return "";
+        String alias = label.replaceAll("[^A-Za-z0-9_]", "_");
+        return Character.isDigit(alias.charAt(0)) ? "_" + alias : alias;
+    }
+
+    /** Call from the owner's write, both for saves and client packets. */
+    public void writeLabel(CompoundTag tag) {
+        if(!label.isEmpty())
+            tag.putString("DeviceLabel", label);
+    }
+
+    /** Call from the owner's read. */
+    public void readLabel(CompoundTag tag) {
+        label = tag.contains("DeviceLabel") ? tag.getString("DeviceLabel") : "";
+    }
+
+    /** The label as a goggle line under the title, when there is one. */
+    public void addGoggleLabel(List<Component> tooltip) {
+        if(!label.isEmpty())
+            Lang.builder().text(label).style(ChatFormatting.WHITE).forGoggles(tooltip, 1);
     }
 
     /** Stable, human-readable name for this jack on a computer network, e.g. {@code vfd_12_64_n5}. */

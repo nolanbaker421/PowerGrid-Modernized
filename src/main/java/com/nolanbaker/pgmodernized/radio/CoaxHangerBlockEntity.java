@@ -33,6 +33,18 @@ public class CoaxHangerBlockEntity extends SmartBlockEntity implements ICoaxPort
     public void addBehaviours(List<BlockEntityBehaviour> behaviours) {}
 
     @Override
+    protected void write(net.minecraft.nbt.CompoundTag tag, net.minecraft.core.HolderLookup.Provider registries, boolean clientPacket) {
+        super.write(tag, registries, clientPacket);
+        jack.writeLabel(tag);
+    }
+
+    @Override
+    protected void read(net.minecraft.nbt.CompoundTag tag, net.minecraft.core.HolderLookup.Provider registries, boolean clientPacket) {
+        super.read(tag, registries, clientPacket);
+        jack.readLabel(tag);
+    }
+
+    @Override
     public void tick() {
         super.tick();
         jack.tick();
@@ -113,6 +125,7 @@ public class CoaxHangerBlockEntity extends SmartBlockEntity implements ICoaxPort
     @Override
     public boolean addToGoggleTooltip(List<Component> tooltip, boolean isPlayerSneaking) {
         Lang.builder().translate("gui.coax_hanger.title").style(ChatFormatting.GRAY).forGoggles(tooltip);
+        jack.addGoggleLabel(tooltip);
         int used = 0;
         for(int clip = 0; clip < CoaxHangerBlock.CLIPS; ++clip) {
             if(!clipUsed(clip))

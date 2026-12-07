@@ -29,4 +29,12 @@ public interface INetworkJack {
 
     /** A cable was plugged in or removed (both sides; check {@code isClientSide} before acting). */
     default void onCablesChanged() {}
+
+    /**
+     * Whether a name tag or the label maker on the block labels the device through its jack (see
+     * {@link DeviceLabels}); false for a block that handles tags itself, like the controls cabinet.
+     */
+    default boolean takesDeviceLabel() {
+        return true;
+    }
 }

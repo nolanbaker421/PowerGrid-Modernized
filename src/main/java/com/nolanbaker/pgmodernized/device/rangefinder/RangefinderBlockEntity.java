@@ -207,6 +207,7 @@ public class RangefinderBlockEntity extends SmartBlockEntity implements INetwork
     @Override
     protected void write(CompoundTag tag, HolderLookup.Provider registries, boolean clientPacket) {
         super.write(tag, registries, clientPacket);
+        jack.writeLabel(tag);
         tag.putFloat("Range", range);
         tag.putFloat("Distance", distance);
         tag.putInt("Hit", hit);
@@ -215,6 +216,7 @@ public class RangefinderBlockEntity extends SmartBlockEntity implements INetwork
     @Override
     protected void read(CompoundTag tag, HolderLookup.Provider registries, boolean clientPacket) {
         super.read(tag, registries, clientPacket);
+        jack.readLabel(tag);
         range = tag.contains("Range") ? tag.getFloat("Range") : -1;
         distance = tag.contains("Distance") ? tag.getFloat("Distance") : -1;
         hit = tag.getInt("Hit");
@@ -225,6 +227,7 @@ public class RangefinderBlockEntity extends SmartBlockEntity implements INetwork
     @Override
     public boolean addToGoggleTooltip(List<Component> tooltip, boolean isPlayerSneaking) {
         Lang.builder().translate("gui.rangefinder.title").style(ChatFormatting.GRAY).forGoggles(tooltip);
+        jack.addGoggleLabel(tooltip);
         if(distance < 0) {
             Lang.builder().translate("gui.rangefinder.none", String.format("%.0f", range())).style(ChatFormatting.DARK_GRAY).forGoggles(tooltip, 1);
         } else {
