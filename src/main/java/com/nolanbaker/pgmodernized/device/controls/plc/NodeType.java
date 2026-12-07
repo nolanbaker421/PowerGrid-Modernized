@@ -149,6 +149,32 @@ public enum NodeType {
         return node.nums.length > index ? (int) Math.max(0, node.nums[index]) : fallback;
     }
 
+    /** A Device call's {@code alias.method}, without the argument names the scan may have put after it in brackets. */
+    public static String callTarget(String text) {
+        int open = text.indexOf('(');
+        return (open < 0 ? text : text.substring(0, open)).strip();
+    }
+
+    /** The argument names a Device call's text carries, {@code alias.method(volts, on)}; empty without any. */
+    public static String[] callArgs(String text) {
+        int open = text.indexOf('(');
+        if(open < 0)
+            return new String[0];
+        int close = text.lastIndexOf(')');
+        String inside = text.substring(open + 1, close > open ? close : text.length()).strip();
+        if(inside.isEmpty())
+            return new String[0];
+        var parts = inside.split(",");
+        for(int i = 0; i < parts.length; ++i)
+            parts[i] = parts[i].strip();
+        return parts;
+    }
+
+    /** A Device call's text for that target and those argument names. */
+    public static String callText(String alias, String method, java.util.List<String> args) {
+        return alias + "." + method + (args.isEmpty() ? "" : "(" + String.join(", ", args) + ")");
+    }
+
     public String[] inputNames(PlcGraph.Node node) {
         return switch(this) {
             case AND, OR, ADD, MUL -> numbered("", count(node, 0, 2));
@@ -162,10 +188,14 @@ public enum NodeType {
             case PID -> new String[] {"PV", "SP", "En"};
             case SET -> new String[] {"Value"};
             case CALL -> {
+                // The pins take the names the scan found in the method's documentation; past those, Arg<n>.
                 var names = new String[1 + count(node, 0, 0)];
+                var args = callArgs(node.text);
                 names[0] = "En";
-                for(int i = 1; i < names.length; ++i)
-                    names[i] = "Arg" + i;
+                for(int i = 1; i < names.length; ++i) {
+                    String arg = i - 1 < args.length ? args[i - 1] : "";
+                    names[i] = arg.isEmpty() ? "Arg" + i : arg.length() > 12 ? arg.substring(0, 11) + "…" : arg;
+                }
                 yield names;
             }
             case LUA -> numbered("In", count(node, 0, 2));

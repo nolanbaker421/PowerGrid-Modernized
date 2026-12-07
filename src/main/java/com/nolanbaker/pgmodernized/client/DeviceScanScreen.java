@@ -324,7 +324,7 @@ public class DeviceScanScreen extends Screen {
                 return true;
             }
             if(row.method != null && button == 0) {
-                parent.addDeviceCall(row.alias, row.method);
+                parent.addDeviceCall(row.alias, row.method, row.doc == null ? "" : row.doc);
                 Minecraft.getInstance().setScreen(parent);
                 return true;
             }

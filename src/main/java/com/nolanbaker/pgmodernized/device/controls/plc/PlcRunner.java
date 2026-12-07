@@ -125,11 +125,12 @@ public final class PlcRunner {
                         throw new CompileError(node.id, "cannot write tag " + node.text);
                 }
                 case CALL -> {
-                    int dot = node.text.lastIndexOf('.');
-                    if(dot <= 0 || dot == node.text.length() - 1)
+                    String target = NodeType.callTarget(node.text);
+                    int dot = target.lastIndexOf('.');
+                    if(dot <= 0 || dot == target.length() - 1)
                         throw new CompileError(node.id, "pick a device and method");
-                    if(!io.hasDevice(node.text.substring(0, dot)))
-                        throw new CompileError(node.id, "no device called " + node.text.substring(0, dot) + " on the internal network");
+                    if(!io.hasDevice(target.substring(0, dot)))
+                        throw new CompileError(node.id, "no device called " + target.substring(0, dot) + " on the internal network");
                 }
                 case LUA -> {
                     try {
@@ -510,7 +511,8 @@ public final class PlcRunner {
                 m[0] = enable ? 1 : 0;
                 if(due) {
                     s.lastArgs = args;
-                    int dot = node.text.lastIndexOf('.');
+                    String target = NodeType.callTarget(node.text);
+                    int dot = target.lastIndexOf('.');
                     var list = new ArrayList<Object>(argCount);
                     for(int i = 0; i < argCount; ++i) {
                         var rv = inRaw(node, i + 1);
@@ -521,7 +523,7 @@ public final class PlcRunner {
                         for(int i = 0; i < list.size(); ++i)
                             if(list.get(i) instanceof Number n)
                                 list.set(i, n.doubleValue() != 0);
-                    var result = io.call(node.text.substring(0, dot), node.text.substring(dot + 1), list);
+                    var result = io.call(target.substring(0, dot), target.substring(dot + 1), list);
                     o[0] = toNumber(result);
                     r[0] = result instanceof String str ? str : result instanceof byte[] bytes ? new String(bytes, java.nio.charset.StandardCharsets.UTF_8) : null;
                     s.message = result == null ? "" : String.valueOf(result);

@@ -2332,7 +2332,11 @@ the door off again once its cells are empty.
     reaches, picked from the devices the PLC discovered (a drive is `three_phase_drive1`, a
     rangefinder `rangefinder1`, and a device with a label goes by the label: see *Device labels*
     under *Breaker panels*), with its arguments on pins and its first result on an output
-    pin. It calls every scan, on the rising edge of En, or only when an argument changes.
+    pin. Dropped from the Scan, the block comes with as many argument pins as the method's
+    documentation lists, named after its parameters (`setVoltage(volts)` gives one pin called
+    `volts`), and the names stay in its text as `alias.method(volts)`; a block made from the
+    palette starts with none and you set the count. It calls every scan, on the rising edge of
+    En, or only when an argument changes.
     Pins carry numbers, so arguments are converted to what the method's documentation says it
     takes: a boolean parameter gets true for nonzero and false for zero, a string gets the
     number's text. If a method's documentation does not say and it rejects the numbers, the

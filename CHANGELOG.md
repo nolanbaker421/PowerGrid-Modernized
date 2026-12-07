@@ -4,6 +4,19 @@ Every release of PowerGrid: Modernized, newest first. Versions follow the jar na
 `powergrid-modernized-mc1.21.1-<version>.jar`. The user guide in `docs/USER_GUIDE.md` describes
 each feature in full; this file says what changed and when.
 
+## 0.126.0 — 2026-12-06
+
+### Added
+- **Device call blocks from the Scan come with their arguments.** Clicking a method in the scan
+  now drops a block with as many argument pins as the method's documentation lists, each pin
+  named after its parameter (`setVoltage(volts:number)` gives one pin called `volts`;
+  `setRange(min:number, max:number)` gives `min` and `max`). The names live in the block's
+  text as `alias.method(volts)`, survive saving and the settings screen, and the call itself
+  ignores them. Blocks from the palette are unchanged.
+  Needs testing: clicking a drive's `setFrequency` in the scan leaves a block with one pin named
+  after the parameter; opening its settings and pressing OK keeps the pin names; changing the
+  method in the settings clears them; the call still works.
+
 ## 0.125.0 — 2026-12-06
 
 ### Added

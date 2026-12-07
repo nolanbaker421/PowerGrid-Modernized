@@ -125,6 +125,30 @@ public final class DeviceScan {
         return head.startsWith("function") ? head.substring("function".length()).trim() : head.trim();
     }
 
+    /**
+     * The parameter names in a doc string's signature, {@code function(volts:number[, ramp:number]):boolean}
+     * giving {@code volts, ramp}; a parameter with no name goes by its type, and {@code ...} is left out.
+     */
+    public static List<String> parameters(String doc) {
+        var names = new java.util.ArrayList<String>();
+        String signature = signature(doc);
+        int open = signature.indexOf('(');
+        if(open < 0)
+            return names;
+        int close = signature.indexOf(')', open);
+        String inside = signature.substring(open + 1, close < 0 ? signature.length() : close);
+        for(var part : inside.split(",")) {
+            String p = part.replace("[", "").replace("]", "").strip();
+            if(p.isEmpty() || p.startsWith("..."))
+                continue;
+            int colon = p.indexOf(':');
+            String name = (colon < 0 ? p : colon == 0 ? p.substring(1) : p.substring(0, colon)).strip();
+            if(!name.isEmpty())
+                names.add(name.replace(",", " "));
+        }
+        return names;
+    }
+
     /** The description part of a doc string, after the dashes, or empty. */
     public static String description(String doc) {
         int dash = doc.indexOf(" -- ");

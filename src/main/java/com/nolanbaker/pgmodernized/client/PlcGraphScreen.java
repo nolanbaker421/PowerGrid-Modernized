@@ -150,12 +150,20 @@ public class PlcGraphScreen extends Screen {
         }
     }
 
-    /** The scan dropped a method on the canvas: a Device call block already set to it. */
-    public void addDeviceCall(String alias, String method) {
+    /**
+     * The scan dropped a method on the canvas: a Device call block already set to it, with as
+     * many argument pins as the method's documentation lists, named after its parameters.
+     */
+    public void addDeviceCall(String alias, String method, String doc) {
         var node = addNode(NodeType.CALL);
         if(node != null) {
-            node.text = alias + "." + method;
-            status = alias + "." + method;
+            var args = com.nolanbaker.pgmodernized.device.controls.plc.DeviceScan.parameters(doc);
+            if(args.size() > 6)
+                args = args.subList(0, 6);
+            node.text = NodeType.callText(alias, method, args);
+            if(node.nums.length > 0)
+                node.nums[0] = args.size();
+            status = node.text;
         }
     }
 

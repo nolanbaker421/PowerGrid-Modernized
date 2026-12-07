@@ -52,9 +52,10 @@ public class PlcNodeScreen extends Screen {
         this.nums = node.nums.clone();
         this.text = node.text;
         if(node.type == NodeType.CALL) {
-            int dot = text.lastIndexOf('.');
-            String alias = dot > 0 ? text.substring(0, dot) : text;
-            String method = dot > 0 ? text.substring(dot + 1) : "";
+            String target = NodeType.callTarget(text);
+            int dot = target.lastIndexOf('.');
+            String alias = dot > 0 ? target.substring(0, dot) : target;
+            String method = dot > 0 ? target.substring(dot + 1) : "";
             for(int i = 0; i < devices.size(); ++i) {
                 if(devices.get(i).get(0).equals(alias)) {
                     deviceIndex = i;
@@ -198,7 +199,9 @@ public class PlcNodeScreen extends Screen {
             return text;
         var device = devices.get(deviceIndex);
         String method = device.size() > 2 + methodIndex ? device.get(2 + methodIndex) : "";
-        return device.get(0) + "." + method;
+        String target = device.get(0) + "." + method;
+        // The same pick keeps the argument names the scan filled in; a new one starts clean.
+        return target.equals(NodeType.callTarget(text)) ? text : target;
     }
 
     private void ok() {
