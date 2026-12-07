@@ -4,6 +4,30 @@ Every release of PowerGrid: Modernized, newest first. Versions follow the jar na
 `powergrid-modernized-mc1.21.1-<version>.jar`. The user guide in `docs/USER_GUIDE.md` describes
 each feature in full; this file says what changed and when.
 
+## 0.122.0 — 2026-12-06
+
+### Added
+- **PLC Scan of the controls network.** The scan now opens with what hangs on the controls
+  jack, each with the PLC tags that reach it, read live and marked writable or write-only:
+  stations with `B<station>.<cell>` for every door device (kind and label shown), redstone
+  ports with `RS<n>` and `RI<n>`, the fire alarm panel with `FA`, `FA.TROUBLE`, `FA.SILENCED`,
+  `FA.POWER`, `FA.DRILL`, `FA.SILENCE`, `FA.RESET`, `FA.Z<zone>` for every zone in use and
+  `FA.<address>` for every device, drives with the VFD module that runs them and its `V<slot>.…`
+  tags, and HMIs. Clicking a tag drops a Tag block set to it on the canvas; right-clicking a
+  writable one drops a Set tag block. The OpenComputers devices follow in their own section.
+  Needs testing: a station with a button labelled "Start" lists `B1.1 = 0` and reads 1 while
+  held; a redstone port lists `RS1` writable and `RI1`; a panel with two zones lists both and
+  its devices by address; a drive run by a VFD module lists `V1.RUN`, `V1.SPEED` and friends;
+  right-clicking `RS1` leaves a Set tag block set to `RS1`.
+- **Analog Output module terminals.** The module now has pins in the splice editor like the
+  Analog Input module: channels 1 to 4 and COM. Each channel puts out the value the PLC wrote
+  as a voltage against COM (within 24 V either way, 0 while the bus is dead), so a number can
+  leave the cabinet as a voltage into another cabinet's Analog Input, an Analog I/O module or
+  a meter.
+  Needs testing: the module shows 1-4 and C in the splices; channel 1 wired to an Analog Input
+  channel in a second cabinet with `AO1.1` set to 7 reads about 7 on `AI1.1` there; a
+  voltmeter across 1 and COM reads the value.
+
 ## 0.121.0 — 2026-12-06
 
 ### Added

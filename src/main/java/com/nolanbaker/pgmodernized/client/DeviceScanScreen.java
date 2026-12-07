@@ -17,22 +17,35 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The PLC's scan of the cabinet's internal network, the way an OpenComputers analyzer reads a
- * component: every device by alias, type and position, every method with its signature and what
- * it does, and the live value of each read method, refreshed every second while the screen is
- * open. Click a method and a Device call block for it lands on the parent's canvas.
+ * The PLC's scan of its networks, refreshed every second while the screen is open. First the
+ * controls network: every station, redstone port, fire alarm panel, drive and HMI on the
+ * controls jack with the PLC tags that reach it, each with its live value and whether the
+ * program may write it; click a tag for a Tag block on the parent's canvas, right-click a
+ * writable one for a Set tag block. Then the computer devices on the PC jack, the way an
+ * OpenComputers analyzer reads a component: alias, type, position, every method with its
+ * signature and what it does, the read methods with their live value; click one for a Device
+ * call block.
  */
 public class DeviceScanScreen extends Screen {
     private static final int PADDING = 8, ROW = 11, TITLE_H = 18, HINT_H = 14;
     private static final int PANEL_BG = 0xF0202024, PANEL_EDGE = 0xFF606068, TEXT = 0xFFE8E8E8, DIM = 0xFF9A9A9A, VALUE = 0xFFE0C060,
-            HEAD = 0xFF80C8FF, READ = 0xFF80E080, HOVER = 0x30FFFFFF;
+            HEAD = 0xFF80C8FF, READ = 0xFF80E080, SECTION = 0xFFFFD080, HOVER = 0x30FFFFFF;
 
     /** The screen the server's answers go to, while one is open. */
     @Nullable
     private static DeviceScanScreen open;
 
-    /** One line of the list; a method row carries what a click drops onto the canvas and its full documentation for the tooltip. */
-    private record Row(String text, int color, @Nullable String alias, @Nullable String method, @Nullable String doc) {}
+    /**
+     * One line of the list. A method row carries the alias and method a click drops onto the
+     * canvas; a tag row the tag and whether it reads and writes; the key groups the rows of one
+     * item for the hover, and the doc is the tooltip.
+     */
+    private record Row(String text, int color, @Nullable String key, @Nullable String alias, @Nullable String method,
+                       @Nullable String tag, boolean read, boolean write, @Nullable String doc) {
+        static Row plain(String text, int color) {
+            return new Row(text, color, null, null, null, null, false, false, null);
+        }
+    }
 
     private final PlcGraphScreen parent;
     private final BlockPos pos;
@@ -88,24 +101,62 @@ public class DeviceScanScreen extends Screen {
             request();
     }
 
-    /** Rows from the report: a header a device, then one line a method with its value, and its description under it. */
+    private static String text(String key) {
+        return Component.translatable("powergrid.gui.controls." + key).getString();
+    }
+
+    private static String at(CompoundTag tag) {
+        if(!tag.contains("Pos"))
+            return "";
+        var p = tag.getIntArray("Pos");
+        return p.length == 3 ? "  at " + p[0] + " " + p[1] + " " + p[2] : "";
+    }
+
+    /** Rows from the report: the controls section, a header a device and a line a tag with its value; then the computer section the same way by method. */
     private void rebuild() {
         rows.clear();
         if(report == null)
             return;
+        rows.add(Row.plain(text("plc_scan_controls"), SECTION));
+        var controls = report.getList("Controls", Tag.TAG_COMPOUND);
+        if(controls.isEmpty())
+            rows.add(Row.plain("  " + text("plc_scan_controls_none"), DIM));
+        for(int i = 0; i < controls.size(); ++i) {
+            var g = controls.getCompound(i);
+            String head = g.getString("Name");
+            String label = g.getString("Label");
+            if(!label.isEmpty())
+                head += "  \"" + label + "\"";
+            rows.add(Row.plain("", TEXT));
+            rows.add(Row.plain(head + at(g), HEAD));
+            var tags = g.getList("Tags", Tag.TAG_COMPOUND);
+            for(int k = 0; k < tags.size(); ++k) {
+                var t = tags.getCompound(k);
+                String desc = t.getString("Desc");
+                if(!t.contains("Name")) {
+                    rows.add(Row.plain("  " + desc, DIM));
+                    continue;
+                }
+                String name = t.getString("Name");
+                boolean read = t.contains("Value"), write = t.getBoolean("Write");
+                String line = "  " + name + (read ? " = " + t.getString("Value") : "") + (write ? read ? "  (writable)" : "  (write only)" : "");
+                String key = "tag:" + name;
+                String doc = name + ": " + desc + "\n" + (read && write ? "Reads and writes." : write ? "Write only." : "Read only.");
+                rows.add(new Row(line, read ? READ : write ? VALUE : TEXT, key, null, null, name, read, write, doc));
+                if(!desc.isEmpty())
+                    rows.add(new Row("      " + desc, DIM, key, null, null, name, read, write, doc));
+            }
+        }
+        rows.add(Row.plain("", TEXT));
+        rows.add(Row.plain(text("plc_scan_computer"), SECTION));
         var devices = report.getList("Devices", Tag.TAG_COMPOUND);
+        if(devices.isEmpty())
+            rows.add(Row.plain("  " + text("plc_scan_none"), DIM));
         for(int i = 0; i < devices.size(); ++i) {
             var d = devices.getCompound(i);
             String alias = d.getString("Alias");
-            String head = alias + "  (" + d.getString("Type") + ")";
-            if(d.contains("Pos")) {
-                var p = d.getIntArray("Pos");
-                if(p.length == 3)
-                    head += "  at " + p[0] + " " + p[1] + " " + p[2];
-            }
-            if(i > 0)
-                rows.add(new Row("", TEXT, null, null, null));
-            rows.add(new Row(head, HEAD, null, null, null));
+            rows.add(Row.plain("", TEXT));
+            rows.add(Row.plain(alias + "  (" + d.getString("Type") + ")" + at(d), HEAD));
             var methods = d.getList("Methods", Tag.TAG_COMPOUND);
             for(int k = 0; k < methods.size(); ++k) {
                 var m = methods.getCompound(k);
@@ -115,10 +166,11 @@ public class DeviceScanScreen extends Screen {
                 boolean read = m.contains("Value");
                 if(read)
                     line += " = " + m.getString("Value");
-                rows.add(new Row(line, read ? READ : TEXT, alias, name, doc));
+                String key = alias + "." + name;
+                rows.add(new Row(line, read ? READ : TEXT, key, alias, name, null, read, false, doc));
                 String description = DeviceScan.description(doc);
                 if(!description.isEmpty())
-                    rows.add(new Row("      " + description, DIM, alias, name, doc));
+                    rows.add(new Row("      " + description, DIM, key, alias, name, null, read, false, doc));
             }
         }
         setScroll(scroll);
@@ -145,8 +197,7 @@ public class DeviceScanScreen extends Screen {
         graphics.fill(panelX, panelY, panelX + panelW, panelY + panelH, PANEL_BG);
         graphics.renderOutline(panelX, panelY, panelW, panelH, PANEL_EDGE);
         graphics.drawString(font, title, panelX + PADDING, panelY + PADDING, 0xFFFFFF);
-        String hint = Component.translatable(report == null ? "powergrid.gui.controls.plc_scan_waiting"
-                : rows.isEmpty() ? "powergrid.gui.controls.plc_scan_none" : "powergrid.gui.controls.plc_scan_hint").getString();
+        String hint = text(report == null ? "plc_scan_waiting" : "plc_scan_hint");
         graphics.drawString(font, font.plainSubstrByWidth(hint, panelW - PADDING * 2), panelX + PADDING, listBottom + 6, DIM);
         var hovered = rowAt(mouseX, mouseY);
         graphics.enableScissor(panelX, listTop, panelX + panelW, listBottom);
@@ -156,7 +207,7 @@ public class DeviceScanScreen extends Screen {
             if(y + ROW < listTop || y > listBottom)
                 continue;
             var row = rows.get(i);
-            if(hovered != null && row.method != null && hovered.method != null && row.alias.equals(hovered.alias) && row.method.equals(hovered.method))
+            if(hovered != null && hovered.key != null && hovered.key.equals(row.key))
                 graphics.fill(panelX + PADDING - 2, y - 1, panelX + panelW - PADDING, y + ROW - 1, HOVER);
             graphics.drawString(font, font.plainSubstrByWidth(row.text, maxWidth), panelX + PADDING, y, row.color);
         }
@@ -176,10 +227,19 @@ public class DeviceScanScreen extends Screen {
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if(button == 0) {
-            var row = rowAt(mouseX, mouseY);
-            if(row != null && row.alias != null && row.method != null) {
+        var row = rowAt(mouseX, mouseY);
+        if(row != null && row.key != null && (button == 0 || button == 1)) {
+            if(row.method != null && button == 0) {
                 parent.addDeviceCall(row.alias, row.method);
+                Minecraft.getInstance().setScreen(parent);
+                return true;
+            }
+            if(row.tag != null) {
+                // A left click reads the tag when it can be read; a right click, or a write-only tag, sets it.
+                boolean set = button == 1 ? row.write : !row.read;
+                if(button == 1 && !row.write)
+                    return true;
+                parent.addTag(row.tag, set);
                 Minecraft.getInstance().setScreen(parent);
                 return true;
             }

@@ -1,5 +1,6 @@
 package com.nolanbaker.pgmodernized.device.controls.plc;
 
+import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import org.jetbrains.annotations.Nullable;
@@ -9,10 +10,13 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * The PLC's scan of its internal network: every device the bridge sees with its alias, type,
- * position and methods, each method with its OpenComputers documentation, and for the read
- * methods, the value a call returns right now. Built on the server on request and sent to the
- * scan screen as NBT, so the screen needs no computer mod on the client.
+ * The PLC's scan of its networks. The computer section is every device the bridge sees with its
+ * alias, type, position and methods, each method with its OpenComputers documentation, and for
+ * the read methods, the value a call returns right now. The controls section, built by the
+ * cabinet with {@link #group}, {@link #tag} and {@link #note}, is every station, port, panel,
+ * drive and HMI on the controls jack with the PLC tags that reach it, each read live and marked
+ * writable. Built on the server on request and sent to the scan screen as NBT, so the screen
+ * needs no computer mod on the client.
  * <p>
  * A method is read on the scan only when it takes no arguments, returns something by its
  * documentation and is named like a getter ({@code get…}, {@code is…}, {@code has…},
@@ -55,6 +59,44 @@ public final class DeviceScan {
         }
         report.put("Devices", devices);
         return report;
+    }
+
+    /** A group in the controls section: a station, a port, the fire alarm panel, a drive, an HMI. Its tags follow with {@link #tag}. */
+    public static CompoundTag group(ListTag into, String name, @Nullable String label, @Nullable BlockPos pos) {
+        var g = new CompoundTag();
+        g.putString("Name", name);
+        g.putString("Label", label == null ? "" : label);
+        if(pos != null)
+            g.putIntArray("Pos", new int[] {pos.getX(), pos.getY(), pos.getZ()});
+        g.put("Tags", new ListTag());
+        into.add(g);
+        return g;
+    }
+
+    /** A line under a group with no tag to it: what the device is, or why it has no tags. */
+    public static void note(CompoundTag group, String text) {
+        var t = new CompoundTag();
+        t.putString("Desc", text);
+        ((ListTag) group.get("Tags")).add(t);
+    }
+
+    /**
+     * A PLC tag with its live value and whether the program may write it. A name the cabinet
+     * neither reads nor writes right now is left out. The write probe is a NaN value, which
+     * the cabinet answers without acting on anything.
+     */
+    public static void tag(CompoundTag group, PlcProgram.Io io, String name, String description) {
+        double value = io.read(name);
+        boolean write = io.write(name, Double.NaN);
+        if(Double.isNaN(value) && !write)
+            return;
+        var t = new CompoundTag();
+        t.putString("Name", name);
+        t.putString("Desc", description);
+        if(!Double.isNaN(value))
+            t.putString("Value", format(value));
+        t.putBoolean("Write", write);
+        ((ListTag) group.get("Tags")).add(t);
     }
 
     /** No arguments, a documented return value, and a getter's name. */

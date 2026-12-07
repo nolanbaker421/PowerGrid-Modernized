@@ -502,7 +502,7 @@ public class SpliceScreen extends Screen {
                 for(int ch = 0; ch < ControlsCabinetBlock.RELAY_CHANNELS; ++ch)
                     out.add(new Term(CabinetLayout.relayTerminal(slot, ch, top ? 0 : 1), (top ? "C" : "N") + (ch + 1)));
             }
-            case ANALOG_IN -> {
+            case ANALOG_IN, ANALOG_OUT -> {
                 for(int ch = top ? 0 : 2; ch < (top ? 2 : 4); ++ch)
                     out.add(new Term(CabinetLayout.aiTerminal(slot, ch), String.valueOf(ch + 1)));
                 if(!top)

@@ -141,6 +141,15 @@ public class PlcGraphScreen extends Screen {
         return node;
     }
 
+    /** The scan dropped a PLC tag on the canvas: a Tag block reading it, or a Set tag block writing it. */
+    public void addTag(String name, boolean set) {
+        var node = addNode(set ? NodeType.SET : NodeType.TAG);
+        if(node != null) {
+            node.text = name;
+            status = (set ? "Set " : "") + name;
+        }
+    }
+
     /** The scan dropped a method on the canvas: a Device call block already set to it. */
     public void addDeviceCall(String alias, String method) {
         var node = addNode(NodeType.CALL);

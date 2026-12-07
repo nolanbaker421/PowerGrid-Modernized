@@ -2285,9 +2285,12 @@ the door off again once its cells are empty.
   volts against Neutral, or takes a Speed Dial wired to it in the cabinet screen, which then
   reads 0 to 100. The PLC sees them as `AI1.1` and so on, a computer through `getAnalog`.
   Scale blocks turn volts into whatever the program wants.
-- **Analog Output Module.** Four values the PLC writes as `AO1.1` and a computer with
-  `setAnalog`. A Number Display wired to a channel shows it. The values are read back with
-  `AO1.1` and `getAnalogOut`; there is no electrical output on this module.
+- **Analog Output Module.** Four channels the PLC writes as `AO1.1` and a computer with
+  `setAnalog`. A Number Display wired to a channel shows it, and the values are read back with
+  `AO1.1` and `getAnalogOut`. Each channel is also a terminal in the splices, 1 to 4 against
+  the module's COM, that puts out the written value as volts (within 24 either way, nothing
+  while the bus is dead): wire one to another cabinet's Analog Input, an Analog I/O module's
+  input or a meter and the number travels as a voltage.
 - **PLC Module.** A block-diagram PLC, drawn in the cabinet's screen the way a Q-SYS or
   function-block program is: blocks from a palette, wires from output pins to input pins, and
   the live value of every pin shown while it runs. The program scans every tick while the bus
@@ -2340,8 +2343,14 @@ the door off again once its cells are empty.
 
   Ctrl+wheel or the - and + buttons zoom the canvas out for the whole picture and back in.
 
-  **Scan.** The Scan button lists every device on the cabinet's internal Cat6 the way an
-  OpenComputers analyzer reads a component: its alias (the label, if it has one), its type and
+  **Scan.** The Scan button lists everything the PLC can reach, in two sections. The controls
+  network first: every station with the `B<station>.<cell>` tag of each door device, every
+  redstone port with its `RS<n>` and `RI<n>`, the fire alarm panel with `FA`, its zones and
+  every addressed device, each drive with the VFD module that runs it and that module's
+  `V<slot>.…` tags, and the HMIs. Every tag shows its live value, refreshed each second, and
+  whether the program may write it; click a tag and a Tag block set to it lands on the canvas,
+  right-click a writable one for a Set tag block. Then the computer devices on the PC jack, the
+  way an OpenComputers analyzer reads a component: alias (the label, if it has one), type and
   where it stands, then every method with its signature and what it does. Read methods, the
   `get…`, `is…`, `has…` ones that take no arguments, are called while the screen is open and
   show their value live, refreshed every second, so a voltmeter reads `getVoltage():number =

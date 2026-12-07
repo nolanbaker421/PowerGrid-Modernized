@@ -14,6 +14,7 @@ import com.nolanbaker.pgmodernized.conduit.splice.SpliceSupport;
 import org.patryk3211.powergrid.electricity.base.ElectricBehaviour;
 import org.patryk3211.powergrid.electricity.base.IDecoratedTerminal;
 import net.minecraft.world.phys.AABB;
+import com.nolanbaker.pgmodernized.device.controls.plc.DeviceScan;
 import com.nolanbaker.pgmodernized.network.INetworkJack;
 import com.nolanbaker.pgmodernized.network.JackSupport;
 import com.nolanbaker.pgmodernized.registry.ModItems;
@@ -43,7 +44,7 @@ import com.nolanbaker.pgmodernized.conduit.ConductorColors;
 import com.nolanbaker.pgmodernized.device.controls.plc.PlcProgram;
 import com.nolanbaker.pgmodernized.fork.ForkHooks;
 import net.minecraft.util.Mth;
-import org.patryk3211.powergrid.electricity.sim.node.IElectricNode;
+import org.patryk3211.powergrid.electricity.sim.node.ProvidedVoltageSourceCoupling;
 import org.patryk3211.powergrid.utility.Lang;
 
 import java.util.ArrayList;
@@ -502,7 +503,7 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
             case POWER_SUPPLY -> channel == 0 ? "L" : channel == 1 ? "N" : channel == SLOT_CONTACTS ? "+" : channel == SLOT_CONTACTS + 1 ? "-" : null;
             case VFD -> controlPinLabel(channel);
             case DIGITAL_IN, DIGITAL_OUT -> String.valueOf(channel + 1);
-            case ANALOG_IN -> channel == 0 ? "COM" : null;
+            case ANALOG_IN, ANALOG_OUT -> channel == 0 ? "COM" : null;
             case PLC -> channel == 0 ? "+" : channel == 1 ? "-" : null;
             case CONTACTOR -> channel < poles[slot] ? "L" + (channel + 1) : channel >= SLOT_CONTACTS && channel < SLOT_CONTACTS + poles[slot] ? "T" + (channel - SLOT_CONTACTS + 1) : null;
             case CONTROL_RELAY -> new String[] {"13", "14", "23", "24", "31", "32", "41", "42"}[channel];
@@ -519,7 +520,7 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         return Lang.builder().translate("controls.device_terminal", tag, label).style(style).component();
     }
 
-    /** What a module's analog terminal is: an input module's COM, an analog module's channels, a coil's A1 and A2 and a contactor's auxiliary 13-14, a monitor's L1, L2, L3 and N. */
+    /** What a module's analog terminal is: an input module's COM, an analog in or out module's channels, a coil's A1 and A2 and a contactor's auxiliary 13-14, a monitor's L1, L2, L3 and N. */
     @Nullable
     public String analogTerminalLabel(int slot, int channel) {
         var module = rail[slot];
@@ -527,7 +528,7 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
             return null;
         return switch(module) {
             case DIGITAL_IN -> channel == 0 ? "COM" : null;
-            case ANALOG_IN -> String.valueOf(channel + 1);
+            case ANALOG_IN, ANALOG_OUT -> String.valueOf(channel + 1);
             case CONTACTOR -> new String[] {"A1", "A2", "13", "14"}[channel];
             case CONTROL_RELAY, TIMER_RELAY -> channel < 2 ? "A" + (channel + 1) : null;
             case VOLTAGE_MONITOR -> channel < 3 ? "L" + (channel + 1) : "N";
@@ -540,6 +541,7 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
             case VOLTAGE_MONITOR -> channel < 3 ? ConductorColors.hotRgb(channel) : ConductorColors.neutralRgb();
             case DIGITAL_IN -> ConductorColors.neutralRgb();
             case ANALOG_IN -> 0x90E0A0;
+            case ANALOG_OUT -> 0xE08888;
             default -> channel < 2 ? 0xE0A030 : 0xF0E060;
         };
     }
@@ -747,6 +749,17 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
                     int i = slot * ANALOG_CHANNELS + ch;
                     aiSense[i] = builder.connect(SENSE, builder.terminalNode(CabinetLayout.aiTerminal(slot, ch)), com);
                     aiReading[i] = new AcReadings.Filter();
+                }
+            } else if(module == ControlModule.ANALOG_OUT) {
+                // Each channel a voltage source against the module's COM, holding the value the PLC
+                // wrote as volts within the control bus's 24, and nothing while the bus is dead: a
+                // number leaves the cabinet into another cabinet's analog input or a meter.
+                var com = builder.terminalNode(CabinetLayout.ioTerminal(slot, 0));
+                for(int ch = 0; ch < ANALOG_CHANNELS; ++ch) {
+                    int i = slot * ANALOG_CHANNELS + ch;
+                    var source = new ProvidedVoltageSourceCoupling(builder.terminalNode(CabinetLayout.aiTerminal(slot, ch)), com, 1f);
+                    source.setVoltageProvider(() -> powered ? Mth.clamp(analogOut[i], -24f, 24f) : 0f);
+                    builder.add(source);
                 }
             } else if(module == ControlModule.PLC) {
                 plcSense = builder.connect(SENSE, builder.terminalNode(CabinetLayout.ioTerminal(slot, 0)), builder.terminalNode(CabinetLayout.ioTerminal(slot, 1)));
@@ -2210,9 +2223,96 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         }
     }
 
-    /** The scan screen's report: every device on the internal network with its methods, documentation and live readings. Server side. */
+    /**
+     * The scan screen's report. Server side. The controls section lists what hangs on the
+     * controls jack with the PLC tags that reach it, each read live and marked writable or not:
+     * stations and their door devices, redstone ports, the fire alarm panel with its zones and
+     * devices, the drives and the VFD modules that run them, the HMIs. The computer section is
+     * every OpenComputers device on the PC jack with its methods, documentation and live readings.
+     */
     public net.minecraft.nbt.CompoundTag scanDevices() {
-        return com.nolanbaker.pgmodernized.device.controls.plc.DeviceScan.report(bridge);
+        var report = DeviceScan.report(bridge);
+        var controls = new net.minecraft.nbt.ListTag();
+        for(var station : stationEntities()) {
+            int n = station.station();
+            var g = DeviceScan.group(controls, "Station " + n, station.networkJack().label(), station.getBlockPos());
+            boolean any = false;
+            for(int cell = 0; cell < StationBlockEntity.CELLS; ++cell) {
+                var device = station.device(cell);
+                if(device == null)
+                    continue;
+                any = true;
+                String label = station.labelOf(cell);
+                DeviceScan.tag(g, plcIo, "B" + n + "." + (cell + 1), deviceTitle(device) + (label.isEmpty() ? "" : " \"" + label + "\"") + " in cell " + (cell + 1));
+            }
+            if(!any)
+                DeviceScan.note(g, "no devices in its cells");
+        }
+        for(var port : portEntities()) {
+            int n = port.number();
+            var g = DeviceScan.group(controls, "Redstone port " + n, port.networkJack().label(), port.getBlockPos());
+            DeviceScan.tag(g, plcIo, "RS" + n, "the redstone it puts out, 0 to 15");
+            DeviceScan.tag(g, plcIo, "RI" + n, "the redstone it reads from the block it faces, 0 to 15");
+        }
+        var panel = firePanel();
+        if(panel != null) {
+            var g = DeviceScan.group(controls, "Fire alarm panel", panel.networkJack().label(), panel.getBlockPos());
+            DeviceScan.tag(g, plcIo, "FA", "1 while the panel is in alarm");
+            DeviceScan.tag(g, plcIo, "FA.TROUBLE", "1 while the panel shows trouble: a device missing or not spliced");
+            DeviceScan.tag(g, plcIo, "FA.SILENCED", "1 while the horns are silenced");
+            DeviceScan.tag(g, plcIo, "FA.POWER", "1 while the panel has power");
+            DeviceScan.tag(g, plcIo, "FA.DRILL", "1 during a drill; write 1 to start one, 0 to end it");
+            DeviceScan.tag(g, plcIo, "FA.SILENCE", "write 1 to silence the horns");
+            DeviceScan.tag(g, plcIo, "FA.RESET", "write 1 to reset the panel");
+            for(int zone = 1; zone <= com.nolanbaker.pgmodernized.conduit.fire.FireAlarmPanelBlockEntity.MAX_ZONES; ++zone)
+                if(panel.zoneCount(zone) > 0)
+                    DeviceScan.tag(g, plcIo, "FA.Z" + zone, "zone " + panel.zoneName(zone) + ", " + panel.zoneCount(zone) + " device(s); 1 while one is in alarm");
+            var devices = new ArrayList<>(panel.devices());
+            devices.sort(java.util.Comparator.comparingInt(com.nolanbaker.pgmodernized.conduit.fire.FireDevice::address));
+            for(var device : devices)
+                DeviceScan.tag(g, plcIo, "FA." + device.address(), device.display() + "; 1 while tripped or pulled");
+        }
+        if(level != null) {
+            for(var at : drives) {
+                if(!level.isLoaded(at))
+                    continue;
+                var be = level.getBlockEntity(at);
+                if(!DriveLink.isDrive(be))
+                    continue;
+                String label = be instanceof INetworkJack j ? j.networkJack().label() : "";
+                var g = DeviceScan.group(controls, level.getBlockState(at).getBlock().getName().getString(), label, at);
+                boolean any = false;
+                for(int slot = 0; slot < MAX_RAIL; ++slot) {
+                    if(rail[slot] != ControlModule.VFD || !at.equals(vfdTarget[slot]))
+                        continue;
+                    any = true;
+                    String v = "V" + (slot + 1) + ".";
+                    DeviceScan.note(g, "run by the VFD module in slot " + (slot + 1) + ", " + vfdMin[slot] + " to " + vfdMax[slot] + (DriveLink.usesHertz(be) ? " Hz" : " V"));
+                    DeviceScan.tag(g, plcIo, v + "RUN", "1 while the module runs the drive");
+                    DeviceScan.tag(g, plcIo, v + "START", "the program's Start; write 1 to run");
+                    DeviceScan.tag(g, plcIo, v + "STOP", "the program's Stop; write 1 to stop");
+                    DeviceScan.tag(g, plcIo, v + "REVERSE", "the program's Reverse");
+                    DeviceScan.tag(g, plcIo, v + "SPEED", "the program's speed reference, 0 to 100");
+                    DeviceScan.tag(g, plcIo, v + "MODE", "the module's mode selector");
+                }
+                if(!any)
+                    DeviceScan.note(g, "no VFD module targets this drive; pick it in a VFD module's screen");
+            }
+            for(var at : DriveLink.discoverAll(level, jack, com.nolanbaker.pgmodernized.device.hmi.HmiBlockEntity.class)) {
+                if(level.getBlockEntity(at) instanceof com.nolanbaker.pgmodernized.device.hmi.HmiBlockEntity hmi) {
+                    var g = DeviceScan.group(controls, "HMI", hmi.networkJack().label(), at);
+                    DeviceScan.note(g, "shows and sets this cabinet's tags from its own screen; nothing for the program to address");
+                }
+            }
+        }
+        report.put("Controls", controls);
+        return report;
+    }
+
+    /** "Momentary button" from {@code momentary_button}. */
+    private static String deviceTitle(PanelDevice device) {
+        var words = device.id().replace('_', ' ');
+        return Character.toUpperCase(words.charAt(0)) + words.substring(1);
     }
 
     private void refreshPlcDevices() {
