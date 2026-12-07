@@ -4,6 +4,21 @@ Every release of PowerGrid: Modernized, newest first. Versions follow the jar na
 `powergrid-modernized-mc1.21.1-<version>.jar`. The user guide in `docs/USER_GUIDE.md` describes
 each feature in full; this file says what changed and when.
 
+## 0.121.0 — 2026-12-06
+
+### Added
+- **PLC Scan.** A Scan button on the PLC screen lists every device on the cabinet's internal
+  network like an OpenComputers analyzer: alias (the label when there is one), type, position,
+  and every method with its signature and documentation. Read methods (`get…`, `is…`, `has…`,
+  `read…`, `can…` with no arguments) are called live and show their value, refreshed every
+  second while the screen is open; nothing else is called. Hover a method for its documentation,
+  click one to drop a Device call block already set to it onto the canvas. The device list the
+  PLC keeps now carries each method's documentation and the device's position.
+  Needs testing: a voltmeter and a drive on a cabinet's internal Cat6 show in the scan with
+  live values that follow the circuit; clicking `getVoltage` leaves a Device call block set to
+  `alias.getVoltage`; the list scrolls with many devices; the screen opens with no OpenComputers
+  devices and says so.
+
 ## 0.120.0 — 2026-12-06
 
 ### Added

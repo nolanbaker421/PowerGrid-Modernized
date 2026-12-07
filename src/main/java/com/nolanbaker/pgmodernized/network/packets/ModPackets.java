@@ -27,5 +27,7 @@ public final class ModPackets {
         registrar.playToServer(BenderStandoffPayload.TYPE, BenderStandoffPayload.STREAM_CODEC, BenderStandoffPayload::handle);
         registrar.playToServer(FireAlarmPayload.TYPE, FireAlarmPayload.STREAM_CODEC, FireAlarmPayload::handle);
         registrar.playToClient(HelmStatePayload.TYPE, HelmStatePayload.STREAM_CODEC, HelmStatePayload::handle);
+        registrar.playToServer(DeviceScanPayload.TYPE, DeviceScanPayload.STREAM_CODEC, DeviceScanPayload::handle);
+        registrar.playToClient(DeviceScanResultPayload.TYPE, DeviceScanResultPayload.STREAM_CODEC, DeviceScanResultPayload::handle);
     }
 }

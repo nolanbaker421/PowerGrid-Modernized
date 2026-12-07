@@ -105,6 +105,7 @@ public class PlcGraphScreen extends Screen {
         addRenderableWidget(Button.builder(Component.literal("-"), b -> setZoom(zoom / 1.25f)).bounds(x + 226, 4, 18, 18).build());
         addRenderableWidget(Button.builder(Component.literal("+"), b -> setZoom(zoom * 1.25f)).bounds(x + 246, 4, 18, 18).build());
         addRenderableWidget(Button.builder(Component.translatable("powergrid.gui.controls.plc_files"), b -> Minecraft.getInstance().setScreen(FileScreen.plc(this))).bounds(x + 268, 4, 44, 18).build());
+        addRenderableWidget(Button.builder(Component.translatable("powergrid.gui.controls.plc_scan"), b -> Minecraft.getInstance().setScreen(new DeviceScanScreen(this, pos))).bounds(x + 316, 4, 40, 18).build());
         paletteButtons.clear();
         for(var type : NodeType.values()) {
             var button = addRenderableWidget(Button.builder(Component.literal(type.title), b -> addNode(type)).bounds(4, 0, PALETTE_W - 8, 16).build());
@@ -125,17 +126,28 @@ public class PlcGraphScreen extends Screen {
         }
     }
 
-    private void addNode(NodeType type) {
+    @Nullable
+    private PlcGraph.Node addNode(NodeType type) {
         int cx = (int) ((width - PALETTE_W) / 2 / zoom) - panX - NODE_W / 2 + (added % 5) * 14;
         int cy = (int) ((height - TOP) / 2 / zoom) - panY - 20 + (added % 5) * 14;
         ++added;
         var node = graph.add(type, cx, cy);
         if(node == null) {
             status = "limit of " + PlcGraph.MAX_NODES + " blocks";
-            return;
+            return null;
         }
         selected = node.id;
         modified = true;
+        return node;
+    }
+
+    /** The scan dropped a method on the canvas: a Device call block already set to it. */
+    public void addDeviceCall(String alias, String method) {
+        var node = addNode(NodeType.CALL);
+        if(node != null) {
+            node.text = alias + "." + method;
+            status = alias + "." + method;
+        }
     }
 
     private void deleteSelected() {

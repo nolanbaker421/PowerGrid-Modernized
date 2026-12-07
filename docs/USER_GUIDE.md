@@ -2339,6 +2339,15 @@ the door off again once its cells are empty.
   - **Note.** Text on the canvas.
 
   Ctrl+wheel or the - and + buttons zoom the canvas out for the whole picture and back in.
+
+  **Scan.** The Scan button lists every device on the cabinet's internal Cat6 the way an
+  OpenComputers analyzer reads a component: its alias (the label, if it has one), its type and
+  where it stands, then every method with its signature and what it does. Read methods, the
+  `get…`, `is…`, `has…` ones that take no arguments, are called while the screen is open and
+  show their value live, refreshed every second, so a voltmeter reads `getVoltage():number =
+  277.3` and a drive `isEnabled():boolean = true`. Nothing else is ever called by a scan. Hover
+  a method for its full documentation; click one and a Device call block set to it lands on the
+  canvas.
   Every block's settings start with a Name; a named block shows the name in its title bar
   instead of its type, so a canvas reads "Door interlock" rather than "And".
   Right-click a block to set it, drag it by its body, drag from an output pin to an input pin

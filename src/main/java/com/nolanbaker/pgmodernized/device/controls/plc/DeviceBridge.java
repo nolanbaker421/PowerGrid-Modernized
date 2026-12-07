@@ -10,8 +10,12 @@ import java.util.List;
  * computer mod there are no devices, only the cabinet's own names.
  */
 public interface DeviceBridge {
-    /** A device on the network: its alias in programs, its component type, its address, and its method names. */
-    record Device(String alias, String type, String address, List<String> methods) {}
+    /**
+     * A device on the network: its alias in programs, its component type, its address, its method
+     * names with their documentation (parallel lists; an empty string for an undocumented method),
+     * and the block it is, when known.
+     */
+    record Device(String alias, String type, String address, List<String> methods, List<String> docs, @Nullable net.minecraft.core.BlockPos pos) {}
 
     List<Device> devices();
 

@@ -190,9 +190,24 @@ public class OCControlsCabinetBlockEntity extends ControlsCabinetBlockEntity imp
                     n = counts.merge(type, 1, Integer::sum);
                 alias = base + n;
             }
-            out.add(new Device(alias, type, component.address(), new ArrayList<>(component.methods())));
+            var methods = new ArrayList<String>();
+            var docs = new ArrayList<String>();
+            for(var method : component.methods()) {
+                methods.add(method);
+                var annotation = component.annotation(method);
+                docs.add(annotation == null || annotation.doc() == null ? "" : annotation.doc());
+            }
+            out.add(new Device(alias, type, component.address(), methods, docs, hostPos(component)));
         }
         return out;
+    }
+
+    /** The block a component belongs to, or null for one that is not a block. */
+    private static net.minecraft.core.@Nullable BlockPos hostPos(Component component) {
+        var host = component.host();
+        var be = host instanceof net.minecraft.world.level.block.entity.BlockEntity b ? b
+                : host instanceof ElectricEnvironment<?> env ? env.blockEntity() : null;
+        return be == null ? null : be.getBlockPos();
     }
 
     /** The alias a component's device label gives it, or empty: no label, or a host that takes none. */

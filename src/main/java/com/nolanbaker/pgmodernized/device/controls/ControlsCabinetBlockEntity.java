@@ -2210,6 +2210,11 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         }
     }
 
+    /** The scan screen's report: every device on the internal network with its methods, documentation and live readings. Server side. */
+    public net.minecraft.nbt.CompoundTag scanDevices() {
+        return com.nolanbaker.pgmodernized.device.controls.plc.DeviceScan.report(bridge);
+    }
+
     private void refreshPlcDevices() {
         var found = new ArrayList<List<String>>();
         if(bridge != null) {
