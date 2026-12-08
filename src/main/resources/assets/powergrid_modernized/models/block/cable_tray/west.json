@@ -1,0 +1,78 @@
+{
+  "parent": "block/block",
+  "textures": {
+    "rail": "powergrid_modernized:block/cable_tray",
+    "mesh": "powergrid_modernized:block/cable_tray_mesh",
+    "particle": "powergrid_modernized:block/cable_tray"
+  },
+  "elements": [
+    {
+      "from": [
+        0,
+        2.0,
+        2.0
+      ],
+      "to": [
+        1.0,
+        14.0,
+        14.0
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            15.0,
+            2.0,
+            16,
+            14.0
+          ],
+          "texture": "#rail"
+        },
+        "south": {
+          "uv": [
+            0,
+            2.0,
+            1.0,
+            14.0
+          ],
+          "texture": "#rail"
+        },
+        "east": {
+          "uv": [
+            2.0,
+            2.0,
+            14.0,
+            14.0
+          ],
+          "texture": "#mesh"
+        },
+        "west": {
+          "uv": [
+            2.0,
+            2.0,
+            14.0,
+            14.0
+          ],
+          "texture": "#mesh"
+        },
+        "up": {
+          "uv": [
+            0,
+            2.0,
+            1.0,
+            14.0
+          ],
+          "texture": "#rail"
+        },
+        "down": {
+          "uv": [
+            0,
+            2.0,
+            1.0,
+            14.0
+          ],
+          "texture": "#rail"
+        }
+      }
+    }
+  ]
+}

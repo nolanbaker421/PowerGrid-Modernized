@@ -141,6 +141,11 @@ public class ModBlockEntities {
                     .validBlock(ModBlocks.CONDUIT_TERMINAL)
                     .register();
 
+    public static final BlockEntityEntry<com.nolanbaker.pgmodernized.conduit.tray.CableTrayBlockEntity> CABLE_TRAY =
+            REGISTRATE.blockEntity("cable_tray", com.nolanbaker.pgmodernized.conduit.tray.CableTrayBlockEntity::new)
+                    .validBlock(ModBlocks.CABLE_TRAY)
+                    .register();
+
     public static final BlockEntityEntry<com.nolanbaker.pgmodernized.conduit.trough.WireTroughBlockEntity> WIRE_TROUGH =
             REGISTRATE.blockEntity("wire_trough", com.nolanbaker.pgmodernized.conduit.trough.WireTroughBlockEntity::new)
                     .validBlock(ModBlocks.WIRE_TROUGH)

@@ -1,0 +1,700 @@
+{
+  "multipart": [
+    {
+      "when": {
+        "facing": "down"
+      },
+      "apply": {
+        "model": "powergrid_modernized:block/cable_tray/down"
+      }
+    },
+    {
+      "when": {
+        "facing": "down",
+        "north": "true"
+      },
+      "apply": {
+        "model": "powergrid_modernized:block/cable_tray/down_north"
+      }
+    },
+    {
+      "when": {
+        "facing": "down",
+        "north": "false"
+      },
+      "apply": {
+        "model": "powergrid_modernized:block/cable_tray/down_end_north"
+      }
+    },
+    {
+      "when": {
+        "facing": "down",
+        "riser": "north"
+      },
+      "apply": {
+        "model": "powergrid_modernized:block/cable_tray/down_riser_north"
+      }
+    },
+    {
+      "when": {
+        "facing": "down",
+        "south": "true"
+      },
+      "apply": {
+        "model": "powergrid_modernized:block/cable_tray/down_south"
+      }
+    },
+    {
+      "when": {
+        "facing": "down",
+        "south": "false"
+      },
+      "apply": {
+        "model": "powergrid_modernized:block/cable_tray/down_end_south"
+      }
+    },
+    {
+      "when": {
+        "facing": "down",
+        "riser": "south"
+      },
+      "apply": {
+        "model": "powergrid_modernized:block/cable_tray/down_riser_south"
+      }
+    },
+    {
+      "when": {
+        "facing": "down",
+        "west": "true"
+      },
+      "apply": {
+        "model": "powergrid_modernized:block/cable_tray/down_west"
+      }
+    },
+    {
+      "when": {
+        "facing": "down",
+        "west": "false"
+      },
+      "apply": {
+        "model": "powergrid_modernized:block/cable_tray/down_end_west"
+      }
+    },
+    {
+      "when": {
+        "facing": "down",
+        "riser": "west"
+      },
+      "apply": {
+        "model": "powergrid_modernized:block/cable_tray/down_riser_west"
+      }
+    },
+    {
+      "when": {
+        "facing": "down",
+        "east": "true"
+      },
+      "apply": {
+        "model": "powergrid_modernized:block/cable_tray/down_east"
+      }
+    },
+    {
+      "when": {
+        "facing": "down",
+        "east": "false"
+      },
+      "apply": {
+        "model": "powergrid_modernized:block/cable_tray/down_end_east"
+      }
+    },
+    {
+      "when": {
+        "facing": "down",
+        "riser": "east"
+      },
+      "apply": {
+        "model": "powergrid_modernized:block/cable_tray/down_riser_east"
+      }
+    },
+    {
+      "when": {
+        "facing": "up"
+      },
+      "apply": {
+        "model": "powergrid_modernized:block/cable_tray/up"
+      }
+    },
+    {
+      "when": {
+        "facing": "up",
+        "north": "true"
+      },
+      "apply": {
+        "model": "powergrid_modernized:block/cable_tray/up_north"
+      }
+    },
+    {
+      "when": {
+        "facing": "up",
+        "north": "false"
+      },
+      "apply": {
+        "model": "powergrid_modernized:block/cable_tray/up_end_north"
+      }
+    },
+    {
+      "when": {
+        "facing": "up",
+        "riser": "north"
+      },
+      "apply": {
+        "model": "powergrid_modernized:block/cable_tray/up_riser_north"
+      }
+    },
+    {
+      "when": {
+        "facing": "up",
+        "south": "true"
+      },
+      "apply": {
+        "model": "powergrid_modernized:block/cable_tray/up_south"
+      }
+    },
+    {
+      "when": {
+        "facing": "up",
+        "south": "false"
+      },
+      "apply": {
+        "model": "powergrid_modernized:block/cable_tray/up_end_south"
+      }
+    },
+    {
+      "when": {
+        "facing": "up",
+        "riser": "south"
+      },
+      "apply": {
+        "model": "powergrid_modernized:block/cable_tray/up_riser_south"
+      }
+    },
+    {
+      "when": {
+        "facing": "up",
+        "west": "true"
+      },
+      "apply": {
+        "model": "powergrid_modernized:block/cable_tray/up_west"
+      }
+    },
+    {
+      "when": {
+        "facing": "up",
+        "west": "false"
+      },
+      "apply": {
+        "model": "powergrid_modernized:block/cable_tray/up_end_west"
+      }
+    },
+    {
+      "when": {
+        "facing": "up",
+        "riser": "west"
+      },
+      "apply": {
+        "model": "powergrid_modernized:block/cable_tray/up_riser_west"
+      }
+    },
+    {
+      "when": {
+        "facing": "up",
+        "east": "true"
+      },
+      "apply": {
+        "model": "powergrid_modernized:block/cable_tray/up_east"
+      }
+    },
+    {
+      "when": {
+        "facing": "up",
+        "east": "false"
+      },
+      "apply": {
+        "model": "powergrid_modernized:block/cable_tray/up_end_east"
+      }
+    },
+    {
+      "when": {
+        "facing": "up",
+        "riser": "east"
+      },
+      "apply": {
+        "model": "powergrid_modernized:block/cable_tray/up_riser_east"
+      }
+    },
+    {
+      "when": {
+        "facing": "north"
+      },
+      "apply": {
+        "model": "powergrid_modernized:block/cable_tray/north"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "down": "true"
+      },
+      "apply": {
+        "model": "powergrid_modernized:block/cable_tray/north_down"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "down": "false"
+      },
+      "apply": {
+        "model": "powergrid_modernized:block/cable_tray/north_end_down"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "riser": "down"
+      },
+      "apply": {
+        "model": "powergrid_modernized:block/cable_tray/north_riser_down"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "up": "true"
+      },
+      "apply": {
+        "model": "powergrid_modernized:block/cable_tray/north_up"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "up": "false"
+      },
+      "apply": {
+        "model": "powergrid_modernized:block/cable_tray/north_end_up"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "riser": "up"
+      },
+      "apply": {
+        "model": "powergrid_modernized:block/cable_tray/north_riser_up"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "west": "true"
+      },
+      "apply": {
+        "model": "powergrid_modernized:block/cable_tray/north_west"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "west": "false"
+      },
+      "apply": {
+        "model": "powergrid_modernized:block/cable_tray/north_end_west"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "riser": "west"
+      },
+      "apply": {
+        "model": "powergrid_modernized:block/cable_tray/north_riser_west"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "east": "true"
+      },
+      "apply": {
+        "model": "powergrid_modernized:block/cable_tray/north_east"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "east": "false"
+      },
+      "apply": {
+        "model": "powergrid_modernized:block/cable_tray/north_end_east"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "riser": "east"
+      },
+      "apply": {
+        "model": "powergrid_modernized:block/cable_tray/north_riser_east"
+      }
+    },
+    {
+      "when": {
+        "facing": "south"
+      },
+      "apply": {
+        "model": "powergrid_modernized:block/cable_tray/south"
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "down": "true"
+      },
+      "apply": {
+        "model": "powergrid_modernized:block/cable_tray/south_down"
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "down": "false"
+      },
+      "apply": {
+        "model": "powergrid_modernized:block/cable_tray/south_end_down"
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "riser": "down"
+      },
+      "apply": {
+        "model": "powergrid_modernized:block/cable_tray/south_riser_down"
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "up": "true"
+      },
+      "apply": {
+        "model": "powergrid_modernized:block/cable_tray/south_up"
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "up": "false"
+      },
+      "apply": {
+        "model": "powergrid_modernized:block/cable_tray/south_end_up"
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "riser": "up"
+      },
+      "apply": {
+        "model": "powergrid_modernized:block/cable_tray/south_riser_up"
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "west": "true"
+      },
+      "apply": {
+        "model": "powergrid_modernized:block/cable_tray/south_west"
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "west": "false"
+      },
+      "apply": {
+        "model": "powergrid_modernized:block/cable_tray/south_end_west"
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "riser": "west"
+      },
+      "apply": {
+        "model": "powergrid_modernized:block/cable_tray/south_riser_west"
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "east": "true"
+      },
+      "apply": {
+        "model": "powergrid_modernized:block/cable_tray/south_east"
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "east": "false"
+      },
+      "apply": {
+        "model": "powergrid_modernized:block/cable_tray/south_end_east"
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "riser": "east"
+      },
+      "apply": {
+        "model": "powergrid_modernized:block/cable_tray/south_riser_east"
+      }
+    },
+    {
+      "when": {
+        "facing": "west"
+      },
+      "apply": {
+        "model": "powergrid_modernized:block/cable_tray/west"
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "down": "true"
+      },
+      "apply": {
+        "model": "powergrid_modernized:block/cable_tray/west_down"
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "down": "false"
+      },
+      "apply": {
+        "model": "powergrid_modernized:block/cable_tray/west_end_down"
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "riser": "down"
+      },
+      "apply": {
+        "model": "powergrid_modernized:block/cable_tray/west_riser_down"
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "up": "true"
+      },
+      "apply": {
+        "model": "powergrid_modernized:block/cable_tray/west_up"
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "up": "false"
+      },
+      "apply": {
+        "model": "powergrid_modernized:block/cable_tray/west_end_up"
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "riser": "up"
+      },
+      "apply": {
+        "model": "powergrid_modernized:block/cable_tray/west_riser_up"
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "north": "true"
+      },
+      "apply": {
+        "model": "powergrid_modernized:block/cable_tray/west_north"
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "north": "false"
+      },
+      "apply": {
+        "model": "powergrid_modernized:block/cable_tray/west_end_north"
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "riser": "north"
+      },
+      "apply": {
+        "model": "powergrid_modernized:block/cable_tray/west_riser_north"
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "south": "true"
+      },
+      "apply": {
+        "model": "powergrid_modernized:block/cable_tray/west_south"
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "south": "false"
+      },
+      "apply": {
+        "model": "powergrid_modernized:block/cable_tray/west_end_south"
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "riser": "south"
+      },
+      "apply": {
+        "model": "powergrid_modernized:block/cable_tray/west_riser_south"
+      }
+    },
+    {
+      "when": {
+        "facing": "east"
+      },
+      "apply": {
+        "model": "powergrid_modernized:block/cable_tray/east"
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "down": "true"
+      },
+      "apply": {
+        "model": "powergrid_modernized:block/cable_tray/east_down"
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "down": "false"
+      },
+      "apply": {
+        "model": "powergrid_modernized:block/cable_tray/east_end_down"
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "riser": "down"
+      },
+      "apply": {
+        "model": "powergrid_modernized:block/cable_tray/east_riser_down"
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "up": "true"
+      },
+      "apply": {
+        "model": "powergrid_modernized:block/cable_tray/east_up"
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "up": "false"
+      },
+      "apply": {
+        "model": "powergrid_modernized:block/cable_tray/east_end_up"
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "riser": "up"
+      },
+      "apply": {
+        "model": "powergrid_modernized:block/cable_tray/east_riser_up"
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "north": "true"
+      },
+      "apply": {
+        "model": "powergrid_modernized:block/cable_tray/east_north"
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "north": "false"
+      },
+      "apply": {
+        "model": "powergrid_modernized:block/cable_tray/east_end_north"
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "riser": "north"
+      },
+      "apply": {
+        "model": "powergrid_modernized:block/cable_tray/east_riser_north"
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "south": "true"
+      },
+      "apply": {
+        "model": "powergrid_modernized:block/cable_tray/east_south"
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "south": "false"
+      },
+      "apply": {
+        "model": "powergrid_modernized:block/cable_tray/east_end_south"
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "riser": "south"
+      },
+      "apply": {
+        "model": "powergrid_modernized:block/cable_tray/east_riser_south"
+      }
+    }
+  ]
+}

@@ -689,6 +689,18 @@ public class ModBlocks {
             .build()
             .register();
 
+    /** Cable tray: a block of ladder tray on any face that joins its neighbours like a pipe; Cat6 runs through it in lanes. */
+    public static final BlockEntry<com.nolanbaker.pgmodernized.conduit.tray.CableTrayBlock> CABLE_TRAY = REGISTRATE.block("cable_tray", com.nolanbaker.pgmodernized.conduit.tray.CableTrayBlock::new)
+            .blockstate(NonNullBiConsumer.noop())
+            .initialProperties(SharedProperties::softMetal)
+            .properties(p -> p.noOcclusion())
+            .transform(pickaxeOnly())
+            .lang("Cable Tray")
+            .item()
+            .model(NonNullBiConsumer.noop())
+            .build()
+            .register();
+
     /** Device boxes of one to four gangs; the devices are items. */
     public static final BlockEntry<GangBoxBlock> GANG_BOX_1 = gangBox(1);
     public static final BlockEntry<GangBoxBlock> GANG_BOX_2 = gangBox(2);

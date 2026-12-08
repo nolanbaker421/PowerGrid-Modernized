@@ -6,6 +6,7 @@ import com.nolanbaker.pgmodernized.network.Cat6Connection;
 import com.nolanbaker.pgmodernized.registry.ModDataComponents;
 import com.nolanbaker.pgmodernized.util.SubLevelStick;
 import net.minecraft.ChatFormatting;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.InteractionResult;
@@ -22,23 +23,21 @@ import org.patryk3211.powergrid.utility.Lang;
 import org.patryk3211.powergrid.utility.PlayerUtilities;
 
 import java.util.ArrayList;
-import java.util.UUID;
+import java.util.List;
 
 /**
  * Cat6 through cable tray. With a cable under way from a jack or a laid run's free end, a click
- * on a tray marks where the cable enters it; the next click on a tray, the same or one joined to
- * it, is where it leaves. The cable is then laid along the blocks to the entry, along the trays'
- * rails in a free lane to the exit, and left open there for the next click, a jack or more tray.
+ * on a tray marks the tray the cable enters; the next click on a tray, the same or one joined to
+ * it, is the tray it leaves. The cable is then laid along the blocks to the entry, through the
+ * trays between in a free lane to the exit, and left open there for the next click, a jack or
+ * more tray.
  */
 public final class Cat6TrayRouting {
     private Cat6TrayRouting() {}
 
-    private static final String RUN_KEY = "TrayRun", X = "TrayX", Y = "TrayY", Z = "TrayZ";
+    private static final String X = "TrayX", Y = "TrayY", Z = "TrayZ";
 
-    public static InteractionResult click(TrayRunEntity tray, Player player, ItemStack stack) {
-        var level = tray.level();
-        var hit = tray.hitBy(player);
-        var near = tray.nearest(hit);
+    public static InteractionResult click(Level level, BlockPos pos, Player player, ItemStack stack) {
         var pending = Cat6Connection.get(stack, level);
         if(pending == null) {
             message(player, "message.tray.start_at_jack", ChatFormatting.RED);
@@ -46,30 +45,28 @@ public final class Cat6TrayRouting {
         }
         var entry = entry(stack);
         if(entry == null) {
-            setEntry(stack, tray.getUUID(), near.point());
+            setEntry(stack, pos);
             message(player, "message.tray.entry_set", ChatFormatting.GRAY);
             return InteractionResult.SUCCESS;
         }
-        TrayRunEntity entryRun = null;
-        for(var run : TrayRunEntity.around(level, entry.point()))
-            if(run.getUUID().equals(entry.run()))
-                entryRun = run;
-        if(entryRun == null) {
+        if(!(level.getBlockState(entry).getBlock() instanceof CableTrayBlock)) {
             clearEntry(stack);
             message(player, "message.tray.entry_lost", ChatFormatting.RED);
             return InteractionResult.FAIL;
         }
-        var route = TrayGraph.route(level, entryRun, entry.point(), tray, near.point());
-        if(route == null) {
+        var chain = TrayRoute.chain(level, entry, pos);
+        if(chain == null) {
             message(player, "message.tray.no_route", ChatFormatting.RED);
             return InteractionResult.FAIL;
         }
-        int lane = TrayGraph.freeLane(route);
+        int lane = TrayRoute.freeLane(level, chain);
         if(lane < 0) {
             message(player, "message.tray.full", ChatFormatting.RED);
             return InteractionResult.FAIL;
         }
-        var inTray = TrayGraph.offset(level, route.corners(), lane);
+        List<Vec3> inTray = chain.size() == 1
+                ? List.of(TrayRoute.lanePoint(level, pos, lane))
+                : TrayRoute.offset(TrayRoute.along(level, chain), lane);
 
         // The cable so far: a jack, or the open end of a laid run to carry on from.
         var wireEntry = WireRegistry.forItem(level, stack.getItem());
@@ -88,7 +85,7 @@ public final class Cat6TrayRouting {
             }
             existing = cable;
             continueDir = cable.segments.get(cable.segments.size() - 1).direction;
-            lastPoint = TrayGraph.end(cable.position(), cable.segments);
+            lastPoint = TrayRoute.end(cable.position(), cable.segments);
         } else {
             lastPoint = BlockTrace.alignPosition(pending.getExactPosition(level));
         }
@@ -98,10 +95,14 @@ public final class Cat6TrayRouting {
             return InteractionResult.FAIL;
         }
         var points = new ArrayList<Point>(toEntry.points());
-        // The trace ends where it can; a last jog brings it onto the lane before the rails take over.
-        points.addAll(TrayGraph.jog(TrayGraph.end(lastPoint, points), inTray.get(0)));
-        points.addAll(TrayGraph.toPoints(inTray));
-        float added = TrayGraph.length(points);
+        // The trace ends where it can; a last jog brings it onto the lane before the tray takes over.
+        points.addAll(TrayRoute.jog(TrayRoute.end(lastPoint, points), inTray.get(0)));
+        points.addAll(TrayRoute.toPoints(inTray));
+        if(points.isEmpty()) {
+            message(player, "message.connection_no_path", ChatFormatting.RED);
+            return InteractionResult.FAIL;
+        }
+        float added = TrayRoute.length(points);
 
         if(existing == null) {
             int items = Math.max((int) Math.ceil(added * wireEntry.itemsPerMeter()), 1);
@@ -111,7 +112,6 @@ public final class Cat6TrayRouting {
             }
             var cable = Cat6BlockWireEntity.create(level, pending, stack.copyWithCount(items), points);
             SubLevelStick.stick(cable);
-            com.nolanbaker.pgmodernized.util.SubLevelStick.stick(cable);
             if(!((ServerLevel) level).tryAddFreshEntityWithPassengers(cable)) {
                 PowerGridModernized.LOGGER.error("Failed to spawn Cat6 cable through tray");
                 message(player, "message.connection_failed", ChatFormatting.RED);
@@ -129,8 +129,9 @@ public final class Cat6TrayRouting {
             existing.sendExtraData();
             takeItems(player, stack, items);
         }
-        for(var run : route.runs())
-            run.takeLane(lane, existing.getUUID());
+        for(var tray : chain)
+            if(level.getBlockEntity(tray) instanceof CableTrayBlockEntity be)
+                be.takeLane(lane, existing.getUUID());
         Cat6Connection.set(stack, new BlockWireEntityEndpoint(existing, true), level);
         message(player, "message.tray.exit_set", ChatFormatting.GRAY);
         return InteractionResult.SUCCESS;
@@ -138,25 +139,22 @@ public final class Cat6TrayRouting {
 
     // ---- the entry, kept beside the pending end on the cable item ----
 
-    public record Entry(UUID run, Vec3 point) {}
-
     @Nullable
-    public static Entry entry(ItemStack stack) {
+    public static BlockPos entry(ItemStack stack) {
         var tag = stack.get(ModDataComponents.CAT6_CONNECTION.get());
-        if(tag == null || !tag.hasUUID(RUN_KEY))
+        if(tag == null || !tag.contains(X))
             return null;
-        return new Entry(tag.getUUID(RUN_KEY), new Vec3(tag.getDouble(X), tag.getDouble(Y), tag.getDouble(Z)));
+        return new BlockPos(tag.getInt(X), tag.getInt(Y), tag.getInt(Z));
     }
 
-    private static void setEntry(ItemStack stack, UUID run, Vec3 point) {
+    private static void setEntry(ItemStack stack, BlockPos pos) {
         var tag = stack.get(ModDataComponents.CAT6_CONNECTION.get());
         if(tag == null)
             return;
         tag = tag.copy();
-        tag.putUUID(RUN_KEY, run);
-        tag.putDouble(X, point.x);
-        tag.putDouble(Y, point.y);
-        tag.putDouble(Z, point.z);
+        tag.putInt(X, pos.getX());
+        tag.putInt(Y, pos.getY());
+        tag.putInt(Z, pos.getZ());
         stack.set(ModDataComponents.CAT6_CONNECTION.get(), tag);
     }
 
@@ -165,7 +163,6 @@ public final class Cat6TrayRouting {
         if(tag == null)
             return;
         tag = tag.copy();
-        tag.remove(RUN_KEY);
         tag.remove(X);
         tag.remove(Y);
         tag.remove(Z);

@@ -1198,19 +1198,26 @@ reloaded chunks and rebuilt networks recover on their own. A cable is good to 90
 
 ### Cable tray
 
-The **Cable Tray** is a galvanized ladder tray laid the way conduit is, but free at both ends:
-click where it starts, click along the blocks it follows, and sneak-click the air to stop. Click
-near a tray's end to carry it on; click its rails to start a branch there, or to end one there
-with a run under way, so T's and crosses are just runs that start or stop on other runs. It is
-not electrical and nothing but Cat6 goes in it. Wire cutters take a run down, and every cable
-lying in it comes down with it.
+The **Cable Tray** is a block of galvanized ladder tray, three pixels deep, that lies on whichever
+face you place it against: floor, wall or ceiling. Trays join like pipes. Two side by side on the
+same surface draw one continuous ladder; a tray with trays on two sides in a line is a straight
+run, on two sides round a corner an elbow, on three a T, on four a cross. A tray item clicked on
+a tray's end takes that tray's mount, so clicking along a run's end grows it straight along the
+same surface, and a tray on its own shows a closed square with rails all round. It is not
+electrical and nothing but Cat6 goes in it. Breaking a tray drops every cable lying in it.
+
+Runs turn from one surface onto another at the block corner. A floor tray beside a wall joins a
+wall tray in the block above it and draws a riser up the wall to meet it; a ceiling tray does the
+same down to a wall tray below. Over an edge, a wall tray hung off a floor tray's end joins it
+through its back and carries on down. Any two trays that touch and whose surfaces meet join; a
+tray on the floor and one on a wall that merely sit next to each other do not.
 
 To pull Cat6 through it, start the cable at a jack or a laid run's open end as usual, then click
-the tray where the cable enters and click a tray where it leaves, the same one or any joined to
-it. The cable is laid along the blocks to the entry, along the rails through every tray between
-in a free lane, and left open at the exit for the next click, the far jack or another tray. A
-tray holds ten cables, five side by side and five above; an eleventh is refused. An empty hand on
-a tray says how many lanes are in use.
+the tray the cable enters and click the tray it leaves, the same one or any joined to it. The
+cable is laid along the blocks to the entry, through every tray between in a free lane, and left
+open at the exit for the next click, the far jack or another tray. A tray holds ten cables, five
+side by side and five above; an eleventh is refused. An empty hand on a tray says how many lanes
+are in use.
 
 ---
 

@@ -4,6 +4,30 @@ Every release of PowerGrid: Modernized, newest first. Versions follow the jar na
 `powergrid-modernized-mc1.21.1-<version>.jar`. The user guide in `docs/USER_GUIDE.md` describes
 each feature in full; this file says what changed and when.
 
+## 0.127.0 — 2026-12-07
+
+### Changed
+- **The Cable Tray is a block that joins like a pipe.** The old tray, laid click by click as a
+  run entity, is gone. A Cable Tray is now one block of ladder tray lying on whichever face you
+  place it against, floor, wall or ceiling, and it joins the trays beside it on the same surface
+  into one continuous ladder: a line is a straight run, two sides round a corner an elbow, three
+  a T, four a cross, with an end rail across every side nothing joins. A tray item clicked on a
+  tray's end copies its mount, so clicking along the end grows the run straight. Runs turn onto
+  another surface at the block corner: a floor tray beside a wall joins a wall tray in the block
+  above it and draws a riser up the wall to it, a ceiling tray the same down, and a wall tray
+  hung off a floor tray's edge joins it through its back. Cat6 goes through as before: click the
+  tray it enters, click the tray it leaves, and it is laid from tray centre to tray centre in one
+  of ten lanes, following each surface and climbing at the corners. Breaking a tray drops its
+  cables. Same recipe, eight blocks. Tray runs laid with the old item disappear from existing
+  worlds when they load; the cables that ran through them stay where they are, and old tray items
+  in inventories become the new block.
+  Needs testing: trays on a floor join into a run with rails along both sides and closed ends;
+  elbow, T and cross look right; trays on a wall and on a ceiling place and join; a floor run
+  into a wall run shows a riser up the wall; a Cat6 from a jack through a floor run, up a wall
+  and across a ceiling to another jack lays along the trays and lights up; a second cable takes
+  the next lane beside it; breaking a tray in the run drops the cables; an empty hand reports
+  lanes in use.
+
 ## 0.126.0 — 2026-12-06
 
 ### Added
