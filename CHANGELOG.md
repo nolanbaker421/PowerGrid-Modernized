@@ -4,6 +4,25 @@ Every release of PowerGrid: Modernized, newest first. Versions follow the jar na
 `powergrid-modernized-mc1.21.1-<version>.jar`. The user guide in `docs/USER_GUIDE.md` describes
 each feature in full; this file says what changed and when.
 
+## 0.128.0 — 2026-12-20
+
+### Added
+- **Switchgear cell contactors have coils** (GitHub #12, item 1). Every contactor and
+  combination starter in a Switchgear Cell now has control terminals in the cell's splice
+  editor: `A1`/`A2`, a 120 V coil that pulls the unit in and holds between 84 and 132 V like a
+  cabinet contactor's, `13`/`14`, an auxiliary contact that closes with it, and on a starter the
+  overload relay's `95`/`96` (closed until it trips) and `97`/`98` (closed once it has). Run
+  conduit from a controls cabinet to a cell knockout and splice an output or relay contact to
+  A1 and the neutral to A2, and that one contactor is controlled on its own. A contactor whose
+  coil terminals nothing is spliced to still follows the cell's redstone signal, so existing
+  lineups behave as before. Goggles show "coil 118 V" or "redstone coil" per unit; computers get
+  `coil`, `coilWired` and `coilVolts` in a slot's table.
+  Needs testing: a cell with two contactors, one wired A1/A2 from a cabinet relay module and
+  one not; the relay pulls only its contactor, redstone only the other; goggles read the coil
+  volts; the auxiliary 13-14 spliced to a cabinet input reads the state; a starter's overload
+  trip opens 95-96 and closes 97-98 and resets by hand; taking a contactor out drops its
+  splices; a lineup saved before this update still switches on redstone.
+
 ## 0.127.1 — 2026-12-20
 
 ### Changed

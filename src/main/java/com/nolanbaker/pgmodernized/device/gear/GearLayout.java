@@ -24,7 +24,11 @@ import org.patryk3211.powergrid.utility.Lang;
  * conductor L1, L2, L3, N, which hidden bus bars join to the next cell's; 48..83 the lugs of every
  * slot (four per slot, live only when a lug block is in it); 84..93 the knockouts; then their
  * landings. The ground, added later, keeps its own ranges after those so saved cells keep their
- * indices: 214..225 the ground edge ports, 226..234 the ground lug of each slot.
+ * indices: 214..225 the ground edge ports, 226..234 the ground lug of each slot. After those,
+ * eight control terminals per slot, live when it holds a contactor or a starter: A1 and A2 the
+ * coil, 13 and 14 an auxiliary contact that closes with it, and a starter's overload relay on
+ * 95-96 (opens on a trip) and 97-98 (closes on one). They are hidden; wire reaches them through
+ * the splice editor.
  * Mirrored by {@code tools/gen_gear_assets.py}; change both.
  */
 public final class GearLayout {
@@ -42,7 +46,13 @@ public final class GearLayout {
     public static final int CONDUCTOR_BASE = HUB_BASE + HUB_COUNT;
     public static final int GROUND_EDGE_BASE = CONDUCTOR_BASE + HUB_COUNT * PER_HUB, GROUND_EDGE_COUNT = 4 * COLS;
     public static final int GROUND_LUG_BASE = GROUND_EDGE_BASE + GROUND_EDGE_COUNT, GROUND_LUG_COUNT = SLOTS;
-    public static final int TERMINAL_COUNT = GROUND_LUG_BASE + GROUND_LUG_COUNT;
+    public static final int CTRL_BASE = GROUND_LUG_BASE + GROUND_LUG_COUNT, CTRL_PER_SLOT = 8, CTRL_COUNT = SLOTS * CTRL_PER_SLOT;
+    public static final int TERMINAL_COUNT = CTRL_BASE + CTRL_COUNT;
+    /** Control terminal indices within a slot's eight. */
+    public static final int A1 = 0, A2 = 1, AUX_13 = 2, AUX_14 = 3, OL_95 = 4, OL_96 = 5, OL_97 = 6, OL_98 = 7;
+    public static final String[] CTRL_LABELS = {"A1", "A2", "13", "14", "95", "96", "97", "98"};
+    /** A contactor has the first four control terminals, a starter all eight. */
+    public static final int CONTACTOR_CTRL = 4;
 
     public static final AABB BODY = new AABB(0, 0, FRONT_Z, 16, 16, 16);
     private static final AABB HIDDEN = new AABB(7.99, 7.99, 8.49, 8.01, 8.01, 8.51);   // a speck: a landing has no outline to show
@@ -164,6 +174,42 @@ public final class GearLayout {
         return isGroundLug(terminal) ? GROUND : (terminal - LUG_BASE) % BASE_CONDUCTORS;
     }
 
+    // ---- control terminals ----
+
+    public static int ctrl(int slot, int k) {
+        return CTRL_BASE + slot * CTRL_PER_SLOT + k;
+    }
+
+    public static boolean isCtrl(int terminal) {
+        return terminal >= CTRL_BASE && terminal < CTRL_BASE + CTRL_COUNT;
+    }
+
+    public static int ctrlSlot(int terminal) {
+        return (terminal - CTRL_BASE) / CTRL_PER_SLOT;
+    }
+
+    public static int ctrlIndex(int terminal) {
+        return (terminal - CTRL_BASE) % CTRL_PER_SLOT;
+    }
+
+    /** The slot a lug or control terminal belongs to, or -1 for any other terminal. */
+    public static int slotOfTerminal(int terminal) {
+        if(isLug(terminal))
+            return lugSlot(terminal);
+        if(isCtrl(terminal))
+            return ctrlSlot(terminal);
+        return -1;
+    }
+
+    public static Component ctrlName(int slot, int k) {
+        return Lang.builder().translate("gear_cell.ctrl", slot + 1, CTRL_LABELS[k]).component();
+    }
+
+    /** The coil terminals red like a cabinet's, the contacts grey. */
+    public static int ctrlRgb(int k) {
+        return k < 2 ? 0xE05050 : 0xB0B4B8;
+    }
+
     /** Five studs along the bottom of a slot's face. */
     public static AABB lugBox(int slot, int k) {
         var r = slotRect(slot);
@@ -245,6 +291,8 @@ public final class GearLayout {
         for(int slot = 0; slot < SLOTS; ++slot) {
             for(int k = 0; k < CONDUCTORS; ++k)
                 terminals[lug(slot, k)] = TerminalBoxes.px(lugName(slot, k), lugBox(slot, k)).withColor(conductorRgb(k));
+            for(int k = 0; k < CTRL_PER_SLOT; ++k)
+                terminals[ctrl(slot, k)] = TerminalBoxes.px(ctrlName(slot, k), HIDDEN).withColor(ctrlRgb(k));
         }
         for(int h = 0; h < HUB_COUNT; ++h) {
             terminals[hubTerminal(h)] = TerminalBoxes.px(hubName(h), hub(h)).withColor(com.nolanbaker.pgmodernized.conduit.ConduitSize.FOUR.bandColor());

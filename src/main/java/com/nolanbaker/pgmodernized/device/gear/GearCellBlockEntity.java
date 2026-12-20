@@ -15,6 +15,7 @@ import com.nolanbaker.pgmodernized.device.breaker.PanelLayout;
 import com.nolanbaker.pgmodernized.fork.ForkHooks;
 import com.nolanbaker.pgmodernized.registry.ModItems;
 import com.nolanbaker.pgmodernized.util.AcReadings;
+import com.nolanbaker.pgmodernized.device.controls.ControlLogic;
 import com.simibubi.create.api.equipment.goggles.IHaveGoggleInformation;
 import com.simibubi.create.foundation.blockEntity.behaviour.BlockEntityBehaviour;
 import net.minecraft.ChatFormatting;
@@ -64,9 +65,12 @@ import static com.nolanbaker.pgmodernized.device.gear.GearLayout.*;
  * Circuit: every connected edge between two slots is one node per conductor; a bar strings its
  * live ports together, a lug block ties its ports to its lugs, and a switched component puts a
  * switch per phase between its line side and its load side. Breakers trip on the panel's curve,
- * fuses blow on it and are then scrap, switches follow their handle, contactors the cell's
- * redstone signal, a starter all three of those at once, and a metering unit passes everything
- * through a shunt per phase. Bars carry 2000 A and burn out past it, like the hidden bus bars.
+ * fuses blow on it and are then scrap, switches follow their handle, contactors their coil, a
+ * starter all three of those at once, and a metering unit passes everything through a shunt per
+ * phase. A contactor's or starter's coil is a 120 V load across its A1 and A2 control terminals,
+ * pulled in by whatever a cabinet wires to them, with an auxiliary contact on 13-14 and a
+ * starter's overload contacts on 95-96 and 97-98; a coil nothing is wired to follows the cell's
+ * redstone signal as before. Bars carry 2000 A and burn out past it, like the hidden bus bars.
  */
 public class GearCellBlockEntity extends ElectricBlockEntity implements ISpliceHost, IBusJoin, IBusLinkHost, IHaveGoggleInformation {
     private static final float BUS_R = 0.00005f;
@@ -83,6 +87,12 @@ public class GearCellBlockEntity extends ElectricBlockEntity implements ISpliceH
     private SwitchedWire[][] poles;
     private ElectricWire[][] bars;
     private Meter[] meters;
+    /** A contactor's or starter's coil across A1-A2, its reading, its auxiliary 13-14, and a starter's overload contacts 95-96 (NC) and 97-98 (NO). */
+    private ElectricWire[] coilWires;
+    private AcReadings.Filter[] coilReadings;
+    private SwitchedWire[] auxContacts, olNc, olNo;
+    /** Every cell coil is a 120 V coil. */
+    private static final ControlLogic.Coil CELL_COIL = ControlLogic.Coil.V120;
     /** Slots whose bars burned out since the last packet, for the client's sparks. */
     private int burned;
     private GearRatingBehaviour[] ratings;
@@ -105,6 +115,11 @@ public class GearCellBlockEntity extends ElectricBlockEntity implements ISpliceH
             poles = new SwitchedWire[SLOTS][];
             bars = new ElectricWire[SLOTS][];
             meters = new Meter[SLOTS];
+            coilWires = new ElectricWire[SLOTS];
+            coilReadings = new AcReadings.Filter[SLOTS];
+            auxContacts = new SwitchedWire[SLOTS];
+            olNc = new SwitchedWire[SLOTS];
+            olNo = new SwitchedWire[SLOTS];
         }
     }
 
@@ -161,6 +176,11 @@ public class GearCellBlockEntity extends ElectricBlockEntity implements ISpliceH
             poles[s] = null;
             bars[s] = null;
             meters[s] = null;
+            coilWires[s] = null;
+            coilReadings[s] = null;
+            auxContacts[s] = null;
+            olNc[s] = null;
+            olNo[s] = null;
             var slot = slots[s];
             var kind = slot.kind();
             if(kind == null)
@@ -209,8 +229,57 @@ public class GearCellBlockEntity extends ElectricBlockEntity implements ISpliceH
                 // The neutral and ground buses run behind the unit, line side to load side, unswitched.
                 for(int k = 3; k < CONDUCTORS; ++k)
                     builder.connect(BUS_R, node(builder, shared, s, slot.lineSide(), k), node(builder, shared, s, slot.loadSide(), k));
+                if(kind == GearKind.CONTACTOR || kind == GearKind.STARTER) {
+                    // The coil as a load across A1 and A2; the auxiliary contact closes with the poles.
+                    coilWires[s] = builder.connect(CELL_COIL.ohms(true), builder.terminalNode(ctrl(s, A1)), builder.terminalNode(ctrl(s, A2)));
+                    coilReadings[s] = new AcReadings.Filter();
+                    auxContacts[s] = builder.connectSwitch(resistance("contact"), builder.terminalNode(ctrl(s, AUX_13)), builder.terminalNode(ctrl(s, AUX_14)), slot.closed());
+                    if(kind == GearKind.STARTER) {
+                        olNc[s] = builder.connectSwitch(resistance("contact"), builder.terminalNode(ctrl(s, OL_95)), builder.terminalNode(ctrl(s, OL_96)), !slot.overload());
+                        olNo[s] = builder.connectSwitch(resistance("contact"), builder.terminalNode(ctrl(s, OL_97)), builder.terminalNode(ctrl(s, OL_98)), slot.overload());
+                    }
+                }
             }
         }
+    }
+
+    /** Whether anything is spliced to a slot's coil terminals: then the coil, not redstone, pulls it in. */
+    public boolean coilWired(int s) {
+        int a1 = ctrl(s, A1), a2 = ctrl(s, A2);
+        for(var splice : splices().list()) {
+            if(splice[0] == a1 || splice[0] == a2 || splice[1] == a1 || splice[1] == a2)
+                return true;
+        }
+        return false;
+    }
+
+    /**
+     * A coil's tick: a wired coil pulls in and holds on the volts across A1 and A2, an unwired one
+     * follows the cell's redstone signal; the auxiliary and overload contacts follow the unit.
+     * True when the coil changed state.
+     */
+    private boolean tickCoil(int s) {
+        var slot = slots[s];
+        boolean changed = false;
+        if(coilWires[s] != null && coilReadings[s] != null) {
+            coilReadings[s].sample(coilWires[s]);
+            slot.setCoilVolts((float) coilReadings[s].rmsVoltage());
+        }
+        boolean want = coilWired(s) ? CELL_COIL.supplied(slot.coilVolts()) : powered;
+        if(want != slot.coil()) {
+            slot.setCoil(want);
+            applyWireStates();
+            if(level != null && !level.isClientSide)
+                (want ? ModdedSoundEvents.CONTACTOR_ON : ModdedSoundEvents.CONTACTOR_OFF).playOnServer(level, worldPosition);
+            changed = true;
+        }
+        if(auxContacts[s] != null)
+            auxContacts[s].setState(slot.closed());
+        if(olNc[s] != null)
+            olNc[s].setState(!slot.overload());
+        if(olNo[s] != null)
+            olNo[s].setState(slot.overload());
+        return changed;
     }
 
     /** Whether the far side of a slot's port offers the conductor: the slot beside it, or on the cell's edge anything a link may bring. */
@@ -333,6 +402,8 @@ public class GearCellBlockEntity extends ElectricBlockEntity implements ISpliceH
             }
             if(poles[s] == null)
                 continue;
+            if(kind == GearKind.CONTACTOR || kind == GearKind.STARTER)
+                changed |= tickCoil(s);
             switch(kind) {
                 case BREAKER -> {
                     var breaker = slot.breaker;
@@ -413,7 +484,7 @@ public class GearCellBlockEntity extends ElectricBlockEntity implements ISpliceH
 
     // ---- redstone ----
 
-    /** The cell's redstone signal is the coil of every contactor in it. */
+    /** The cell's redstone signal is the coil of every contactor in it whose coil terminals nothing is wired to. */
     public void updateRedstone() {
         if(level == null || level.isClientSide)
             return;
@@ -422,8 +493,9 @@ public class GearCellBlockEntity extends ElectricBlockEntity implements ISpliceH
             return;
         powered = now;
         boolean any = false;
-        for(var slot : slots) {
-            if(slot.is(GearKind.CONTACTOR) || slot.is(GearKind.STARTER)) {
+        for(int s = 0; s < SLOTS; ++s) {
+            var slot = slots[s];
+            if((slot.is(GearKind.CONTACTOR) || slot.is(GearKind.STARTER)) && !coilWired(s) && slot.coil() != now) {
                 slot.setCoil(now);
                 any = true;
             }
@@ -580,7 +652,7 @@ public class GearCellBlockEntity extends ElectricBlockEntity implements ISpliceH
             if(level == null || level.isClientSide)
                 return true;
             slot.install(component.kind(), component.rating());
-            if(component.kind() == GearKind.CONTACTOR || component.kind() == GearKind.STARTER)
+            if((component.kind() == GearKind.CONTACTOR || component.kind() == GearKind.STARTER) && !coilWired(s))
                 slot.setCoil(powered);
             if(component.kind() == GearKind.STARTER)
                 ratings[s].follow(slot.breaker);
@@ -624,11 +696,11 @@ public class GearCellBlockEntity extends ElectricBlockEntity implements ISpliceH
         return true;
     }
 
-    /** A lug block leaving takes the splices on its lugs with it. */
+    /** A component leaving takes the splices on its lugs and control terminals with it. */
     private void dropSplicesOf(int s) {
         var list = new ArrayList<>(splices().list());
         for(var splice : list) {
-            if(isLug(splice[0]) && lugSlot(splice[0]) == s || isLug(splice[1]) && lugSlot(splice[1]) == s)
+            if(slotOfTerminal(splice[0]) == s || slotOfTerminal(splice[1]) == s)
                 splices().toggle(splice[0], splice[1]);
         }
     }
@@ -683,7 +755,7 @@ public class GearCellBlockEntity extends ElectricBlockEntity implements ISpliceH
                 return true;
             }
             case CONTACTOR -> {
-                message(player, Lang.builder().translate("message.gear_cell.contactor_redstone").style(ChatFormatting.GRAY).component());
+                message(player, Lang.builder().translate(coilWired(s) ? "message.gear_cell.contactor_wired" : "message.gear_cell.contactor_redstone").style(ChatFormatting.GRAY).component());
                 return true;
             }
             case FUSE -> {
@@ -866,8 +938,11 @@ public class GearCellBlockEntity extends ElectricBlockEntity implements ISpliceH
         table.put("closed", slot.closed());
         table.put("current", (double) currentOf(s));
         table.put("rating", (double) ratingOf(s));
-        if(kind == GearKind.STARTER)
+        if(kind == GearKind.STARTER || kind == GearKind.CONTACTOR) {
             table.put("coil", slot.coil());
+            table.put("coilWired", coilWired(s));
+            table.put("coilVolts", (double) slot.coilVolts());
+        }
         if(kind == GearKind.METER) {
             var volts = new LinkedHashMap<Integer, Double>();
             var amps = new LinkedHashMap<Integer, Double>();
@@ -958,6 +1033,8 @@ public class GearCellBlockEntity extends ElectricBlockEntity implements ISpliceH
                     line.text("  ").add(Lang.builder().translate(closed ? "gui.gear_cell.closed" : "gui.gear_cell.open").style(closed ? ChatFormatting.GREEN : ChatFormatting.RED));
                     if(closed)
                         line.text("  ").add(Lang.builder().text(String.format("%.1f ", slot.current())).add(Unit.CURRENT.get()).style(ChatFormatting.GOLD));
+                    if(kind == GearKind.CONTACTOR)
+                        line.text("  ").add(coilText(s));
                     if(slot.locked())
                         line.text("  ").add(Lang.builder().translate("gui.breaker_panel.locked").style(ChatFormatting.RED));
                 }
@@ -971,6 +1048,7 @@ public class GearCellBlockEntity extends ElectricBlockEntity implements ISpliceH
                         line.text("  ").add(Lang.builder().translate(slot.coil() ? "gui.gear_cell.closed" : "gui.gear_cell.open").style(slot.coil() ? ChatFormatting.GREEN : ChatFormatting.GRAY));
                     if(slot.closed())
                         line.text("  ").add(Lang.builder().text(String.format("%.1f ", slot.current())).add(Unit.CURRENT.get()).style(ChatFormatting.GOLD));
+                    line.text("  ").add(coilText(s));
                     if(breaker.locked())
                         line.text("  ").add(Lang.builder().translate("gui.breaker_panel.locked").style(ChatFormatting.RED));
                 }
@@ -991,6 +1069,15 @@ public class GearCellBlockEntity extends ElectricBlockEntity implements ISpliceH
         return true;
     }
 
+    /** "coil 118 V" in green while it holds, grey otherwise; "redstone coil" when nothing is wired to A1 and A2. */
+    private Component coilText(int s) {
+        if(!coilWired(s))
+            return Lang.builder().translate("gui.gear_cell.coil_redstone").style(ChatFormatting.DARK_GRAY).component();
+        var slot = slots[s];
+        return Lang.builder().translate("gui.gear_cell.coil", String.format("%.0f", slot.coilVolts()))
+                .style(CELL_COIL.supplied(slot.coilVolts()) ? ChatFormatting.GREEN : ChatFormatting.DARK_GRAY).component();
+    }
+
     // ---- splice host ----
 
     @Override
@@ -1005,18 +1092,28 @@ public class GearCellBlockEntity extends ElectricBlockEntity implements ISpliceH
         return isLug(terminal) && slots[lugSlot(terminal)].is(GearKind.LUGS);
     }
 
+    /** Whether a control terminal is live: the first four on a contactor, all eight on a starter. */
+    public boolean ctrlLive(int terminal) {
+        if(!isCtrl(terminal))
+            return false;
+        var slot = slots[ctrlSlot(terminal)];
+        return slot.is(GearKind.STARTER) || slot.is(GearKind.CONTACTOR) && ctrlIndex(terminal) < CONTACTOR_CTRL;
+    }
+
     @Override
     public List<SplicePoint> points() {
         if(points == null) {
             points = new ArrayList<>();
             for(int s = 0; s < SLOTS; ++s) {
-                if(!slots[s].is(GearKind.LUGS))
-                    continue;
-                for(int k = 0; k < CONDUCTORS; ++k) {
-                    var name = Lang.builder().add(lugName(s, k));
-                    if(!slots[s].label().isEmpty())
-                        name.text(" (" + slots[s].label() + ")");
-                    points.add(new SplicePoint(lug(s, k), name.component(), conductorRgb(k)));
+                var slot = slots[s];
+                String suffix = slot.label().isEmpty() ? "" : " (" + slot.label() + ")";
+                if(slot.is(GearKind.LUGS)) {
+                    for(int k = 0; k < CONDUCTORS; ++k)
+                        points.add(new SplicePoint(lug(s, k), Lang.builder().add(lugName(s, k)).text(suffix).component(), conductorRgb(k)));
+                } else if(slot.is(GearKind.CONTACTOR) || slot.is(GearKind.STARTER)) {
+                    int count = slot.is(GearKind.STARTER) ? CTRL_PER_SLOT : CONTACTOR_CTRL;
+                    for(int k = 0; k < count; ++k)
+                        points.add(new SplicePoint(ctrl(s, k), Lang.builder().add(ctrlName(s, k)).text(suffix).component(), ctrlRgb(k)));
                 }
             }
         }
@@ -1025,7 +1122,7 @@ public class GearCellBlockEntity extends ElectricBlockEntity implements ISpliceH
 
     @Override
     public boolean isPoint(int terminal) {
-        return lugLive(terminal);
+        return lugLive(terminal) || ctrlLive(terminal);
     }
 
     @Override

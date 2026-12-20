@@ -82,6 +82,20 @@ public class GearGridTest {
                 Assertions.assertTrue(seen.add(c));
             }
         }
+        for(int slot = 0; slot < GearLayout.SLOTS; ++slot) {
+            for(int k = 0; k < GearLayout.CTRL_PER_SLOT; ++k) {
+                int t = GearLayout.ctrl(slot, k);
+                Assertions.assertTrue(GearLayout.isCtrl(t));
+                Assertions.assertFalse(GearLayout.isLug(t));
+                Assertions.assertFalse(GearLayout.isEdge(t));
+                Assertions.assertEquals(slot, GearLayout.ctrlSlot(t));
+                Assertions.assertEquals(k, GearLayout.ctrlIndex(t));
+                Assertions.assertEquals(slot, GearLayout.slotOfTerminal(t));
+                Assertions.assertTrue(seen.add(t));
+            }
+        }
+        Assertions.assertEquals(GearLayout.CTRL_LABELS.length, GearLayout.CTRL_PER_SLOT);
+        Assertions.assertEquals(-1, GearLayout.slotOfTerminal(GearLayout.hubTerminal(0)));
         Assertions.assertEquals(GearLayout.TERMINAL_COUNT, seen.size());
         Assertions.assertEquals(GearLayout.TERMINAL_COUNT, GearLayout.terminals().length);
     }

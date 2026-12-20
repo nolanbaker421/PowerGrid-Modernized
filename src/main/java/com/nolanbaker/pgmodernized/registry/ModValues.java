@@ -44,6 +44,7 @@ public final class ModValues implements ResistanceValues.Provider, ThermalValues
         resistance("switchgear", "pole", 0.0005);
         // Switchgear cells: contact resistance of each pole of a breaker, fuse, switch or contactor in a slot.
         resistance("gear_cell", "pole", 0.0005);
+        resistance("gear_cell", "contact", 0.001);
         resistance("conduit_switch", "contact", 0.001);
         resistance("conduit_button", "contact", 0.001);
         for(int gangs = 1; gangs <= 4; ++gangs)

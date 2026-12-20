@@ -132,7 +132,7 @@ public class OCGearCellBlockEntity extends GearCellBlockEntity implements Enviro
         return result((double) slot(slotArg(args)).watts(phaseArg(args)));
     }
 
-    @Callback(direct = true, doc = "function():boolean -- Whether the cell has a redstone signal: the coil of its contactors and starters.")
+    @Callback(direct = true, doc = "function():boolean -- Whether the cell has a redstone signal: the coil of every contactor and starter whose A1-A2 nothing is wired to.")
     public Object[] isPowered(Context context, Arguments args) {
         return result(powered());
     }

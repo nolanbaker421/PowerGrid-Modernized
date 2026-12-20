@@ -92,7 +92,7 @@ public class GearCellPeripheral implements IPeripheral {
         return cell.slot(slot(slot)).watts(phase(phase));
     }
 
-    /** Whether the cell has a redstone signal: the coil of its contactors and starters. */
+    /** Whether the cell has a redstone signal: the coil of every contactor and starter whose A1-A2 nothing is wired to. */
     @LuaFunction
     public boolean isPowered() {
         return cell.powered();

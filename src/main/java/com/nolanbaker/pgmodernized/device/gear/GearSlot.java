@@ -37,6 +37,8 @@ public final class GearSlot {
     private float heat;
     private boolean on, locked;
     private boolean coil;
+    /** RMS volts across A1 and A2 when the coil is wired; synced for goggles. */
+    private float coilVolts;
     private boolean overload;
     private float current, syncedCurrent;
     private final float[] volts = new float[3], amps = new float[3], watts = new float[3];
@@ -195,6 +197,14 @@ public final class GearSlot {
         coil = value;
     }
 
+    public float coilVolts() {
+        return coilVolts;
+    }
+
+    public void setCoilVolts(float volts) {
+        coilVolts = Float.isFinite(volts) ? volts : 0;
+    }
+
     /** A starter's overload relay has tripped; a bare hand resets it. */
     public boolean overload() {
         return overload;
@@ -255,6 +265,8 @@ public final class GearSlot {
         heat = 0;
         on = false;
         locked = false;
+        coil = false;
+        coilVolts = 0;
         overload = false;
         current = 0;
         java.util.Arrays.fill(volts, 0);
@@ -368,7 +380,9 @@ public final class GearSlot {
                 tag.put("Breaker", breaker.write(clientPacket));
                 tag.putBoolean("Coil", coil);
                 tag.putBoolean("Overload", overload);
-                if(!clientPacket)
+                if(clientPacket)
+                    tag.putFloat("CoilV", coilVolts);
+                else
                     tag.putFloat("Heat", heat);
             }
             case FUSE -> {
@@ -381,7 +395,11 @@ public final class GearSlot {
                 tag.putBoolean("On", on);
                 tag.putBoolean("Locked", locked);
             }
-            case CONTACTOR -> tag.putBoolean("Coil", coil);
+            case CONTACTOR -> {
+                tag.putBoolean("Coil", coil);
+                if(clientPacket)
+                    tag.putFloat("CoilV", coilVolts);
+            }
             case METER -> {
                 if(clientPacket) {
                     var readings = new float[9];
@@ -434,6 +452,7 @@ public final class GearSlot {
                 coil = tag.getBoolean("Coil");
                 overload = tag.getBoolean("Overload");
                 heat = tag.getFloat("Heat");
+                coilVolts = tag.getFloat("CoilV");
             }
             case FUSE -> {
                 fuseRating = tag.getInt("Rating");
@@ -444,7 +463,10 @@ public final class GearSlot {
                 on = tag.getBoolean("On");
                 locked = tag.getBoolean("Locked");
             }
-            case CONTACTOR -> coil = tag.getBoolean("Coil");
+            case CONTACTOR -> {
+                coil = tag.getBoolean("Coil");
+                coilVolts = tag.getFloat("CoilV");
+            }
             case METER -> {
                 if(tag.contains("Meter")) {
                     var list = tag.getList("Meter", net.minecraft.nbt.Tag.TAG_FLOAT);

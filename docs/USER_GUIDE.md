@@ -756,8 +756,8 @@ out; a wrench turns it a quarter turn; a name tag labels it):
 | any **3-pole breaker** | L1, L2, L3 switched; N, G straight through | lines above, loads below; rating by wrench, handle, lockout, label as in a panel |
 | **Fuse Set** (100, 200, 400, 800 A) | L1, L2, L3 fused; N, G straight through | lines above, loads below; a blown set is scrap, take it out and fit a new one |
 | **Switch Unit** | L1, L2, L3 switched; N, G straight through | lines above, loads below; bare hand throws it, lockout on an open switch |
-| **Contactor** | L1, L2, L3 switched; N, G straight through | lines above, loads below; closed while the cell has a redstone signal |
-| **Combination Starter** | L1, L2, L3 switched; N, G straight through | lines above, loads below; a 1-50 A breaker, a redstone contactor and an overload relay in one, see below |
+| **Contactor** | L1, L2, L3 switched; N, G straight through | lines above, loads below; pulled in by 120 V on its coil terminals A1-A2, or by the cell's redstone signal while nothing is wired to them |
+| **Combination Starter** | L1, L2, L3 switched; N, G straight through | lines above, loads below; a 1-50 A breaker, a contactor and an overload relay in one, see below |
 | **Metering Unit** | L1, L2, L3, N, G straight through | lines above, loads below; goggles and computers read volts, amps and watts per phase |
 
 The neutral and ground run behind every switched unit, line side to load side, the way the buses
@@ -774,15 +774,25 @@ middle of a cell's top edge where a bar waits for it. Each cell has three knocko
 underneath and two on each side, all 4"; the splice editor (bare hand on the frame) lists the lugs
 of every lug block in that cell.
 
-Goggles on a cell list what is in each slot with its state and current. A contactor's coil is the
-cell's redstone signal: power the block any way redstone reaches it.
+Goggles on a cell list what is in each slot with its state and current.
+
+**Contactor coils.** Every contactor and starter has control terminals in the cell's splice
+editor, under its slot: **A1** and **A2**, its 120 V coil, and **13** and **14**, an auxiliary
+contact that closes with it; a starter has the overload relay's **95-96** (closed until it
+trips) and **97-98** (closed once it has) as well. Run a conduit from a controls cabinet to a
+knockout of the cell and splice a cabinet output, relay contact or rung's Line to A1 and the
+neutral to A2, and that one contactor pulls in and holds while the coil sees 84 to 132 V, exactly
+like a contactor module in the cabinet; wire the auxiliary back to a cabinet input to prove it.
+A contactor nothing is wired to still follows the cell's redstone signal, so old lineups keep
+working, and goggles say which it is doing ("coil 118 V" or "redstone coil").
 
 The **Combination Starter** (a 1-50 A 3-pole breaker, a contactor and an iron plate) is a motor
 starter in one slot. Its one setting, the wrench value box, is the motor's full-load amps: the
 breaker part trips instantly at eight times it (a short), the overload relay trips on the thermal
-curve at anything over it (a stalled motor), and the contactor part follows the cell's redstone
-signal between them. An overload trip shows red on the unit and in goggles; a bare hand resets the
-relay, and only then does the handle throw again. A breaker trip resets like any breaker's.
+curve at anything over it (a stalled motor), and the contactor part follows its coil (A1-A2, or
+the cell's redstone signal while unwired) between them. An overload trip shows red on the unit and
+in goggles, opens 95-96 and closes 97-98; a bare hand resets the relay, and only then does the
+handle throw again. A breaker trip resets like any breaker's.
 
 The bars are rated like the hidden bus bars between cells: 2000 A through a copper, neutral or
 ground bar burns it out, with sparks and a bang, and the slot is empty afterwards. Fit the lineup
@@ -795,7 +805,8 @@ or run one along the bottom of the lineup under them.
 
 **Computers.** A cell is a ComputerCraft peripheral and an OpenComputers component,
 `powergrid_gear_cell`: `getSlots()` describes every slot (kind, label, state, closed, current,
-rating, and a metering unit's voltage, phase current and power tables), with `getSlot(n)`,
+rating, a contactor's or starter's coil, coilWired and coilVolts, and a metering unit's voltage,
+phase current and power tables), with `getSlot(n)`,
 `getKind(n)`, `getState(n)`, `getCurrent(n)`, `getRating(n)`, `getVoltage(n, phase)`,
 `getPhaseCurrent(n, phase)`, `getPower(n, phase)` and `isPowered()` for the pieces. The PLC
 reaches the same methods through a Device call on `powergrid_gear_cell1`.
