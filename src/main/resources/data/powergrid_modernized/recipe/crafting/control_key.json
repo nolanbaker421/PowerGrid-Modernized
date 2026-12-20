@@ -1,0 +1,20 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "G": {
+      "tag": "c:nuggets/gold"
+    },
+    "N": {
+      "tag": "c:nuggets/iron"
+    }
+  },
+  "pattern": [
+    "G ",
+    " N"
+  ],
+  "result": {
+    "count": 1,
+    "id": "powergrid_modernized:control_key"
+  }
+}

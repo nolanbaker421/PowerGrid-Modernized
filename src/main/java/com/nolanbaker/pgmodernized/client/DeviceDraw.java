@@ -32,6 +32,13 @@ public final class DeviceDraw {
     public static void device(PoseStack ms, MultiBufferSource buffer, int light,
                               PanelDevice device, int stateValue, int colorIndex, boolean powered, int backlit, String label, double labelWidth,
                               double x, double y, double door) {
+        device(ms, buffer, light, device, stateValue, ControlsCabinetBlockEntity.defaultConfig(device), colorIndex, powered, backlit, label, labelWidth, x, y, door);
+    }
+
+    /** @param config the device's setting (see {@link ControlsCabinetBlockEntity#configOf}): a rotary switch's positions, a gauge's full scale */
+    public static void device(PoseStack ms, MultiBufferSource buffer, int light,
+                              PanelDevice device, int stateValue, int config, int colorIndex, boolean powered, int backlit, String label, double labelWidth,
+                              double x, double y, double door) {
         int rgb = ControlsCabinetBlockEntity.LED_COLORS[Math.floorMod(colorIndex, ControlsCabinetBlockEntity.LED_COLORS.length)];
         int capLight = backlit == 1 ? LightTexture.FULL_BRIGHT : light;
         int capColor = backlit == 0 ? dim(rgb) : rgb;
@@ -96,6 +103,102 @@ public final class DeviceDraw {
                 box(ms, buffer, light, x - 1.45, y - 1.0, door - 0.3, x + 1.45, y + 1.0, door, 0x101214);
                 if(powered)
                     digits(ms, buffer, x, y, stateValue, door);
+            }
+            case SLIDER -> {
+                box(ms, buffer, light, x - 1.0, y - 1.4, door - 0.3, x + 1.0, y + 1.4, door, 0x202224);
+                box(ms, buffer, light, x - 0.15, y - 1.1, door - 0.45, x + 0.15, y + 1.1, door - 0.3, 0x101214);
+                double hy = y + (Math.max(0, Math.min(100, stateValue)) / 100.0 - 0.5) * 2.0;
+                box(ms, buffer, light, x - 0.6, hy - 0.22, door - 0.9, x + 0.6, hy + 0.22, door - 0.3, 0xD8D8D8);
+                box(ms, buffer, light, x - 0.6, hy - 0.05, door - 0.95, x + 0.6, hy + 0.05, door - 0.9, 0x303236);
+            }
+            case KNOB -> {
+                box(ms, buffer, light, x - 1.2, y - 1.2, door - 0.3, x + 1.2, y + 1.2, door, 0x202224);
+                box(ms, buffer, light, x - 0.85, y - 0.85, door - 0.9, x + 0.85, y + 0.85, door - 0.3, 0x505458);
+                float angle = 270 * Math.max(0, Math.min(100, stateValue)) / 100f - 135;
+                ms.pushPose();
+                ms.translate(x / 16, y / 16, 0);
+                ms.mulPose(Axis.ZP.rotationDegrees(angle));
+                box(ms, buffer, light, -0.12, 0.1, door - 1.0, 0.12, 0.85, door - 0.9, 0xF0F0F0);
+                ms.popPose();
+            }
+            case ROTARY -> {
+                box(ms, buffer, light, x - 1.3, y - 1.3, door - 0.3, x + 1.3, y + 1.3, door, 0x202224);
+                box(ms, buffer, light, x - 1.0, y - 1.0, door - 0.6, x + 1.0, y + 1.0, door - 0.3, 0x404448);
+                int positions = ControlsCabinetBlockEntity.rotaryPositions(config);
+                float sweep = positions <= 2 ? 60 : 120;
+                float angle = -sweep / 2 + sweep * Math.max(0, Math.min(positions - 1, stateValue)) / (positions - 1);
+                ms.pushPose();
+                ms.translate(x / 16, y / 16, 0);
+                ms.mulPose(Axis.ZP.rotationDegrees(angle));
+                box(ms, buffer, light, -0.22, -0.3, door - 1.0, 0.22, 0.9, door - 0.6, 0xF0F0F0);
+                ms.popPose();
+            }
+            case KEY -> {
+                box(ms, buffer, light, x - 1.1, y - 1.1, door - 0.3, x + 1.1, y + 1.1, door, 0x202224);
+                box(ms, buffer, light, x - 0.75, y - 0.75, door - 0.6, x + 0.75, y + 0.75, door - 0.3, 0x8A8D90);
+                ms.pushPose();
+                ms.translate(x / 16, y / 16, 0);
+                ms.mulPose(Axis.ZP.rotationDegrees(stateValue != 0 ? 90 : 0));
+                box(ms, buffer, light, -0.12, -0.5, door - 0.7, 0.12, 0.5, door - 0.6, 0x101214);
+                ms.popPose();
+                if(stateValue != 0)
+                    box(ms, buffer, LightTexture.FULL_BRIGHT, x - 0.95, y + 0.75, door - 0.5, x - 0.65, y + 1.0, door - 0.3, 0x40E050);
+            }
+            case GAUGE -> {
+                box(ms, buffer, light, x - 1.45, y - 1.45, door - 0.3, x + 1.45, y + 1.45, door, 0x202224);
+                box(ms, buffer, light, x - 1.2, y - 1.2, door - 0.5, x + 1.2, y + 1.2, door - 0.3, 0xF0EDE4);
+                for(int i = 0; i <= 4; ++i) {
+                    ms.pushPose();
+                    ms.translate(x / 16, y / 16, 0);
+                    ms.mulPose(Axis.ZP.rotationDegrees(-120 + 60 * i));
+                    box(ms, buffer, light, -0.05, 0.9, door - 0.55, 0.05, 1.1, door - 0.5, 0x303236);
+                    ms.popPose();
+                }
+                double frac = powered ? Math.max(0, Math.min(1, stateValue / (double) ControlsCabinetBlockEntity.gaugeFullScale(config))) : 0;
+                ms.pushPose();
+                ms.translate(x / 16, y / 16, 0);
+                ms.mulPose(Axis.ZP.rotationDegrees((float) (-120 + 240 * frac)));
+                box(ms, buffer, light, -0.07, -0.15, door - 0.7, 0.07, 1.0, door - 0.55, 0xD02020);
+                ms.popPose();
+                box(ms, buffer, light, x - 0.15, y - 0.15, door - 0.75, x + 0.15, y + 0.15, door - 0.55, 0x303236);
+            }
+            case BAR_GAUGE -> {
+                box(ms, buffer, light, x - 1.45, y - 0.8, door - 0.3, x + 1.45, y + 0.8, door, 0x202224);
+                box(ms, buffer, light, x - 1.25, y - 0.45, door - 0.4, x + 1.25, y + 0.45, door - 0.3, 0x101214);
+                double frac = powered ? Math.max(0, Math.min(1, stateValue / (double) ControlsCabinetBlockEntity.gaugeFullScale(config))) : 0;
+                if(frac > 0)   // fills from the viewer's left, which is +x
+                    box(ms, buffer, LightTexture.FULL_BRIGHT, x + 1.25 - 2.5 * frac, y - 0.35, door - 0.5, x + 1.25, y + 0.35, door - 0.4, frac > 0.9 ? 0xE04040 : 0x40D050);
+            }
+            case HOOTER -> {
+                boolean on = stateValue != 0 && (System.currentTimeMillis() / 300) % 2 == 0;
+                box(ms, buffer, light, x - 1.4, y - 1.4, door - 0.5, x + 1.4, y + 1.4, door, 0x303236);
+                box(ms, buffer, light, x - 1.1, y - 1.1, door - 0.8, x + 1.1, y + 1.1, door - 0.5, 0x202224);
+                for(int i = -1; i <= 1; ++i)
+                    for(int j = -1; j <= 1; ++j)
+                        box(ms, buffer, on ? LightTexture.FULL_BRIGHT : light, x + i * 0.6 - 0.15, y + j * 0.6 - 0.15, door - 0.9, x + i * 0.6 + 0.15, y + j * 0.6 + 0.15, door - 0.8, on ? 0xF0C030 : 0x101214);
+            }
+            case CLOCK -> {
+                box(ms, buffer, light, x - 1.4, y - 1.4, door - 0.3, x + 1.4, y + 1.4, door, 0x303236);
+                box(ms, buffer, light, x - 1.15, y - 1.15, door - 0.5, x + 1.15, y + 1.15, door - 0.3, 0xF0EDE4);
+                for(int i = 0; i < 4; ++i) {
+                    ms.pushPose();
+                    ms.translate(x / 16, y / 16, 0);
+                    ms.mulPose(Axis.ZP.rotationDegrees(90 * i));
+                    box(ms, buffer, light, -0.06, 0.85, door - 0.55, 0.06, 1.05, door - 0.5, 0x303236);
+                    ms.popPose();
+                }
+                var level = Minecraft.getInstance().level;
+                long time = level == null ? 0 : level.getDayTime() % 24000;
+                float minutes = 360f * (time % 1000) / 1000f;
+                float hours = 360f * (float) (((time / 1000.0) + 6) % 12) / 12f;
+                for(int hand = 0; hand < 2; ++hand) {
+                    ms.pushPose();
+                    ms.translate(x / 16, y / 16, 0);
+                    ms.mulPose(Axis.ZP.rotationDegrees(hand == 0 ? hours : minutes));
+                    box(ms, buffer, light, -0.07, -0.1, door - 0.65, 0.07, hand == 0 ? 0.55 : 0.85, door - 0.55, 0x202224);
+                    ms.popPose();
+                }
+                box(ms, buffer, light, x - 0.12, y - 0.12, door - 0.7, x + 0.12, y + 0.12, door - 0.55, 0xD02020);
             }
         }
     }

@@ -351,7 +351,7 @@ public class ControlsCabinetBlock extends HorizontalElectricBlock implements IBE
     }
 
     /** The door cell under a hit on the head or on one of its extensions, numbered on from the head's six, or -1. */
-    private static int cellOf(BlockState headState, BlockPos headPos, BlockHitResult hit) {
+    public static int cellOf(BlockState headState, BlockPos headPos, BlockHitResult hit) {
         if(hit.getDirection() != facing(headState))
             return -1;
         var clicked = hit.getBlockPos();
@@ -382,6 +382,14 @@ public class ControlsCabinetBlock extends HorizontalElectricBlock implements IBE
             if(!front || !cabinet.coverClosed())
                 return ItemInteractionResult.SKIP_DEFAULT_BLOCK_INTERACTION;
             cabinet.labelCabinet(player, stack);
+            return ItemInteractionResult.sidedSuccess(level.isClientSide);
+        }
+        if(stack.is(ModItems.CONTROL_KEY.get())) {
+            int cell = inside ? -1 : cellOf(state, pos, hit);
+            if(cell < 0 || cabinet.device(cell) != PanelDevice.KEY)
+                return ItemInteractionResult.SKIP_DEFAULT_BLOCK_INTERACTION;
+            if(!level.isClientSide)
+                cabinet.turnKey(cell, player);
             return ItemInteractionResult.sidedSuccess(level.isClientSide);
         }
         var device = PanelDevice.DeviceItem.of(stack);
@@ -459,13 +467,38 @@ public class ControlsCabinetBlock extends HorizontalElectricBlock implements IBE
         }
         int cell = cabinet != null && cabinet.coverClosed() ? cellOf(state, pos, hit) : -1;
         if(cell >= 0 && cabinet.device(cell) != null && cabinet.device(cell).isInput()) {
+            var device = cabinet.device(cell);
+            if(device.isDraggable()) {
+                // Held and dragged on the client, which sends what the device should read; a quick click steps it.
+                if(level.isClientSide)
+                    ClientHooks.beginDeviceDrag(pos, hit, facing(state), cell, device, cabinet.deviceState(cell),
+                            ControlsCabinetBlockEntity.positionsOf(device, cabinet.configOf(cell)));
+                return InteractionResult.sidedSuccess(level.isClientSide);
+            }
             if(!level.isClientSide)
                 cabinet.operate(cell, player);
             return InteractionResult.sidedSuccess(level.isClientSide);
         }
-        if(level.isClientSide)
+        if(level.isClientSide && !ClientHooks.deviceDragActive())
             ClientHooks.openControls(pos);
         return InteractionResult.SUCCESS;
+    }
+
+    /** A wrench on a door device with a setting cycles it (sneaking flips a rotary switch's spring return); elsewhere it turns the cabinet. */
+    @Override
+    public InteractionResult onWrenched(BlockState state, UseOnContext context) {
+        var player = context.getPlayer();
+        var pos = context.getClickedPos();
+        if(player != null && context.getLevel().getBlockEntity(pos) instanceof ControlsCabinetBlockEntity cabinet && cabinet.coverClosed()) {
+            var hit = new BlockHitResult(context.getClickLocation(), context.getClickedFace(), pos, context.isInside());
+            int cell = cellOf(state, pos, hit);
+            if(cell >= 0 && cabinet.device(cell) != null && cabinet.device(cell).isConfigurable()) {
+                if(!context.getLevel().isClientSide)
+                    cabinet.configure(cell, player, player.isShiftKeyDown());
+                return InteractionResult.sidedSuccess(context.getLevel().isClientSide);
+            }
+        }
+        return super.onWrenched(state, context);
     }
 
     @Override

@@ -2204,12 +2204,25 @@ the door off again once its cells are empty.
   latch, press again to twist out; it stays pressed with the power off), **Toggle Button**,
   **Momentary Button** (half a second), **Up Button** and **Down Button** (momentary, with an arrow
   on the cap), **Selector Switch** (three positions, left, centre, right), **Pilot Light** (five
-  colours), **Buzzer** (a horn on an output, sounding while it is on) and **Number Display** (four
-  digits the computer writes). Devices come out with Remove or with cutters on the cell. Every
+  colours), **Buzzer** (a horn on an output, sounding while it is on), **Number Display** (four
+  digits the computer writes), **Speed Dial**, and since 0.130 a **Slider** and a **Rotary Knob**
+  (0 to 100 %, wired like the dial), a **Rotary Switch** (2 to 8 positions, set with a wrench on
+  it; sneak with the wrench for spring return to the first position; position p closes the input
+  channel p past the one it is wired to, and the PLC reads the position in its `D` tag), a **Key
+  Switch** (two positions, turned only with a **Control Key** in hand), a **Round Gauge** and a
+  **Linear Gauge** (a needle or a bar over an analog output's value, wired like the display; a
+  wrench cycles the full scale through 10, 100, 1000 and 10000), a **Hooter** (a warbling horn on
+  an output; a wrench picks one of four tones) and a **Panel Clock** (the world's time, nothing to
+  wire). Devices come out with Remove or with cutters on the cell. Every
   device can carry a **label**, typed in the cabinet screen and drawn under it on the door, and a
   **colour** from the pilot light's five, which colours a button's cap or a toggle's rocker. A
   button can be **backlit**: pick an output channel on its second row and its cap glows while that
   output is on, dims while it is off, so a start button can show the machine running.
+- **Working the devices.** Buttons click. The dial, slider, knob, selector and rotary switch are
+  **held and dragged**: hold the use key on one and move the crosshair across the door (up and
+  down for the slider) and it follows, half a block of travel for the whole range; let go and it
+  stays. A quick click still steps it as before, and the **scroll wheel** over one with an empty
+  hand steps it too. The same goes for devices on a control station.
 - **The cabinet view** (empty hand on the door off a device, or sneaking) is the one screen: the
   DIN rail drawn as it is built, every module side by side with its terminals along its top and
   bottom edges, numbered as on the device (`L1`..`T1`.. on a contactor, `13`/`14` on a relay, `1`

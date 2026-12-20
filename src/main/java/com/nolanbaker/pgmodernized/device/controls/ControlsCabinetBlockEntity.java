@@ -141,6 +141,8 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
     private final int[] pulse = new int[MAX_CELLS];
     private final int[] display = new int[MAX_CELLS];
     private final int[] dial = new int[MAX_CELLS];
+    /** A device's setting: a rotary switch's positions (bits 0-3) and spring return (bit 4), a hooter's tone, a gauge's full scale. */
+    private final int[] config = new int[MAX_CELLS];
     private final boolean[] outputs = new boolean[MAX_RAIL * CHANNELS];
     private final boolean[] relays = new boolean[MAX_RAIL * RELAY_CHANNELS];
     private final boolean[] inputs = new boolean[MAX_RAIL * CHANNELS];
@@ -791,16 +793,16 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
             var t1 = builder.terminalNode(CabinetLayout.cellTerminal(cell, 1));
             switch(device) {
                 case E_STOP -> cellSwitch[cell * 2] = builder.connectSwitch(resistance("contact"), t0, t1, true);
-                case TOGGLE, MOMENTARY, UP, DOWN -> cellSwitch[cell * 2] = builder.connectSwitch(resistance("contact"), t0, t1, false);
-                case SELECTOR -> {
+                case TOGGLE, MOMENTARY, UP, DOWN, KEY -> cellSwitch[cell * 2] = builder.connectSwitch(resistance("contact"), t0, t1, false);
+                case SELECTOR, ROTARY -> {
                     cellSwitch[cell * 2] = builder.connectSwitch(resistance("contact"), t0, t1, false);
                     cellSwitch[cell * 2 + 1] = builder.connectSwitch(resistance("contact"), t0, builder.terminalNode(CabinetLayout.cellTerminal(cell, 2)), false);
                 }
-                case LED, BUZZER -> {
+                case LED, BUZZER, HOOTER -> {
                     cellLoad[cell] = builder.connect(INDICATOR_OHMS, t0, t1);
                     cellReading[cell] = new AcReadings.Filter();
                 }
-                case DIAL -> {
+                case DIAL, SLIDER, KNOB -> {
                     // A potentiometer: + to W and W to - share ten kilohms as the knob is turned.
                     float p = Math.max(0, Math.min(100, dial[cell])) / 100f;
                     cellPot[cell * 2] = builder.connect(Math.max(1, POT_OHMS * (1 - p)), t0, t1);
@@ -842,17 +844,169 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
     @Nullable
     public static String cellPinLabel(PanelDevice device, int pin) {
         return switch(device) {
-            case E_STOP, TOGGLE, MOMENTARY, UP, DOWN -> pin < 2 ? String.valueOf(pin + 1) : null;
+            case E_STOP, TOGGLE, MOMENTARY, UP, DOWN, KEY -> pin < 2 ? String.valueOf(pin + 1) : null;
             case SELECTOR -> new String[] {"C", "L", "R"}[pin];
-            case LED, BUZZER -> pin < 2 ? "A" + (pin + 1) : null;
-            case DIAL -> new String[] {"+", "W", "-"}[pin];
+            case ROTARY -> new String[] {"C", "1", "2"}[pin];
+            case LED, BUZZER, HOOTER -> pin < 2 ? "A" + (pin + 1) : null;
+            case DIAL, SLIDER, KNOB -> new String[] {"+", "W", "-"}[pin];
             default -> null;
         };
     }
 
-    /** Whether a device is wired by hand onto its cell's terminals: everything but the display, which a computer writes. */
+    /** Whether a device is wired by hand onto its cell's terminals: everything but the displays and gauges, which a computer writes, and the clock. */
     public static boolean canWireManually(PanelDevice device) {
-        return device != PanelDevice.DISPLAY;
+        return !device.isAnalogDisplay() && device != PanelDevice.CLOCK;
+    }
+
+    // ---- device settings ----
+
+    public static final int ROTARY_MOMENTARY = 16;
+    private static final int[] GAUGE_SCALES = {10, 100, 1000, 10000};
+
+    public static int rotaryPositions(int config) {
+        int n = config & 15;
+        return n < 2 ? 3 : Math.min(8, n);
+    }
+
+    public static boolean rotaryMomentary(int config) {
+        return (config & ROTARY_MOMENTARY) != 0;
+    }
+
+    public static int gaugeFullScale(int config) {
+        return GAUGE_SCALES[Math.floorMod(config, GAUGE_SCALES.length)];
+    }
+
+    public static int defaultConfig(PanelDevice device) {
+        return switch(device) {
+            case ROTARY -> 3;
+            case GAUGE, BAR_GAUGE -> 1;
+            default -> 0;
+        };
+    }
+
+    /** The positions of a cell's switch: 3 for a selector, a rotary switch's setting, 2 otherwise. */
+    public static int positionsOf(PanelDevice device, int config) {
+        return device == PanelDevice.ROTARY ? rotaryPositions(config) : device == PanelDevice.SELECTOR ? 3 : 2;
+    }
+
+    /** What a wrench on a device says: the rotary switch's positions and spring, the hooter's tone, the gauge's full scale. */
+    public static Component configText(PanelDevice device, int config) {
+        return switch(device) {
+            case ROTARY -> Lang.builder().translate("message.controls.rotary_set", rotaryPositions(config),
+                    Lang.builder().translate(rotaryMomentary(config) ? "gui.controls.spring_return" : "gui.controls.latching").component()).component();
+            case HOOTER -> Lang.builder().translate("message.controls.hooter_set", (config & 3) + 1).component();
+            case GAUGE, BAR_GAUGE -> Lang.builder().translate("message.controls.gauge_set", gaugeFullScale(config)).component();
+            default -> Component.empty();
+        };
+    }
+
+    /** The next setting after a wrench: positions 2 to 8 round (sneaking flips the spring return), tone 1 to 4, full scale 10 to 10000. */
+    public static int nextConfig(PanelDevice device, int config, boolean sneaking) {
+        return switch(device) {
+            case ROTARY -> sneaking ? config ^ ROTARY_MOMENTARY : (config & ~15) | (rotaryPositions(config) >= 8 ? 2 : rotaryPositions(config) + 1);
+            case HOOTER -> (config + 1) & 3;
+            case GAUGE, BAR_GAUGE -> Math.floorMod(config + 1, GAUGE_SCALES.length);
+            default -> config;
+        };
+    }
+
+    /** The hooter's sound this tick, for a tone: two pitches a warble apart. */
+    public static void hooterSound(net.minecraft.world.level.Level level, BlockPos at, int tone) {
+        boolean alt = (level.getGameTime() / 8) % 2 == 0;
+        switch(tone & 3) {
+            case 0 -> level.playSound(null, at, SoundEvents.NOTE_BLOCK_DIDGERIDOO.value(), SoundSource.BLOCKS, 0.8f, alt ? 0.8f : 1.0f);
+            case 1 -> level.playSound(null, at, SoundEvents.NOTE_BLOCK_FLUTE.value(), SoundSource.BLOCKS, 0.7f, alt ? 0.6f : 0.9f);
+            case 2 -> level.playSound(null, at, SoundEvents.NOTE_BLOCK_BELL.value(), SoundSource.BLOCKS, 0.6f, alt ? 1.2f : 1.5f);
+            default -> level.playSound(null, at, SoundEvents.NOTE_BLOCK_BASS.value(), SoundSource.BLOCKS, 0.9f, alt ? 0.5f : 0.55f);
+        }
+    }
+
+    public int configOf(int cell) {
+        return cell >= 0 && cell < MAX_CELLS ? config[cell] : 0;
+    }
+
+    /** Server side: a wrench on a device cycles its setting. False for a device with none. */
+    public boolean configure(int cell, Player player, boolean sneaking) {
+        var device = cell >= 0 && cell < MAX_CELLS ? panel[cell] : null;
+        if(device == null || !device.isConfigurable() || level == null)
+            return false;
+        config[cell] = nextConfig(device, config[cell], sneaking);
+        if(device == PanelDevice.ROTARY)
+            selector[cell] = Math.min(selector[cell], rotaryPositions(config[cell]) - 1);
+        level.playSound(null, worldPosition, SoundEvents.ITEM_FRAME_ROTATE_ITEM, SoundSource.BLOCKS, 0.6f, 1.2f);
+        player.displayClientMessage(Lang.builder().add(configText(device, config[cell])).style(ChatFormatting.GRAY).component(), true);
+        deviceChanged(cell);
+        return true;
+    }
+
+    /** Server side: the Control Key in a key switch. */
+    public boolean turnKey(int cell, Player player) {
+        if(cell < 0 || cell >= MAX_CELLS || panel[cell] != PanelDevice.KEY || level == null)
+            return false;
+        latched[cell] = !latched[cell];
+        level.playSound(null, worldPosition, SoundEvents.IRON_TRAPDOOR_CLOSE, SoundSource.BLOCKS, 0.4f, latched[cell] ? 1.4f : 1.1f);
+        deviceChanged(cell);
+        return true;
+    }
+
+    /** From the client's drag or scroll: a step in a direction, or a value to sit at. */
+    public void deviceInput(int cell, int action, int value, Player player) {
+        if(cell < 0 || cell >= MAX_CELLS || panel[cell] == null || !panel[cell].isDraggable() || !coverClosed())
+            return;
+        if(action == com.nolanbaker.pgmodernized.network.packets.DeviceValuePayload.STEP)
+            step(cell, value >= 0 ? 1 : -1, player);
+        else
+            setValue(cell, value);
+    }
+
+    /** One step of a dial, slider, knob, selector or rotary switch, up or down. */
+    public void step(int cell, int direction, Player player) {
+        var device = panel[cell];
+        if(device == null || level == null)
+            return;
+        if(direction > 0 && (device == PanelDevice.DIAL || device == PanelDevice.SELECTOR)) {
+            operate(cell, player);   // a click on the old devices does what it always did, wrapping round
+            return;
+        }
+        if(device.isContinuous())
+            setValue(cell, dial[cell] + direction * device.step());
+        else if(device.isPositional())
+            setValue(cell, Math.floorMod(selector[cell] + direction, positionsOf(device, config[cell])));
+    }
+
+    /** Puts a continuous device at a percent or a switch at a position; clicks softly as it passes a mark. */
+    public void setValue(int cell, int value) {
+        var device = panel[cell];
+        if(device == null || level == null)
+            return;
+        if(device.isContinuous()) {
+            int next = Math.max(0, Math.min(100, value));
+            if(next == dial[cell])
+                return;
+            if(next / 10 != dial[cell] / 10)
+                level.playSound(null, worldPosition, SoundEvents.LEVER_CLICK, SoundSource.BLOCKS, 0.15f, 1.2f + next / 200f);
+            dial[cell] = next;
+        } else if(device.isPositional()) {
+            int next = Math.max(0, Math.min(positionsOf(device, config[cell]) - 1, value));
+            if(device == PanelDevice.ROTARY && rotaryMomentary(config[cell]))
+                pulse[cell] = PULSE_TICKS;
+            if(next == selector[cell])
+                return;
+            selector[cell] = next;
+            level.playSound(null, worldPosition, SoundEvents.LEVER_CLICK, SoundSource.BLOCKS, 0.4f, 0.9f);
+        } else {
+            return;
+        }
+        deviceChanged(cell);
+    }
+
+    private void deviceChanged(int cell) {
+        dirty = true;
+        syncTimer = 2;
+        var device = panel[cell];
+        if(device != null)
+            for(var listener : listeners)
+                listener.device(cell, device, deviceState(cell));
     }
 
     /** A button with a lamp in its cap: momentary, up, down and toggle. */
@@ -985,12 +1139,12 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
             if(first != null) {
                 switch(device) {
                     case E_STOP -> first.setState(!latched[cell]);
-                    case TOGGLE -> first.setState(latched[cell]);
+                    case TOGGLE, KEY -> first.setState(latched[cell]);
                     case MOMENTARY, UP, DOWN -> first.setState(pulse[cell] > 0);
-                    case SELECTOR -> {
+                    case SELECTOR, ROTARY -> {
                         first.setState(selector[cell] == 0);
                         if(cellSwitch[cell * 2 + 1] != null)
-                            cellSwitch[cell * 2 + 1].setState(selector[cell] == 2);
+                            cellSwitch[cell * 2 + 1].setState(selector[cell] == (device == PanelDevice.ROTARY ? 1 : 2));
                     }
                     default -> {}
                 }
@@ -1164,13 +1318,23 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         if(level == null || level.isClientSide)
             return;
         for(int cell = 0; cell < MAX_CELLS; ++cell) {
-            if(pulse[cell] > 0 && --pulse[cell] == 0)
+            if(pulse[cell] > 0 && --pulse[cell] == 0) {
                 dirty = true;
+                if(panel[cell] == PanelDevice.ROTARY && rotaryMomentary(config[cell]) && selector[cell] != 0) {
+                    selector[cell] = 0;
+                    level.playSound(null, worldPosition, SoundEvents.LEVER_CLICK, SoundSource.BLOCKS, 0.3f, 1.1f);
+                    for(var listener : listeners)
+                        listener.device(cell, PanelDevice.ROTARY, 0);
+                }
+            }
         }
         if(level.getGameTime() % 8 == 0)
-            for(int cell = 0; cell < MAX_CELLS; ++cell)
+            for(int cell = 0; cell < MAX_CELLS; ++cell) {
                 if(panel[cell] == PanelDevice.BUZZER && deviceState(cell) != 0)
                     level.playSound(null, worldPosition, SoundEvents.NOTE_BLOCK_BIT.value(), SoundSource.BLOCKS, 0.7f, 0.55f);
+                else if(panel[cell] == PanelDevice.HOOTER && deviceState(cell) != 0)
+                    hooterSound(level, worldPosition, config[cell]);
+            }
         refreshInputs();
         refreshAnalog();
         scanRelays();
@@ -1196,12 +1360,13 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         if(device == null)
             return 0;
         return switch(device) {
-            case E_STOP, TOGGLE -> latched[cell] ? 1 : 0;
+            case E_STOP, TOGGLE, KEY -> latched[cell] ? 1 : 0;
             case MOMENTARY, UP, DOWN -> pulse[cell] > 0 ? 1 : 0;
-            case SELECTOR -> selector[cell];
-            case LED, BUZZER -> wire[cell] == MANUAL ? (manualLit[cell] ? 1 : 0) : powered && wire[cell] >= 0 && outputs[wire[cell]] ? 1 : 0;
-            case DISPLAY -> display[cell];
-            case DIAL -> dial[cell];
+            case SELECTOR, ROTARY -> selector[cell];
+            case LED, BUZZER, HOOTER -> wire[cell] == MANUAL ? (manualLit[cell] ? 1 : 0) : powered && wire[cell] >= 0 && outputs[wire[cell]] ? 1 : 0;
+            case DISPLAY, GAUGE, BAR_GAUGE -> display[cell];
+            case DIAL, SLIDER, KNOB -> dial[cell];
+            case CLOCK -> level == null ? 0 : (int) (level.getDayTime() % 24000);
         };
     }
 
@@ -1211,11 +1376,17 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         if(device == null || !device.isInput() || wire[cell] < 0)
             return false;
         return switch(device) {
-            case E_STOP, TOGGLE -> wire[cell] == channel && latched[cell];
+            case E_STOP, TOGGLE, KEY -> wire[cell] == channel && latched[cell];
             case MOMENTARY, UP, DOWN -> wire[cell] == channel && pulse[cell] > 0;
             case SELECTOR -> (selector[cell] == 0 && wire[cell] == channel) || (selector[cell] == 2 && wire[cell] + 1 == channel && (wire[cell] % CHANNELS) < CHANNELS - 1);
+            case ROTARY -> rotaryDrives(wire[cell], selector[cell], channel);
             default -> false;
         };
+    }
+
+    /** A rotary switch at position p closes the channel p past its own, while that stays on the same module. */
+    public static boolean rotaryDrives(int wire, int position, int channel) {
+        return wire >= 0 && wire + position == channel && (wire % CHANNELS) + position < CHANNELS;
     }
 
     /** Analog inputs follow a wired dial or their terminal; displays wired to an analog output follow it. */
@@ -1237,7 +1408,7 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
             }
         }
         for(int cell = 0; cell < MAX_CELLS; ++cell) {
-            if(panel[cell] != PanelDevice.DISPLAY || wire[cell] < 0)
+            if(panel[cell] == null || !panel[cell].isAnalogDisplay() || wire[cell] < 0)
                 continue;
             int slot = wire[cell] / CHANNELS, ch = wire[cell] % CHANNELS;
             if(rail[slot] != ControlModule.ANALOG_OUT || ch >= ANALOG_CHANNELS)
@@ -1673,9 +1844,9 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
             return true;
         int slot = target / CHANNELS, ch = target % CHANNELS;
         var module = slot < MAX_RAIL ? rail[slot] : null;
-        if(device == PanelDevice.DIAL)
+        if(device.isContinuous())
             return (module != null && module.commandsDrive() && ch == ControlModule.VFD_SPEED) || (module == ControlModule.ANALOG_IN && ch < ANALOG_CHANNELS);
-        if(device == PanelDevice.DISPLAY)
+        if(device.isAnalogDisplay())
             return module == ControlModule.ANALOG_OUT && ch < ANALOG_CHANNELS;
         if(device.isInput())
             return module == ControlModule.DIGITAL_IN || (module != null && module.commandsDrive() && ch < ControlModule.VFD_SPEED);
@@ -2629,7 +2800,7 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
     }
 
     public boolean setDisplay(int cell, int value) {
-        if(cell < 0 || cell >= MAX_CELLS || panel[cell] != PanelDevice.DISPLAY)
+        if(cell < 0 || cell >= MAX_CELLS || panel[cell] == null || !panel[cell].isAnalogDisplay())
             return false;
         value = Math.max(-999, Math.min(9999, value));
         if(display[cell] != value) {
@@ -2661,9 +2832,19 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
                 selector[cell] = (selector[cell] + 1) % 3;
                 level.playSound(null, worldPosition, SoundEvents.LEVER_CLICK, SoundSource.BLOCKS, 0.4f, 0.9f);
             }
-            case DIAL -> {
-                dial[cell] = dial[cell] >= 100 ? 0 : Math.min(100, dial[cell] + DIAL_STEP);
+            case ROTARY -> {
+                selector[cell] = (selector[cell] + 1) % rotaryPositions(config[cell]);
+                if(rotaryMomentary(config[cell]))
+                    pulse[cell] = PULSE_TICKS;
+                level.playSound(null, worldPosition, SoundEvents.LEVER_CLICK, SoundSource.BLOCKS, 0.4f, 0.9f);
+            }
+            case DIAL, SLIDER, KNOB -> {
+                dial[cell] = dial[cell] >= 100 ? 0 : Math.min(100, dial[cell] + device.step());
                 level.playSound(null, worldPosition, SoundEvents.LEVER_CLICK, SoundSource.BLOCKS, 0.25f, 1.2f + dial[cell] / 200f);
+            }
+            case KEY -> {
+                player.displayClientMessage(Lang.builder().translate("message.controls.needs_key").style(ChatFormatting.RED).component(), true);
+                return;
             }
             default -> {
                 return;
@@ -2752,10 +2933,11 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         labels[cell] = "";
         backlight[cell] = hasLamp(device) ? MANUAL : -1;
         latched[cell] = false;
-        selector[cell] = 1;
+        selector[cell] = device == PanelDevice.ROTARY ? 0 : 1;
         pulse[cell] = 0;
         display[cell] = 0;
         dial[cell] = 0;
+        config[cell] = defaultConfig(device);
         if(!canWireManually(device))
             autoWire(cell);
         rebuildCircuit();
@@ -2834,10 +3016,10 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         var device = panel[cell];
         if(device == null)
             return;
-        if(device == PanelDevice.DIAL) {
+        if(device.isContinuous()) {
             if(!wireTo(cell, ControlModule.VFD, ControlModule.VFD_SPEED, ControlModule.VFD_SPEED) && !wireTo(cell, ControlModule.DRIVE, ControlModule.VFD_SPEED, ControlModule.VFD_SPEED))
                 wireTo(cell, ControlModule.ANALOG_IN, 0, ANALOG_CHANNELS - 1);
-        } else if(device == PanelDevice.DISPLAY) {
+        } else if(device.isAnalogDisplay()) {
             wireTo(cell, ControlModule.ANALOG_OUT, 0, ANALOG_CHANNELS - 1);
         } else if(device.isInput()) {
             if(!wireTo(cell, ControlModule.DIGITAL_IN, 0, CHANNELS - 1) && !wireTo(cell, ControlModule.VFD, ControlModule.VFD_START, ControlModule.VFD_REVERSE))
@@ -2858,9 +3040,9 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
             return true;
         int slot = target / CHANNELS, ch = target % CHANNELS;
         var module = slot < MAX_RAIL ? rail[slot] : null;
-        if(device == PanelDevice.DIAL)
+        if(device.isContinuous())
             return (module != null && module.commandsDrive() && ch == ControlModule.VFD_SPEED) || (module == ControlModule.ANALOG_IN && ch < ANALOG_CHANNELS);
-        if(device == PanelDevice.DISPLAY)
+        if(device.isAnalogDisplay())
             return module == ControlModule.ANALOG_OUT && ch < ANALOG_CHANNELS;
         if(device.isInput())
             return module == ControlModule.DIGITAL_IN || (module != null && module.commandsDrive() && ch < ControlModule.VFD_SPEED);
@@ -3361,6 +3543,7 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         tag.putIntArray("Selector", selector);
         tag.putIntArray("Display", display);
         tag.putIntArray("Dial", dial);
+        tag.putIntArray("Config", config);
         tag.putByteArray("Outputs", bytes(outputs));
         tag.putByteArray("Relays", bytes(relays));
         tag.putLongArray("VfdTarget", targets);
@@ -3442,6 +3625,7 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         fill(selector, tag.getIntArray("Selector"), 1);
         fill(display, tag.getIntArray("Display"), 0);
         fill(dial, tag.getIntArray("Dial"), 0);
+        fill(config, tag.getIntArray("Config"), 0);
         fill(outputs, tag.getByteArray("Outputs"));
         fill(relays, tag.getByteArray("Relays"));
         var targets = tag.getLongArray("VfdTarget");

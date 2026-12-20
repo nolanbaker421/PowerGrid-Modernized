@@ -58,7 +58,7 @@ public class StationScreen extends Screen {
         var cabinet = cabinetOf(station);
         k = k * 31 + (cabinet == null ? 0 : cabinet.slots() * 2 + (cabinet.isPowered() ? 1 : 0));
         for(int cell = 0; cell < StationBlockEntity.CELLS; ++cell) {
-            k = k * 9 + (station.device(cell) == null ? 0 : station.device(cell).ordinal() + 1);
+            k = k * 31 + (station.device(cell) == null ? 0 : station.device(cell).ordinal() + 1);
             k = k * 67 + station.wireOf(cell) + 2;
             k = k * 11 + station.colorOf(cell);
             k = k * 67 + station.backlightOf(cell) + 2;

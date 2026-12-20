@@ -1,0 +1,24 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "G": {
+      "tag": "c:glass_panes"
+    },
+    "K": {
+      "item": "minecraft:clock"
+    },
+    "N": {
+      "tag": "c:nuggets/iron"
+    }
+  },
+  "pattern": [
+    " G ",
+    "NKN",
+    " N "
+  ],
+  "result": {
+    "count": 1,
+    "id": "powergrid_modernized:panel_clock"
+  }
+}

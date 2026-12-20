@@ -1,0 +1,20 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "T": {
+      "item": "minecraft:tripwire_hook"
+    },
+    "N": {
+      "tag": "c:nuggets/iron"
+    }
+  },
+  "pattern": [
+    " T ",
+    "NNN"
+  ],
+  "result": {
+    "count": 2,
+    "id": "powergrid_modernized:key_switch"
+  }
+}

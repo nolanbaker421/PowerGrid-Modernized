@@ -49,6 +49,7 @@ public class StationBlockEntity extends SmartBlockEntity implements INetworkJack
     private final int[] pulse = new int[CELLS];
     private final int[] display = new int[CELLS];
     private final int[] dial = new int[CELLS];
+    private final int[] config = new int[CELLS];
     private int station = 1;
     @Nullable
     private BlockPos cabinet;
@@ -141,16 +142,21 @@ public class StationBlockEntity extends SmartBlockEntity implements INetworkJack
         if(device == null)
             return 0;
         return switch(device) {
-            case E_STOP, TOGGLE -> latched[cell] ? 1 : 0;
+            case E_STOP, TOGGLE, KEY -> latched[cell] ? 1 : 0;
             case MOMENTARY, UP, DOWN -> pulse[cell] > 0 ? 1 : 0;
-            case SELECTOR -> selector[cell];
-            case LED, BUZZER -> {
+            case SELECTOR, ROTARY -> selector[cell];
+            case LED, BUZZER, HOOTER -> {
                 var c = cabinet();
                 yield c != null && c.isPowered() && wire[cell] >= 0 && c.output(wire[cell] / CHANNELS, wire[cell] % CHANNELS) ? 1 : 0;
             }
-            case DISPLAY -> display[cell];
-            case DIAL -> dial[cell];
+            case DISPLAY, GAUGE, BAR_GAUGE -> display[cell];
+            case DIAL, SLIDER, KNOB -> dial[cell];
+            case CLOCK -> level == null ? 0 : (int) (level.getDayTime() % 24000);
         };
+    }
+
+    public int configOf(int cell) {
+        return cell >= 0 && cell < CELLS ? config[cell] : 0;
     }
 
     /** Whether any input device here closes the given channel index. */
@@ -160,9 +166,10 @@ public class StationBlockEntity extends SmartBlockEntity implements INetworkJack
             if(device == null || !device.isInput() || wire[cell] < 0)
                 continue;
             boolean closes = switch(device) {
-                case E_STOP, TOGGLE -> wire[cell] == channel && latched[cell];
+                case E_STOP, TOGGLE, KEY -> wire[cell] == channel && latched[cell];
                 case MOMENTARY, UP, DOWN -> wire[cell] == channel && pulse[cell] > 0;
                 case SELECTOR -> (selector[cell] == 0 && wire[cell] == channel) || (selector[cell] == 2 && wire[cell] + 1 == channel && (wire[cell] % CHANNELS) < CHANNELS - 1);
+                case ROTARY -> ControlsCabinetBlockEntity.rotaryDrives(wire[cell], selector[cell], channel);
                 default -> false;
             };
             if(closes)
@@ -174,7 +181,7 @@ public class StationBlockEntity extends SmartBlockEntity implements INetworkJack
     /** A dial wired to that channel index, 0 to 100, or -1 when none. */
     public int dialFor(int target) {
         for(int cell = 0; cell < CELLS; ++cell)
-            if(panel[cell] == PanelDevice.DIAL && wire[cell] == target)
+            if(panel[cell] != null && panel[cell].isContinuous() && wire[cell] == target)
                 return dial[cell];
         return -1;
     }
@@ -210,13 +217,97 @@ public class StationBlockEntity extends SmartBlockEntity implements INetworkJack
                 selector[cell] = (selector[cell] + 1) % 3;
                 level.playSound(null, worldPosition, SoundEvents.LEVER_CLICK, SoundSource.BLOCKS, 0.4f, 0.9f);
             }
-            case DIAL -> {
-                dial[cell] = dial[cell] >= 100 ? 0 : Math.min(100, dial[cell] + DIAL_STEP);
+            case ROTARY -> {
+                selector[cell] = (selector[cell] + 1) % ControlsCabinetBlockEntity.rotaryPositions(config[cell]);
+                if(ControlsCabinetBlockEntity.rotaryMomentary(config[cell]))
+                    pulse[cell] = PULSE_TICKS;
+                level.playSound(null, worldPosition, SoundEvents.LEVER_CLICK, SoundSource.BLOCKS, 0.4f, 0.9f);
+            }
+            case DIAL, SLIDER, KNOB -> {
+                dial[cell] = dial[cell] >= 100 ? 0 : Math.min(100, dial[cell] + device.step());
                 level.playSound(null, worldPosition, SoundEvents.LEVER_CLICK, SoundSource.BLOCKS, 0.25f, 1.2f + dial[cell] / 200f);
+            }
+            case KEY -> {
+                player.displayClientMessage(Lang.builder().translate("message.controls.needs_key").style(ChatFormatting.RED).component(), true);
+                return;
             }
             default -> {
                 return;
             }
+        }
+        dirty = true;
+        syncTimer = 2;
+    }
+
+    /** Server side: a wrench on a device cycles its setting. */
+    public boolean configure(int cell, Player player, boolean sneaking) {
+        var device = device(cell);
+        if(device == null || !device.isConfigurable() || level == null)
+            return false;
+        config[cell] = ControlsCabinetBlockEntity.nextConfig(device, config[cell], sneaking);
+        if(device == PanelDevice.ROTARY)
+            selector[cell] = Math.min(selector[cell], ControlsCabinetBlockEntity.rotaryPositions(config[cell]) - 1);
+        level.playSound(null, worldPosition, SoundEvents.ITEM_FRAME_ROTATE_ITEM, SoundSource.BLOCKS, 0.6f, 1.2f);
+        player.displayClientMessage(Lang.builder().add(ControlsCabinetBlockEntity.configText(device, config[cell])).style(ChatFormatting.GRAY).component(), true);
+        dirty = true;
+        syncTimer = 2;
+        setChanged();
+        return true;
+    }
+
+    /** Server side: the Control Key in a key switch. */
+    public boolean turnKey(int cell, Player player) {
+        if(device(cell) != PanelDevice.KEY || level == null)
+            return false;
+        latched[cell] = !latched[cell];
+        level.playSound(null, worldPosition, SoundEvents.IRON_TRAPDOOR_CLOSE, SoundSource.BLOCKS, 0.4f, latched[cell] ? 1.4f : 1.1f);
+        dirty = true;
+        syncTimer = 2;
+        return true;
+    }
+
+    /** From the client's drag or scroll: a step in a direction, or a value to sit at. */
+    public void deviceInput(int cell, int action, int value, Player player) {
+        var device = device(cell);
+        if(device == null || !device.isDraggable() || level == null)
+            return;
+        if(action == com.nolanbaker.pgmodernized.network.packets.DeviceValuePayload.STEP) {
+            int direction = value >= 0 ? 1 : -1;
+            if(direction > 0 && (device == PanelDevice.DIAL || device == PanelDevice.SELECTOR)) {
+                operate(cell, player);
+                return;
+            }
+            if(device.isContinuous())
+                setValue(cell, dial[cell] + direction * device.step());
+            else
+                setValue(cell, Math.floorMod(selector[cell] + direction, ControlsCabinetBlockEntity.positionsOf(device, config[cell])));
+            return;
+        }
+        setValue(cell, value);
+    }
+
+    /** Puts a continuous device at a percent or a switch at a position. */
+    public void setValue(int cell, int value) {
+        var device = device(cell);
+        if(device == null || level == null)
+            return;
+        if(device.isContinuous()) {
+            int next = Math.max(0, Math.min(100, value));
+            if(next == dial[cell])
+                return;
+            if(next / 10 != dial[cell] / 10)
+                level.playSound(null, worldPosition, SoundEvents.LEVER_CLICK, SoundSource.BLOCKS, 0.15f, 1.2f + next / 200f);
+            dial[cell] = next;
+        } else if(device.isPositional()) {
+            int next = Math.max(0, Math.min(ControlsCabinetBlockEntity.positionsOf(device, config[cell]) - 1, value));
+            if(device == PanelDevice.ROTARY && ControlsCabinetBlockEntity.rotaryMomentary(config[cell]))
+                pulse[cell] = PULSE_TICKS;
+            if(next == selector[cell])
+                return;
+            selector[cell] = next;
+            level.playSound(null, worldPosition, SoundEvents.LEVER_CLICK, SoundSource.BLOCKS, 0.4f, 0.9f);
+        } else {
+            return;
         }
         dirty = true;
         syncTimer = 2;
@@ -232,10 +323,11 @@ public class StationBlockEntity extends SmartBlockEntity implements INetworkJack
         labels[cell] = "";
         backlight[cell] = -1;
         latched[cell] = false;
-        selector[cell] = 1;
+        selector[cell] = device == PanelDevice.ROTARY ? 0 : 1;
         pulse[cell] = 0;
         display[cell] = 0;
         dial[cell] = 0;
+        config[cell] = ControlsCabinetBlockEntity.defaultConfig(device);
         var c = cabinet();
         wire[cell] = c == null ? -1 : c.firstFreeTarget(device);
         dirty = true;
@@ -308,13 +400,21 @@ public class StationBlockEntity extends SmartBlockEntity implements INetworkJack
         if(level == null || level.isClientSide)
             return;
         for(int cell = 0; cell < CELLS; ++cell) {
-            if(pulse[cell] > 0 && --pulse[cell] == 0)
+            if(pulse[cell] > 0 && --pulse[cell] == 0) {
                 dirty = true;
+                if(panel[cell] == PanelDevice.ROTARY && ControlsCabinetBlockEntity.rotaryMomentary(config[cell]) && selector[cell] != 0) {
+                    selector[cell] = 0;
+                    level.playSound(null, worldPosition, SoundEvents.LEVER_CLICK, SoundSource.BLOCKS, 0.3f, 1.1f);
+                }
+            }
         }
         if(level.getGameTime() % 8 == 0)
-            for(int cell = 0; cell < CELLS; ++cell)
+            for(int cell = 0; cell < CELLS; ++cell) {
                 if(panel[cell] == PanelDevice.BUZZER && deviceState(cell) != 0)
                     level.playSound(null, worldPosition, SoundEvents.NOTE_BLOCK_BIT.value(), SoundSource.BLOCKS, 0.7f, 0.55f);
+                else if(panel[cell] == PanelDevice.HOOTER && deviceState(cell) != 0)
+                    ControlsCabinetBlockEntity.hooterSound(level, worldPosition, config[cell]);
+            }
         if(++findTimer >= 40) {
             findTimer = 0;
             var found = DriveLink.nearest(level, jack, ControlsCabinetBlockEntity.class, worldPosition);
@@ -326,7 +426,7 @@ public class StationBlockEntity extends SmartBlockEntity implements INetworkJack
         // Displays wired to an analog output follow it.
         var c = cabinet();
         for(int cell = 0; cell < CELLS; ++cell) {
-            if(panel[cell] != PanelDevice.DISPLAY || wire[cell] < 0)
+            if(panel[cell] == null || !panel[cell].isAnalogDisplay() || wire[cell] < 0)
                 continue;
             int shown = c == null || !c.isPowered() ? 0 : Math.max(-999, Math.min(9999, Math.round(c.analogOut(wire[cell] / CHANNELS, wire[cell] % CHANNELS))));
             if(display[cell] != shown) {
@@ -399,6 +499,7 @@ public class StationBlockEntity extends SmartBlockEntity implements INetworkJack
         tag.putIntArray("Selector", selector);
         tag.putIntArray("Display", display);
         tag.putIntArray("Dial", dial);
+        tag.putIntArray("Config", config);
         tag.putInt("Station", station);
         if(clientPacket) {
             tag.putIntArray("Pulse", pulse);
@@ -426,6 +527,7 @@ public class StationBlockEntity extends SmartBlockEntity implements INetworkJack
         fill(selector, tag.getIntArray("Selector"), 1);
         fill(display, tag.getIntArray("Display"), 0);
         fill(dial, tag.getIntArray("Dial"), 0);
+        fill(config, tag.getIntArray("Config"), 0);
         station = Math.max(1, tag.getInt("Station"));
         if(clientPacket) {
             fill(pulse, tag.getIntArray("Pulse"), 0);

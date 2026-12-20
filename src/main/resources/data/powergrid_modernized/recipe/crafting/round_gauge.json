@@ -1,0 +1,24 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "G": {
+      "tag": "c:glass_panes"
+    },
+    "C": {
+      "item": "minecraft:compass"
+    },
+    "N": {
+      "tag": "c:nuggets/iron"
+    }
+  },
+  "pattern": [
+    " G ",
+    "NCN",
+    " N "
+  ],
+  "result": {
+    "count": 1,
+    "id": "powergrid_modernized:round_gauge"
+  }
+}

@@ -110,6 +110,7 @@ public class PowerGridModernized {
             NeoForge.EVENT_BUS.register(com.nolanbaker.pgmodernized.client.CoverageSurvey.class);
             com.nolanbaker.pgmodernized.client.PonderSetup.init();
             NeoForge.EVENT_BUS.register(HelmClientHandler.class);
+            NeoForge.EVENT_BUS.register(com.nolanbaker.pgmodernized.client.DeviceDrag.class);
             bus.register(BreakerPanelModels.class);
             bus.register(com.nolanbaker.pgmodernized.client.ChasewayModel.class);
             bus.register(com.nolanbaker.pgmodernized.client.MimicModel.class);

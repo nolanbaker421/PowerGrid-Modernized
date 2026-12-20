@@ -126,7 +126,7 @@ public class ControlsCabinetScreen extends Screen {
             }
         }
         for(int cell = 0; cell < cabinet.cells(); ++cell) {
-            k = k * 9 + (cabinet.device(cell) == null ? 0 : cabinet.device(cell).ordinal() + 1);
+            k = k * 31 + (cabinet.device(cell) == null ? 0 : cabinet.device(cell).ordinal() + 1);
             k = k * 67 + cabinet.wireOf(cell) + 2;
             k = k * 11 + cabinet.colorOf(cell);
             k = k * 67 + cabinet.backlightOf(cell) + 2;
@@ -216,6 +216,8 @@ public class ControlsCabinetScreen extends Screen {
             return Component.translatable("powergrid.gui.controls.wire_vfd", slot + 1, Component.translatable("powergrid.gui.controls." + VFD_CHANNELS[Math.min(ch, 3)]));
         if(device == PanelDevice.SELECTOR)
             return Component.translatable("powergrid.gui.controls.wire_selector", slot + 1, ch + 1, Math.min(CHANNELS, ch + 2));
+        if(device == PanelDevice.ROTARY)
+            return Component.translatable("powergrid.gui.controls.wire_rotary", slot + 1, ch + 1);
         return Component.translatable(device.isInput() ? "powergrid.gui.controls.wire_in" : "powergrid.gui.controls.wire_out", slot + 1, ch + 1);
     }
 

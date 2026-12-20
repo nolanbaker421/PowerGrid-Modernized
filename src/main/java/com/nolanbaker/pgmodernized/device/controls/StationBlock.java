@@ -1,6 +1,7 @@
 package com.nolanbaker.pgmodernized.device.controls;
 
 import com.nolanbaker.pgmodernized.client.ClientHooks;
+import com.nolanbaker.pgmodernized.registry.ModItems;
 import com.nolanbaker.pgmodernized.registry.ModBlockEntities;
 import org.patryk3211.powergrid.collections.ModdedTags;
 import com.simibubi.create.foundation.block.IBE;
@@ -38,6 +39,9 @@ import org.jetbrains.annotations.Nullable;
  * face on the north side, and turned.
  */
 public class StationBlock extends Block implements IBE<StationBlockEntity> {
+    /** Any wrench: Create's and the rest. */
+    public static final net.minecraft.tags.TagKey<net.minecraft.world.item.Item> WRENCH =
+            net.minecraft.tags.TagKey.create(net.minecraft.core.registries.Registries.ITEM, net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("c", "tools/wrench"));
     public static final DirectionProperty FACING = BlockStateProperties.HORIZONTAL_FACING;
     /** The face the devices stand on, in 16ths of the north frame. */
     public static final double FACE_Z = 13;
@@ -154,6 +158,20 @@ public class StationBlock extends Block implements IBE<StationBlockEntity> {
                 stack.shrink(1);
             return ItemInteractionResult.sidedSuccess(level.isClientSide);
         }
+        if(stack.is(ModItems.CONTROL_KEY.get())) {
+            if(cell < 0 || station.device(cell) != PanelDevice.KEY)
+                return ItemInteractionResult.SKIP_DEFAULT_BLOCK_INTERACTION;
+            if(!level.isClientSide)
+                station.turnKey(cell, player);
+            return ItemInteractionResult.sidedSuccess(level.isClientSide);
+        }
+        if(stack.is(WRENCH)) {
+            if(cell < 0 || station.device(cell) == null || !station.device(cell).isConfigurable())
+                return ItemInteractionResult.SKIP_DEFAULT_BLOCK_INTERACTION;
+            if(!level.isClientSide)
+                station.configure(cell, player, player.isShiftKeyDown());
+            return ItemInteractionResult.sidedSuccess(level.isClientSide);
+        }
         if(stack.is(ModdedTags.Item.WIRE_CUTTERS.tag) || stack.is(ModdedTags.Item.BAD_WIRE_CUTTERS.tag)) {
             if(!level.isClientSide && cell >= 0)
                 station.removeDevice(cell, player);
@@ -171,12 +189,19 @@ public class StationBlock extends Block implements IBE<StationBlockEntity> {
             var local = hit.getLocation().subtract(pos.getX(), pos.getY(), pos.getZ());
             int cell = cellAt(state, local);
             if(cell >= 0 && station.device(cell) != null && station.device(cell).isInput()) {
+                var device = station.device(cell);
+                if(device.isDraggable()) {
+                    if(level.isClientSide)
+                        ClientHooks.beginDeviceDrag(pos, hit, facing(state), cell, device, station.deviceState(cell),
+                                ControlsCabinetBlockEntity.positionsOf(device, station.configOf(cell)));
+                    return InteractionResult.sidedSuccess(level.isClientSide);
+                }
                 if(!level.isClientSide)
                     station.operate(cell, player);
                 return InteractionResult.sidedSuccess(level.isClientSide);
             }
         }
-        if(level.isClientSide)
+        if(level.isClientSide && !ClientHooks.deviceDragActive())
             ClientHooks.openStation(pos);
         return InteractionResult.SUCCESS;
     }

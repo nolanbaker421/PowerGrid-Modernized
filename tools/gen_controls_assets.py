@@ -19,7 +19,8 @@ MODULES = {"power_supply_module": (0x40, 0xC0, 0x50), "digital_in_module": (0x40
            "contactor": (0xE0, 0x50, 0x40), "control_relay": (0xF0, 0xC0, 0x50), "timer_relay": (0x50, 0xA0, 0xF0), "voltage_monitor": (0x80, 0xE0, 0xE0),
            "drive_module": (0x90, 0x40, 0xF0)}
 DEVICES = ["estop_button", "toggle_button", "momentary_button", "selector_switch", "pilot_light", "number_display", "speed_dial",
-           "up_button", "down_button", "buzzer"]
+           "up_button", "down_button", "buzzer",
+           "slider", "rotary_knob", "rotary_switch", "key_switch", "round_gauge", "linear_gauge", "hooter", "panel_clock"]
 
 
 def textures():
@@ -238,8 +239,65 @@ def icons():
         for y in (5, 7, 9):
             fill(img, 5, y, 11, y + 1, (0xf0, 0x80, 0x30))
 
-    for name, draw in zip(DEVICES, (estop, toggle, momentary, selector, led, display, dial, up, down, buzzer)):
+    def slider(img):
+        fill(img, 5, 1, 11, 15, dark)
+        fill(img, 7, 2, 9, 14, (0x10, 0x12, 0x14))
+        fill(img, 5, 6, 11, 8, (0xd8, 0xd8, 0xd8))
+
+    def knob(img):
+        fill(img, 3, 3, 13, 13, dark)
+        fill(img, 4, 4, 12, 12, (0x50, 0x54, 0x58))
+        fill(img, 7, 4, 9, 8, (0xf0, 0xf0, 0xf0))
+
+    def rotary(img):
+        fill(img, 2, 2, 14, 14, dark)
+        fill(img, 3, 3, 13, 13, (0x40, 0x44, 0x48))
+        for x, y in ((4, 5), (7, 3), (10, 5)):
+            fill(img, x, y, x + 1, y + 1, (0xa0, 0xa4, 0xa8))
+        fill(img, 7, 6, 9, 12, (0xf0, 0xf0, 0xf0))
+
+    def key(img):
+        fill(img, 3, 3, 13, 13, dark)
+        fill(img, 4, 4, 12, 12, (0x8a, 0x8d, 0x90))
+        fill(img, 7, 5, 9, 11, (0x10, 0x12, 0x14))
+
+    def gauge(img):
+        fill(img, 1, 1, 15, 15, dark)
+        fill(img, 2, 2, 14, 14, (0xf0, 0xed, 0xe4))
+        fill(img, 7, 4, 9, 9, (0xd0, 0x20, 0x20))
+        fill(img, 7, 7, 9, 9, (0x30, 0x32, 0x36))
+
+    def bar_gauge(img):
+        fill(img, 1, 5, 15, 11, dark)
+        fill(img, 2, 6, 14, 10, (0x10, 0x12, 0x14))
+        fill(img, 2, 6, 9, 10, (0x40, 0xd0, 0x50))
+
+    def hooter(img):
+        fill(img, 2, 2, 14, 14, (0x30, 0x32, 0x36))
+        fill(img, 3, 3, 13, 13, dark)
+        for x in (4, 7, 10):
+            for y in (4, 7, 10):
+                fill(img, x, y, x + 2, y + 2, (0xf0, 0xc0, 0x30))
+
+    def clock(img):
+        fill(img, 1, 1, 15, 15, (0x30, 0x32, 0x36))
+        fill(img, 2, 2, 14, 14, (0xf0, 0xed, 0xe4))
+        fill(img, 7, 3, 9, 8, (0x20, 0x22, 0x24))
+        fill(img, 8, 7, 12, 9, (0x20, 0x22, 0x24))
+        fill(img, 7, 7, 9, 9, (0xd0, 0x20, 0x20))
+
+    def control_key(img):
+        gold = (0xe0, 0xb0, 0x30)
+        fill(img, 3, 2, 8, 7, gold)
+        fill(img, 5, 4, 6, 5, (0x30, 0x32, 0x36))
+        fill(img, 7, 4, 13, 6, gold)
+        fill(img, 11, 6, 13, 8, gold)
+        fill(img, 9, 6, 10, 7, gold)
+
+    for name, draw in zip(DEVICES, (estop, toggle, momentary, selector, led, display, dial, up, down, buzzer,
+                                    slider, knob, rotary, key, gauge, bar_gauge, hooter, clock)):
         item_icon(name, draw)
+    item_icon("control_key", control_key)
 
 
 def data():
@@ -276,6 +334,15 @@ def data():
     recipe("selector_switch", [" C ", "NNN"], {"C": {"item": "minecraft:comparator"}, "N": nugget}, 2, {"items": "%s:network_jack" % MOD})
     recipe("pilot_light", [" G ", "NNN"], {"G": {"item": "minecraft:glowstone_dust"}, "N": nugget}, 2, {"items": "%s:network_jack" % MOD})
     recipe("number_display", ["GGG", "NRN"], {"G": {"tag": "c:glass_panes"}, "N": nugget, "R": {"item": "minecraft:redstone"}}, 1, {"items": "%s:network_jack" % MOD})
+    recipe("slider", [" R ", " N ", "NNN"], {"R": {"item": "minecraft:repeater"}, "N": nugget}, 2, {"items": "%s:network_jack" % MOD})
+    recipe("rotary_knob", ["NRN", "NNN"], {"R": {"item": "minecraft:repeater"}, "N": nugget}, 2, {"items": "%s:network_jack" % MOD})
+    recipe("rotary_switch", ["NCN", "NLN"], {"C": {"item": "minecraft:comparator"}, "L": {"item": "minecraft:lever"}, "N": nugget}, 2, {"items": "%s:network_jack" % MOD})
+    recipe("key_switch", [" T ", "NNN"], {"T": {"item": "minecraft:tripwire_hook"}, "N": nugget}, 2, {"items": "%s:network_jack" % MOD})
+    recipe("control_key", ["G ", " N"], {"G": {"tag": "c:nuggets/gold"}, "N": nugget}, 1, {"items": "%s:key_switch" % MOD})
+    recipe("round_gauge", [" G ", "NCN", " N "], {"G": {"tag": "c:glass_panes"}, "C": {"item": "minecraft:compass"}, "N": nugget}, 1, {"items": "%s:network_jack" % MOD})
+    recipe("linear_gauge", ["GGG", "NRN"], {"G": {"tag": "c:glass_panes"}, "R": {"item": "minecraft:redstone_torch"}, "N": nugget}, 1, {"items": "%s:network_jack" % MOD})
+    recipe("hooter", ["OO ", "NNN"], {"O": {"item": "minecraft:note_block"}, "N": nugget}, 2, {"items": "%s:network_jack" % MOD})
+    recipe("panel_clock", [" G ", "NKN", " N "], {"G": {"tag": "c:glass_panes"}, "K": {"item": "minecraft:clock"}, "N": nugget}, 1, {"items": "%s:network_jack" % MOD})
 
 
 def main():

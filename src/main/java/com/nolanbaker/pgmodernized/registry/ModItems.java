@@ -421,6 +421,8 @@ public class ModItems {
     public static final Map<ControlAccessory, ItemEntry<ControlAccessory.AccessoryItem>> CONTROL_ACCESSORIES;
     /** The controls cabinet's door with its six device cells, fitted like a panel cover. */
     public static final ItemEntry<Item> CONTROLS_CABINET_DOOR;
+    /** Turns a door's key switches. */
+    public static final ItemEntry<Item> CONTROL_KEY;
     public static final Map<PanelDevice, ItemEntry<PanelDevice.DeviceItem>> PANEL_DEVICES;
 
     /** THHN building wire per gauge. Wire stats in wire_types/wire_<gauge>.json. */
@@ -508,8 +510,13 @@ public class ModItems {
                 .model(NonNullBiConsumer.noop())
                 .lang("Controls Cabinet Door")
                 .register();
+        CONTROL_KEY = REGISTRATE.item("control_key", Item::new)
+                .model(NonNullBiConsumer.noop())
+                .lang("Control Key")
+                .register();
         var devices = new EnumMap<PanelDevice, ItemEntry<PanelDevice.DeviceItem>>(PanelDevice.class);
-        String[] deviceNames = {"E-Stop Button", "Toggle Button", "Momentary Button", "Selector Switch", "Pilot Light", "Number Display", "Speed Dial", "Up Button", "Down Button", "Buzzer"};
+        String[] deviceNames = {"E-Stop Button", "Toggle Button", "Momentary Button", "Selector Switch", "Pilot Light", "Number Display", "Speed Dial", "Up Button", "Down Button", "Buzzer",
+                "Slider", "Rotary Knob", "Rotary Switch", "Key Switch", "Round Gauge", "Linear Gauge", "Hooter", "Panel Clock"};
         for(var device : PanelDevice.values()) {
             devices.put(device, REGISTRATE.item(device.id(), p -> new PanelDevice.DeviceItem(p, device))
                     .model(NonNullBiConsumer.noop())

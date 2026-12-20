@@ -18,6 +18,7 @@ public final class ModPackets {
         registrar.playToServer(ControlsRungPayload.TYPE, ControlsRungPayload.STREAM_CODEC, ControlsRungPayload::handle);
         registrar.playToServer(HmiLayoutPayload.TYPE, HmiLayoutPayload.STREAM_CODEC, HmiLayoutPayload::handle);
         registrar.playToServer(HmiPressPayload.TYPE, HmiPressPayload.STREAM_CODEC, HmiPressPayload::handle);
+        registrar.playToServer(DeviceValuePayload.TYPE, DeviceValuePayload.STREAM_CODEC, DeviceValuePayload::handle);
         registrar.playToServer(StationPayload.TYPE, StationPayload.STREAM_CODEC, StationPayload::handle);
         registrar.playToServer(CellLabelPayload.TYPE, CellLabelPayload.STREAM_CODEC, CellLabelPayload::handle);
         registrar.playToServer(LabelMakerPayload.TYPE, LabelMakerPayload.STREAM_CODEC, LabelMakerPayload::handle);

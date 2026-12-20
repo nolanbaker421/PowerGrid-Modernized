@@ -4,6 +4,33 @@ Every release of PowerGrid: Modernized, newest first. Versions follow the jar na
 `powergrid-modernized-mc1.21.1-<version>.jar`. The user guide in `docs/USER_GUIDE.md` describes
 each feature in full; this file says what changed and when.
 
+## 0.130.0 — 2026-12-20
+
+### Added
+- **Hold and drag on door controls** (GitHub #12, item 2; roadmap phase 2). The speed dial, the
+  selector switch and the new devices below are worked by holding the use key and moving the
+  crosshair across the door (up and down for the slider), on a cabinet door or a control station;
+  a quick click still steps them, and the scroll wheel over one with an empty hand steps them
+  too. The client tracks the drag and sends the value; the server only ever hears a step or a
+  value.
+- **New door devices** (GitHub #12, item 3; roadmap phase 3a), for the cabinet door and the
+  control station alike: **Slider** and **Rotary Knob** (0 to 100 %, wired like the speed dial,
+  the knob in steps of five), **Rotary Switch** (2 to 8 positions, a wrench on it cycles the
+  count and sneak-wrench flips spring return; position p closes the input channel p past its
+  own, and the `D` tag reads the position; by hand it has `C`, `1`, `2` terminals), **Key
+  Switch** (two positions, turned only with the new **Control Key** item), **Round Gauge** and
+  **Linear Gauge** (a needle or bar over an analog output's value, wired like the number display;
+  a wrench cycles the full scale 10, 100, 1000, 10000), **Hooter** (a warbling horn in one of four
+  wrench-picked tones) and **Panel Clock** (the world's time). Each has an item, an icon and a
+  recipe; computers see them in `getDevices()` by their ids.
+  Needs testing: drag a speed dial on a door and on a station and watch a wired VFD follow; a
+  quick click still steps by ten; scroll over a dial and a selector; a slider dragged up and
+  down; a rotary switch set to 5 positions with the wrench, dragged through them, driving
+  input channels 1 to 5 of a module; a spring-return rotary snapping back half a second after
+  release; the key switch refusing a bare hand and turning with the Control Key; a gauge on an
+  analog output at full scale 100 and 1000; the hooter's four tones; the clock's hands at dawn
+  and noon; old cabinets and stations load with their devices unchanged.
+
 ## 0.129.0 — 2026-12-20
 
 ### Added

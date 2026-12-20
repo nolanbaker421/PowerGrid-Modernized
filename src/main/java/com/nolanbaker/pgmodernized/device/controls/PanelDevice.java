@@ -24,7 +24,23 @@ public enum PanelDevice {
     /** A momentary button with a down arrow on its cap. */
     DOWN("down_button", true, false),
     /** A horn on an output: sounds while the output is on. */
-    BUZZER("buzzer", false, true);
+    BUZZER("buzzer", false, true),
+    /** A slide potentiometer, 0 to 100 %, dragged up and down; wired like the dial. */
+    SLIDER("slider", true, false),
+    /** A continuous knob, 0 to 100 % in steps of five; wired like the dial. */
+    KNOB("rotary_knob", true, false),
+    /** A rotary switch with 2 to 8 positions (a wrench sets them), latching or spring-return; position p closes its channel + p. */
+    ROTARY("rotary_switch", true, false),
+    /** A two-position switch that only the Control Key turns. */
+    KEY("key_switch", true, false),
+    /** A round gauge with a needle over an analog output's value; a wrench sets its full scale. */
+    GAUGE("round_gauge", false, false),
+    /** A bar gauge over an analog output's value. */
+    BAR_GAUGE("linear_gauge", false, false),
+    /** A hooter on an output: a warbling horn in one of four tones (a wrench picks). */
+    HOOTER("hooter", false, true),
+    /** A clock face showing the world's time. */
+    CLOCK("panel_clock", false, false);
 
     private final String id;
     private final boolean input;
@@ -52,6 +68,41 @@ public enum PanelDevice {
 
     public String key() {
         return name().toLowerCase();
+    }
+
+    /** A value from 0 to 100: the dial, slider and knob. */
+    public boolean isContinuous() {
+        return this == DIAL || this == SLIDER || this == KNOB;
+    }
+
+    /** Has positions: the selector and the rotary switch. */
+    public boolean isPositional() {
+        return this == SELECTOR || this == ROTARY;
+    }
+
+    /** Worked by holding and dragging, or the scroll wheel, as well as a click. */
+    public boolean isDraggable() {
+        return isContinuous() || isPositional();
+    }
+
+    /** Shows an analog output's value: the number display and the gauges. */
+    public boolean isAnalogDisplay() {
+        return this == DISPLAY || this == GAUGE || this == BAR_GAUGE;
+    }
+
+    /** Sounds while its output is on. */
+    public boolean isSounder() {
+        return this == BUZZER || this == HOOTER;
+    }
+
+    /** Has a setting a wrench on it cycles. */
+    public boolean isConfigurable() {
+        return this == ROTARY || this == HOOTER || this == GAUGE || this == BAR_GAUGE;
+    }
+
+    /** A click's step on a continuous device, percent. */
+    public int step() {
+        return this == KNOB ? 5 : 10;
     }
 
     public static PanelDevice fromOrdinal(int ordinal) {

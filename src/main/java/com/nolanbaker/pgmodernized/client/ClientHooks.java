@@ -47,6 +47,16 @@ public final class ClientHooks {
         Minecraft.getInstance().setScreen(new StationScreen(pos));
     }
 
+    /** The use key went down on a door device that is dragged: the tracker takes it from here. */
+    public static void beginDeviceDrag(BlockPos pos, net.minecraft.world.phys.BlockHitResult hit, net.minecraft.core.Direction facing, int cell,
+                                       com.nolanbaker.pgmodernized.device.controls.PanelDevice device, int value, int positions) {
+        DeviceDrag.begin(pos, hit, facing, cell, device, value, positions);
+    }
+
+    public static boolean deviceDragActive() {
+        return DeviceDrag.active();
+    }
+
     /** Opens a three-phase drive's typed ratings: volts, hertz, ramp. */
     public static void openDriveRatings(BlockPos pos) {
         Minecraft.getInstance().setScreen(new DriveRatingScreen(pos));

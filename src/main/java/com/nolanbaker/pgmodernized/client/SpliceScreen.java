@@ -614,6 +614,14 @@ public class SpliceScreen extends Screen {
             case UP -> "UP";
             case DOWN -> "DN";
             case BUZZER -> "BUZ";
+            case SLIDER -> "SLD";
+            case KNOB -> "KNOB";
+            case ROTARY -> "ROT";
+            case KEY -> "KEY";
+            case GAUGE -> "GA";
+            case BAR_GAUGE -> "BAR";
+            case HOOTER -> "HTR";
+            case CLOCK -> "CLK";
         };
     }
 
