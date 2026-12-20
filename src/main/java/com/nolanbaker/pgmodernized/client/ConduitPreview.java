@@ -8,6 +8,12 @@ import com.nolanbaker.pgmodernized.conduit.ConduitConnection;
 import com.nolanbaker.pgmodernized.conduit.ConduitItem;
 import com.nolanbaker.pgmodernized.conduit.ConduitSupply;
 import com.nolanbaker.pgmodernized.conduit.ConduitRunEntity;
+import com.nolanbaker.pgmodernized.conduit.FlexConduitEntity;
+import com.nolanbaker.pgmodernized.conduit.FlexConduitItem;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.Level;
+import org.patryk3211.powergrid.compat.sable.SableUtils;
+import org.patryk3211.powergrid.electricity.wire.IWireEndpoint;
 import com.nolanbaker.pgmodernized.conduit.Knockouts;
 import com.nolanbaker.pgmodernized.conduit.RunReshape;
 import com.nolanbaker.pgmodernized.conduit.WallClearance;
@@ -51,6 +57,7 @@ import org.patryk3211.powergrid.utility.PlacementOverlay;
 public final class ConduitPreview {
     private static final int OK = 0x80AAFFAA;
     private static final int BAD = 0x80FFAAAA;
+    private static int directColor = OK;
 
     private static boolean render;
     private static WireItemEntry item;
@@ -84,6 +91,7 @@ public final class ConduitPreview {
         render = false;
         directFrom = null;
         directTo = null;
+        directColor = OK;
         concealed = null;
         var mc = Minecraft.getInstance();
         var player = mc.player;
@@ -114,6 +122,20 @@ public final class ConduitPreview {
         }
 
         var currentPos = BodySpace.local(level, endpoint);
+        // The pending end and what is under the crosshair must sit on the same body, or both off
+        // one. A rigid run never spans bodies, and a trace from the world towards a block on a
+        // ship, which the main level holds as air, floods the tracer and freezes the client
+        // (GitHub #10). Flex is the one conduit that crosses bodies, and it is never traced.
+        var fromBody = SableCompanion.INSTANCE.getContaining(level, BlockPos.containing(currentPos));
+        var hitBody = target instanceof BlockHitResult blockTarget ? SableCompanion.INSTANCE.getContaining(level, blockTarget.getBlockPos())
+                : BodySpace.bodyOf(((EntityHitResult) target).getEntity());
+        boolean acrossBodies = !BodySpace.same(fromBody, hitBody);
+        if(FlexConduitItem.isFlex(stack)) {
+            flexPreview(level, player, stack, endpoint, currentPos, target, acrossBodies);
+            return;
+        }
+        if(acrossBodies)
+            return;
         Direction continueDir = null;
         if(endpoint instanceof BlockWireEntityEndpoint runEnd) {
             var entity = runEnd.getEntity(level);
@@ -248,6 +270,40 @@ public final class ConduitPreview {
         }
     }
 
+    /**
+     * Flex is a straight whip from one knockout to another and is never traced: the preview is a
+     * line from the pending knockout to the knockout under the crosshair, whether or not the two
+     * are on the same body, red when it is longer than the whip allows.
+     */
+    private static void flexPreview(Level level, Player player, ItemStack stack, IWireEndpoint endpoint, Vec3 currentPos, HitResult target, boolean acrossBodies) {
+        if(!(endpoint instanceof BlockWireEndpoint) || !(target instanceof BlockHitResult blockHit))
+            return;
+        var pos = blockHit.getBlockPos();
+        var electric = IElectric.getAt(level, pos);
+        if(electric == null || !(level.getBlockEntity(pos) instanceof ISpliceHost host))
+            return;
+        var state = level.getBlockState(pos);
+        var local = blockHit.getLocation().subtract(pos.getX(), pos.getY(), pos.getZ());
+        int index = electric.terminalIndexAt(state, local);
+        if(host.hubAt(index) < 0)
+            return;
+        var to = IElectric.getTerminalPos(level, pos, index);
+        float length = (float) SableUtils.projectedDistance(level, currentPos, to);
+        if(acrossBodies) {
+            // Two frames: each end goes to where it is seen, and the line is drawn in the world.
+            currentPos = SableCompanion.INSTANCE.projectOutOfSubLevel(level, currentPos);
+            to = SableCompanion.INSTANCE.projectOutOfSubLevel(level, to);
+        }
+        directFrom = currentPos;
+        directTo = to;
+        directColor = length <= item.maximumLength() ? OK : BAD;
+        render = true;
+        if(!player.isCreative()) {
+            int required = Math.max(1, (int) Math.ceil(length * FlexConduitEntity.SLACK * item.itemsPerMeter()));
+            PlacementOverlay.setItemRequirement(ConduitSupply.item(stack), required, ConduitSupply.count(stack) >= required);
+        }
+    }
+
     @SubscribeEvent
     public static void render(RenderLevelStageEvent event) {
         if(event.getStage() != RenderLevelStageEvent.Stage.AFTER_TRIPWIRE_BLOCKS || !render)
@@ -262,7 +318,7 @@ public final class ConduitPreview {
         if(directFrom != null && directTo != null && item != null) {
             matrixStack.pushPose();
             anchor(matrixStack, directFrom, cameraPos, partialTick);
-            TubeDraw.straight(matrixStack.last(), TubeDraw.translucentBuffer(buffer), LightTexture.FULL_BRIGHT, OK, Vec3.ZERO, directTo.subtract(directFrom), item.wireThickness());
+            TubeDraw.straight(matrixStack.last(), TubeDraw.translucentBuffer(buffer), LightTexture.FULL_BRIGHT, directColor, Vec3.ZERO, directTo.subtract(directFrom), item.wireThickness());
             matrixStack.popPose();
             buffer.draw();
             return;

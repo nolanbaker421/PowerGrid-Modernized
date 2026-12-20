@@ -4,6 +4,34 @@ Every release of PowerGrid: Modernized, newest first. Versions follow the jar na
 `powergrid-modernized-mc1.21.1-<version>.jar`. The user guide in `docs/USER_GUIDE.md` describes
 each feature in full; this file says what changed and when.
 
+## 0.127.1 — 2026-12-20
+
+### Changed
+- Built against the Power Grid AC fork **0.6.2-ac.17** (upstream 0.6.2 merged: triode, pentode
+  and thyratron, through-board via, motor load floor). Still runs on stock Power Grid 0.6.2.
+- `docs/PLANT_CONTROLS_ROADMAP.md`: the plan for the plant-engineering suggestions in
+  GitHub #12 (cabinet-controlled switchgear, drag controls, more devices, desks, remote breaker
+  actuation, HV switchgear, ship instruments, Create: Split the Atom).
+
+### Fixed
+- **The splice screen fits the window** (GitHub #11). A controls cabinet's splice panel, with
+  four modules a rail and their terminals side by side, could be wider than the window, and the
+  terminals along the sides sat off the screen. A panel wider than the window is now drawn
+  smaller to fit it; nothing else about it changes.
+  Needs testing: a cabinet with wide modules (a drive, a contactor) on every rail slot opens in
+  fullscreen with both hub columns on screen, pins click where they are drawn, tooltips follow
+  the mouse, scrolling still works; a small panel is unchanged.
+- **Conduit held at a ship no longer freezes the client** (GitHub #10). With a run pending from
+  a knockout on the world and the crosshair on a block of a Sable sublevel, the preview traced
+  a path towards a point the main level holds as air, and the tracer flooded the whole
+  neighbourhood every tick. The conduit and Cat6 previews now draw nothing between two
+  different bodies, and flexible conduit, which never follows blocks, is never traced: its
+  preview is the straight whip to the knockout under the crosshair, across bodies too, red when
+  too long.
+  Needs testing: flex pending from a world knockout, aim at an assembled ship: no freeze;
+  aim at a knockout on the ship: a straight line; rigid conduit pending from the world and aimed
+  at a ship shows nothing; previews on one body or on the world are as before.
+
 ## 0.127.0 — 2026-12-07
 
 ### Changed

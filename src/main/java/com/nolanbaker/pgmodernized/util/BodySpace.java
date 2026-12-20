@@ -35,6 +35,13 @@ public final class BodySpace {
         return SableCompanion.INSTANCE.getTrackingSubLevel(entity);
     }
 
+    /** Whether two body handles name the same body, both null included. */
+    public static boolean same(@Nullable SubLevelAccess a, @Nullable SubLevelAccess b) {
+        if(a == b)
+            return true;
+        return a != null && b != null && a.getUniqueId().equals(b.getUniqueId());
+    }
+
     /** {@code world} in the coordinates of the body carrying {@code entity}, or unchanged when none does. */
     public static Vec3 local(Entity entity, Vec3 world) {
         var body = bodyOf(entity);

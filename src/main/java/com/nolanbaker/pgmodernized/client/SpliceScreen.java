@@ -152,6 +152,8 @@ public class SpliceScreen extends Screen {
     private final List<Target> targets = new ArrayList<>();
     private List<Route> routes = List.of();
     private int panelX, panelY, panelW, panelH, headerHeight;
+    /** The panel's scale: 1 until it would be wider than the window, then shrunk to fit it (GitHub #11). */
+    private float ui = 1;
     private int ductLX, ductRX, contentTop, contentBottom, gutterTopY, gutterBottomY;
     /** Top y of every horizontal raceway: the top gutter, the wireways between rails, the bottom gutter. */
     private int[] racewayY = new int[0];
@@ -261,11 +263,14 @@ public class SpliceScreen extends Screen {
 
         int contentH = Math.max(Math.max(hubsHeight(host, left), hubsHeight(host, right)), centre.h);
         panelW = Math.max(PADDING * 2 + HUB_W * 2 + DUCT_W * 2 + centre.w, PADDING * 2 + readingsWidth);
-        // The panel never outgrows the window: what does not fit scrolls between the title and the hint.
+        // The panel never outgrows the window: one wider than the window is drawn smaller to fit
+        // it, and what does not fit in height scrolls between the title and the hint.
+        ui = panelW + 8 > width ? (width - 8) / (float) panelW : 1f;
+        int vw = Math.round(width / ui), vh = Math.round(height / ui);
         int fullH = PADDING * 2 + TITLE_H + headerHeight + GUTTER_H + contentH + GUTTER_H + HINT_H;
-        panelH = Math.min(height - 8, fullH);
-        panelX = (width - panelW) / 2;
-        panelY = Math.max(4, (height - panelH) / 2);
+        panelH = Math.min(vh - 8, fullH);
+        panelX = (vw - panelW) / 2;
+        panelY = Math.max(4, (vh - panelH) / 2);
         scrollMax = fullH - panelH;
         scroll = Math.max(0, Math.min(scroll, scrollMax));
 
@@ -990,7 +995,7 @@ public class SpliceScreen extends Screen {
     // ------------------------------------------------------------------ drawing
 
     @Override
-    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+    public void render(GuiGraphics graphics, int rawMouseX, int rawMouseY, float partialTick) {
         var host = host();
         if(host == null) {
             // A box aboard a ship can be a moment behind the click on the client: wait a second before giving up.
@@ -1003,7 +1008,11 @@ public class SpliceScreen extends Screen {
             layout(host);
         if(splicesKey != splicesKey(host))
             route(host);
-        super.render(graphics, mouseX, mouseY, partialTick);
+        super.render(graphics, rawMouseX, rawMouseY, partialTick);
+        // Everything below is laid out at the panel's own scale, and the mouse comes along.
+        int mouseX = Math.round(rawMouseX / ui), mouseY = Math.round(rawMouseY / ui);
+        graphics.pose().pushPose();
+        graphics.pose().scale(ui, ui, 1);
         int my = scrolledY(mouseY);
 
         graphics.fill(panelX, panelY, panelX + panelW, panelY + panelH, PANEL_BG);
@@ -1028,7 +1037,7 @@ public class SpliceScreen extends Screen {
         }
 
         // The gutters, the hub columns and the centre scroll together between the title and the hint.
-        graphics.enableScissor(panelX, regionTop, panelX + panelW, regionBottom);
+        graphics.enableScissor(Math.round(panelX * ui), Math.round(regionTop * ui), Math.round((panelX + panelW) * ui), Math.round(regionBottom * ui));
         graphics.pose().pushPose();
         graphics.pose().translate(0, -scroll, 0);
         // Ducts and raceways: the ways the wires run in.
@@ -1139,7 +1148,9 @@ public class SpliceScreen extends Screen {
 
         graphics.pose().popPose();
         graphics.disableScissor();
+        graphics.pose().popPose();
 
+        // Tooltips are drawn at the window's own scale, where the mouse really is.
         for(var pin : pins) {
             if(pin.contains(mouseX, my)) {
                 var lines = new ArrayList<Component>();
@@ -1148,12 +1159,12 @@ public class SpliceScreen extends Screen {
                     lines.add(Component.translatable("powergrid.gui.splice.recolor_hint"));
                     lines.add(Component.translatable("powergrid.gui.splice.label_hint"));
                 }
-                graphics.renderComponentTooltip(font, lines, mouseX, mouseY);
+                graphics.renderComponentTooltip(font, lines, rawMouseX, rawMouseY);
             }
         }
         for(var header : headers) {
             if(header.contains(mouseX, my))
-                graphics.renderComponentTooltip(font, List.of(header.label, Component.translatable("powergrid.gui.splice.land_hint")), mouseX, mouseY);
+                graphics.renderComponentTooltip(font, List.of(header.label, Component.translatable("powergrid.gui.splice.land_hint")), rawMouseX, rawMouseY);
         }
         boolean overPin = false;
         for(var pin : pins)
@@ -1161,7 +1172,7 @@ public class SpliceScreen extends Screen {
         if(!overPin)
             for(var target : targets)
                 if(target.contains(mouseX, my))
-                    graphics.renderComponentTooltip(font, target.tooltip, mouseX, mouseY);
+                    graphics.renderComponentTooltip(font, target.tooltip, rawMouseX, rawMouseY);
     }
 
     /** A wire colour as drawn: black and brown are lifted off the dark panel, so a black wire is not a hole in it. */
@@ -1203,6 +1214,8 @@ public class SpliceScreen extends Screen {
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        mouseX /= ui;
+        mouseY /= ui;
         double my = scrolledY(mouseY);
         if(button == 0) {
             for(var pin : pins) {

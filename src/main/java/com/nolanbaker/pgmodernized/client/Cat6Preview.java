@@ -138,6 +138,13 @@ public final class Cat6Preview {
             pos2 = hitPoint;
             renderPath = 1;
         } else {
+            // A laid run never spans bodies, and a trace from the world towards a block on a ship,
+            // air in the main level, floods the tracer and freezes the client (GitHub #10).
+            var fromBody = dev.ryanhcode.sable.companion.SableCompanion.INSTANCE.getContaining(level, net.minecraft.core.BlockPos.containing(currentPos));
+            var hitBody = target instanceof BlockHitResult blockTarget ? dev.ryanhcode.sable.companion.SableCompanion.INSTANCE.getContaining(level, blockTarget.getBlockPos())
+                    : BodySpace.bodyOf(((EntityHitResult) target).getEntity());
+            if(!BodySpace.same(fromBody, hitBody))
+                return;
             length = 0;
             var aligned = endpoint instanceof BlockWireEntityEndpoint ? currentPos : BlockTrace.alignPosition(currentPos);
             pos1 = aligned;

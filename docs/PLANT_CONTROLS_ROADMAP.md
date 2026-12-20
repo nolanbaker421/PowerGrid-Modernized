@@ -1,0 +1,191 @@
+# Plant controls roadmap
+
+A working plan for the suggestions in GitHub #12 (plant engineering: controls, switchgear and
+ship integration), written 2026-12-20 against 0.127.1. It says what each part would touch, in what
+order it should be built, what it breaks, and what is deliberately left out. Versions are
+targets, not promises; each phase ships on its own and the order can change.
+
+## Where we stand
+
+What exists today that the plan builds on:
+
+- **Controls cabinet**: DIN-rail modules (input, output, relay, timer, contactor, voltage
+  monitor, analog in and out, VFD and drive modules, PLC, HMI link) and a door of fixed cells with
+  ten device kinds (e-stop, toggle, momentary, selector, pilot light, number display, speed dial,
+  up and down buttons, buzzer). Every door device is one click per state change.
+- **PLC**: graph programs, tag memory (`X/Y/R/AI/AO/D/E/P`, relay devices, `C/N/T/S`), device
+  calls over Cat6, the Scan, the HMI with its groups and widget kinds.
+- **Switchgear**: sections on a 2000 A bus with one 3-pole frame each, Switchgear Cells with
+  a 9-by-9 grid of fuses, switches, contactors, starters, meters and bars, bus duct, and the
+  breaker panels' frames (1 to 800 A, the same trip curve everywhere). A cell's contactors are
+  all pulled by the block's redstone signal.
+- **Ship support**: everything rides Sable bodies; a helm block exists already; Power Grid's
+  fork exposes frequency and the rest of the AC data.
+- **Computers**: every device is a ComputerCraft peripheral and an OpenComputers component.
+
+## The phases
+
+### Phase 1: cabinet-controlled switchgear (#12 item 1)
+
+The cell's contactors stop being one redstone coil. Each contactor and starter in a Switchgear
+Cell gets its own coil terminals (A1, A2) in the cell's splice editor, exactly like a contactor
+module in a controls cabinet, plus its auxiliary contact (13, 14) and the starter's overload
+contacts (95, 96, 97, 98). A cabinet output or relay module then pulls the one contactor it is
+wired to. Redstone stays as a fallback: a cell with no coil wiring at all keeps today's
+behaviour, so nothing existing breaks.
+
+- Touches: `GearCellBlockEntity` circuit, `GearLayout` (terminal numbering), the splice
+  editor's gear centre, the gear goggles, the guide's cell section.
+- Risk: terminal count per cell grows a lot (up to 81 slots, several terminals each). The
+  splice screen already scales to the window (0.127.1) but a full cell will want its own
+  layout: terminals grouped per slot, collapsed until the slot is clicked.
+- Size: medium. One release.
+
+### Phase 2: how controls are operated (#12 item 2, part 1)
+
+Hold-and-drag instead of click-to-step, on the devices that are continuous.
+
+- **Speed dial** and a new **slider** and **rotary knob**: hold the mouse button and drag
+  across the device; the value follows the drag, clicks still nudge by one step. Scroll wheel
+  while hovering also steps it. Needs a client-side drag tracker (start on use, send the value
+  while the button is held, release on let go) and a new payload with a float value.
+- **Selector switch** and the rotary switches of phase 3: drag through positions.
+- Touches: `ControlsCabinetBlock.useWithoutItem`, a new client handler on
+  `InputEvent.InteractionKeyMappingTriggered` or a held-use loop, a device-value payload,
+  `PanelDevice` value semantics (floats, not just ints), the HMI slider widget if we add one.
+- Size: small to medium. One release, could ship together with phase 3.
+
+### Phase 3: more control types (#12 item 3)
+
+New door devices, each a `PanelDevice` with a model, a face texture, a tag mapping and an HMI
+mirror where it makes sense:
+
+| Device | Tags | Notes |
+| --- | --- | --- |
+| Rotary switch, 2 to 8 positions, latching or momentary, handle shapes and colours | `D<cell>` as position number, `D<cell>.<n>` bits | Configurable in the cell's settings |
+| Key switch | as a selector | Symbolic, any key item turns it |
+| Round gauge, linear gauge | reads a tag or an analog channel | Configurable range, units, colour bands; the HMI Gauge already does most of this, reuse its code |
+| Slider, rotary knob | `D<cell>` as 0 to 100 | Phase 2 input method |
+| Hooter (multi-tone buzzer) | `D<cell>` on and off | Distinct repeating sound per tone, three or four tones |
+| Mimic lines and shapes | none | Drawn on the door between cells; see below |
+| Clock | reads world time | Face only |
+
+Mimic diagrams want a **free-layout door**: cells today are fixed positions in a row. The door
+becomes a canvas (a grid of 2-pixel steps) where devices are placed where you click and lines and
+shapes are drawn between them; cells keep their numbers so tags do not change. The HMI editor
+gets the same line and shape tools (requested in the same item). This is the big piece of the
+plan: it changes `CabinetLayout` (device positions), the door renderer, the door click
+mapping and the cabinet settings screen.
+
+- Order: devices that fit the present fixed cells first (rotary and key switches, hooter,
+  gauges, clock), then the free-layout door with lines and shapes, then sliders and knobs on it.
+- Touches: `PanelDevice`, `CabinetLayout`, `ControlsCabinetRenderer`, `ControlsCabinetScreen`,
+  `gen_controls_assets.py`, lang, `HmiLayout` for lines and shapes.
+- Size: large. Two or three releases.
+
+### Phase 4: control desks and consoles (#12 item 2, part 2)
+
+A **Control Desk** block (a sloped desk top, one or two blocks wide, extendable in a row like the
+cabinet) and a **Control Panel** (a wall or floor-standing plate) that carry the same door
+devices on a free layout, and take an **HMI** set into them. Internally a desk is a controls
+cabinet with no rail: the same block entity class with the module rail disabled, so everything
+that works on a door (tags, PLC, HMI link, splice editor for hand-wired devices) works on a desk
+with no second implementation. The HMI mounts as a device kind that occupies a rectangle on the
+desk and shows a linked HMI's screen.
+
+- Depends on phase 3's free-layout door.
+- Touches: a `ControlDeskBlock` and `ControlPanelBlock` over `ControlsCabinetBlockEntity`,
+  models, the desk renderer, guide.
+- Size: medium once phase 3 is done.
+
+### Phase 5: large breakers and remote actuation (#12 items 5 and 6)
+
+Two parts, the second usable without the first.
+
+**Remote actuation** on what exists: every breaker frame in a switchgear section, a plug-in
+breaker and (optionally) a panel main gets a **control block** with terminals in the section's
+splice editor, all rated for the control voltage (120 V, or 24 V DC on a controls supply):
+
+- Close coil (closes if charged), open coil (opens and holds open, wins over close), spring
+  charging motor (runs while the spring is not charged, 2 to 3 seconds, then ready; the frame
+  gains a `charged` state and a small indicator), one NO and one NC auxiliary contact, and a trip
+  option chosen with the wrench: shunt trip (trip on energise) or undervoltage release (trip
+  when the coil drops out, must be held).
+- Tags for the PLC when the section is on a cabinet's network: `Q<n>.CLOSED`, `.CHARGED`,
+  `.TRIPPED`, `.CLOSE`, `.OPEN`; ComputerCraft and OpenComputers methods the same.
+- Touches: `BreakerState` (adds charged and the coil states), `SwitchgearBlockEntity` circuit
+  and layout, `SwitchgearLayout` terminals, `BusDuctPlugInBreaker`, the splice editor's
+  switchgear centre, goggles, the inspector's rules for control wiring.
+
+**High-voltage switchgear**: a new full-cabinet breaker, the **HV Switchgear Section**, for 2.4
+to 10 kV class buses: a draw-out breaker with the spring mechanism above, a trip unit slot that
+takes an existing 3-pole frame for its setpoints (as the issue suggests, so the trip curve and
+rating UI are reused and 800 A at 6.6 kV is not thrown by a toggle handle), a racked-in and
+racked-out state, and the remote actuation above as standard. Bus duct of a matching HV class
+or the fork's HV wire joins sections. Protective relays (overcurrent 50/51, undervoltage 27,
+reverse power 32 for generators) as cabinet modules that drive the trip coil.
+
+- Order: remote actuation first (it makes phase 1 complete: a cabinet can open and close the
+  lineup), then HV sections, then protective relays.
+- Size: large. Three releases.
+
+### Phase 6: ships and reactors (#12 item 4, and Create: Split the Atom)
+
+**Sable instrument adapter**: a **Ship Instrument Module** for the cabinet rail (or a block on
+the hull) that reads the body it rides: attitude (roll, pitch, yaw), heading, altitude, speed,
+vertical speed, angular rates, and exposes them as `SHIP.ROLL`, `SHIP.PITCH`, `SHIP.HDG`,
+`SHIP.ALT`, `SHIP.SPD`, `SHIP.VS` tags, as HMI values and gauges, and as computer methods. The
+helm already knows its body; the same companion calls give the pose and velocity. With the
+Analog Output module and the existing helm this closes the loop for an autopilot in the PLC.
+Flight control surfaces are Aeronautics' business; we read and we drive what Aeronautics lets
+a block drive (the helm, and whatever actors it exposes).
+
+**Create: Split the Atom** (nuclear add-on for Create, PWR reactor, radiation, 0.7.1 as of
+2026-12-14). The fit is a reactor control room: the PLC runs the plant, the switchgear and
+breakers feed the pumps and the turbine, the HMI shows the core. Concretely:
+
+1. First step, before any code: read its API from the jar (block entities for the vessel, control
+   rods, pumps and turbine; what is exposed as capabilities, redstone or peripherals).
+2. A **Reactor Instrument Module** that reads core temperature, pressure, power output, control
+   rod position, coolant flow and radiation at the block, as `RX.TEMP`, `RX.PRESS`, `RX.MW`,
+   `RX.RODS`, `RX.FLOW`, `RX.RAD` tags; writes `RX.RODS` (set rod position) and `RX.SCRAM`.
+3. A **radiation detector** door device and area sensor that trips an input, for alarms and
+   interlocks on the fire panel's model.
+4. Protective relay logic (phase 5) and the undervoltage release make a real SCRAM chain: loss
+   of control voltage drops the rods.
+5. If Split the Atom's turbine makes Create rotation, the AC fork's generators already turn
+   that into three-phase power; the synchroscope and the breaker remote actuation then
+   synchronise the turbine generator to the bus.
+
+Everything here is optional at runtime: the modules exist only when the other mod is present,
+as the AC-fork-only blocks do now.
+
+- Size: medium for the ship adapter, unknown for the reactor until the API is read.
+
+## What changes for players
+
+- Nothing existing is removed. Phase 1 keeps redstone on unwired cells; phase 3 keeps cell
+  numbers and tags; phase 5 adds terminals to sections but a section with nothing wired to them
+  behaves as today.
+- Saved cabinets migrate once (phase 3) from fixed cells to layout positions at the same places.
+- The user guide grows a "Control room" chapter that pulls together the cabinet, desks, HMI and
+  switchgear control.
+
+## Deliberately left out, for now
+
+- **Airship weapons and flight controls** themselves: Aeronautics' domain.
+- **A SCADA or telephone**: the HMI link and the radio links already carry a cabinet's tags
+  across the plant; a telephone is a Cat6 toy I would rather not maintain.
+- **Breakers above 10 kV**: game balance; the fork's HV wire tops out near there.
+- **Voltages of coils other than 120 V AC and 24 V DC**.
+
+## Order and rough timeline
+
+1. Phase 1 (cell coils) and phase 5a (remote actuation): the cabinet controls the lineup.
+2. Phase 2 and the first half of phase 3 (drag input, rotary switches, gauges, hooter, clock).
+3. Phase 3 second half (free-layout door, mimic lines) and phase 4 (desks and consoles).
+4. Phase 5b and 5c (HV sections, protective relays).
+5. Phase 6 (ship instruments, then Split the Atom once its API is read).
+
+Each step is a release on its own with its own test list in the changelog; the tester who filed
+#12 is the obvious first user of each.
