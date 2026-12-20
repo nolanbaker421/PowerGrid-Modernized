@@ -111,8 +111,10 @@ splice editor, all rated for the control voltage (120 V, or 24 V DC on a control
   gains a `charged` state and a small indicator), one NO and one NC auxiliary contact, and a trip
   option chosen with the wrench: shunt trip (trip on energise) or undervoltage release (trip
   when the coil drops out, must be held).
-- Tags for the PLC when the section is on a cabinet's network: `Q<n>.CLOSED`, `.CHARGED`,
-  `.TRIPPED`, `.CLOSE`, `.OPEN`; ComputerCraft and OpenComputers methods the same.
+- ComputerCraft and OpenComputers methods on the section (`powergrid_switchgear`). PLC tags
+  (`Q<n>.CLOSED`, `.CHARGED`, `.TRIPPED`, `.CLOSE`, `.OPEN`) wait for sections to carry a Cat6
+  jack, which the HV section brings in 5b; until then the cabinet works a breaker through its
+  relay outputs on the coils and its inputs on the auxiliaries, the way a real one is wired.
 - Touches: `BreakerState` (adds charged and the coil states), `SwitchgearBlockEntity` circuit
   and layout, `SwitchgearLayout` terminals, `BusDuctPlugInBreaker`, the splice editor's
   switchgear centre, goggles, the inspector's rules for control wiring.

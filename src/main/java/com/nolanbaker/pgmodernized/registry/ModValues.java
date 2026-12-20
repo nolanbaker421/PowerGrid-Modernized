@@ -41,7 +41,7 @@ public final class ModValues implements ResistanceValues.Provider, ThermalValues
         // model; the breakers themselves are the overcurrent protection.
         for(var spec : PanelSpec.values())
             resistance(spec.id(), "main", 0.002, "branch", 0.005, "bond", 0.001, "gfci_neutral", 0.002);
-        resistance("switchgear", "pole", 0.0005);
+        resistance("switchgear", "pole", 0.0005, "contact", 0.001);
         // Switchgear cells: contact resistance of each pole of a breaker, fuse, switch or contactor in a slot.
         resistance("gear_cell", "pole", 0.0005);
         resistance("gear_cell", "contact", 0.001);

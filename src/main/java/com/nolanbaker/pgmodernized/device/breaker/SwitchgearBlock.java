@@ -111,6 +111,26 @@ public class SwitchgearBlock extends HorizontalElectricBlock implements IBE<Swit
         return stack.isEmpty() ? ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION : ItemInteractionResult.SKIP_DEFAULT_BLOCK_INTERACTION;
     }
 
+    /** A wrench on the breaker face sets what its trip coil does; anywhere else it turns the section. */
+    @Override
+    public InteractionResult onWrenched(BlockState state, UseOnContext context) {
+        var player = context.getPlayer();
+        var pos = context.getClickedPos();
+        if(player != null && !player.isShiftKeyDown() && context.getClickedFace() == facing(state)) {
+            var local = context.getClickLocation().subtract(pos.getX(), pos.getY(), pos.getZ());
+            if(SwitchgearLayout.onBreaker(PanelLayout.toNorthFrame(local.scale(16), facing(state)))) {
+                var result = new InteractionResult[] {InteractionResult.PASS};
+                withBlockEntityDo(context.getLevel(), pos, be -> {
+                    if(be.cycleTrip(player))
+                        result[0] = InteractionResult.sidedSuccess(context.getLevel().isClientSide);
+                });
+                if(result[0] != InteractionResult.PASS)
+                    return result[0];
+            }
+        }
+        return super.onWrenched(state, context);
+    }
+
     @Override
     public InteractionResult use(BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) {
         if(onBreaker(state, pos, hit)) {

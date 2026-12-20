@@ -19,7 +19,9 @@ import org.patryk3211.powergrid.utility.Lang;
  * section's. Someone looking at the door has +x on their left.
  * <p>
  * Terminals: 0..3 bus L1, L2, L3, N; 4..6 load L1, L2, L3 (the breaker's load side); 7..10 the
- * couplers on the viewer's left (+x) side and 11..14 on the right; then 8 hubs and their landings.
+ * couplers on the viewer's left (+x) side and 11..14 on the right; then 8 hubs and their landings,
+ * then the breaker's twelve control terminals ({@link BreakerActuator}), hidden, live while a
+ * breaker is in the door.
  * Mirrored by {@code tools/gen_switchgear_assets.py}; change both.
  */
 public final class SwitchgearLayout {
@@ -33,7 +35,8 @@ public final class SwitchgearLayout {
     public static final int HUB_COUNT = 8;
     public static final int PER_HUB = ConductorColors.COUNT;
     public static final int CONDUCTOR_BASE = HUB_BASE + HUB_COUNT;
-    public static final int TERMINAL_COUNT = CONDUCTOR_BASE + HUB_COUNT * PER_HUB;
+    public static final int CTRL_BASE = CONDUCTOR_BASE + HUB_COUNT * PER_HUB;
+    public static final int TERMINAL_COUNT = CTRL_BASE + BreakerActuator.COUNT;
 
     /** Bus current the couplers carry before they burn. */
     public static final int BUS_AMPS = 2000;
@@ -56,6 +59,10 @@ public final class SwitchgearLayout {
 
     public static boolean isCoupler(int terminal) {
         return terminal >= COUPLER_LEFT && terminal < HUB_BASE;
+    }
+
+    public static boolean isCtrl(int terminal) {
+        return terminal >= CTRL_BASE && terminal < TERMINAL_COUNT;
     }
 
     public static int hubTerminal(int hub) {
@@ -141,6 +148,7 @@ public final class SwitchgearLayout {
                 terminals[conductorTerminal(h, k)] = terminal(label, HIDDEN).withColor(ConductorColors.rgb(k));
             }
         }
+        BreakerActuator.fill(terminals, CTRL_BASE, HIDDEN);
         return terminals;
     }
 

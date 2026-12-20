@@ -66,6 +66,8 @@ public class CCBridge {
                 (be, direction) -> new TransformerPeripheral(be));
         event.registerBlockEntity(PeripheralCapability.get(), ModBlockEntities.GEAR_CELL.get(),
                 (be, direction) -> new GearCellPeripheral(be));
+        event.registerBlockEntity(PeripheralCapability.get(), ModBlockEntities.SWITCHGEAR.get(),
+                (be, direction) -> new SwitchgearPeripheral(be));
         event.registerBlockEntity(PeripheralCapability.get(), ModBlockEntities.RADIO.get(),
                 (be, direction) -> new RadioPeripheral(be));
         event.registerBlockEntity(PeripheralCapability.get(), ModBlockEntities.COLLECTOR.get(),

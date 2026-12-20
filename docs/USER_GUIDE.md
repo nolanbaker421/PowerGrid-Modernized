@@ -711,6 +711,27 @@ how many sections share it.
 - The bus bars between sections carry 2000 A and burn out like any wire past that.
 - A **Bus Duct** standing on a section joins its bus (see below).
 
+**Remote operation.** With a breaker in the door, the section's splice editor has twelve
+**Control** terminals for 120 V control wiring from a controls cabinet:
+
+| Terminals | What they are |
+| --- | --- |
+| **C1, C2** | Close coil. A pulse closes the breaker when the spring is charged; holding it on does not pump a breaker that trips back out |
+| **O1, O2** | Trip coil. A **shunt trip** opens the breaker while energised and wins over a close. A wrench on the breaker face makes it an **undervoltage release** instead: the breaker opens, and cannot be closed by hand or coil, whenever these have no supply |
+| **M1, M2** | Spring charging motor, a 100 W load. Supplied, it charges the closing spring in 2.5 seconds; a hand on the handle charges it too, so a section with no motor wired is still worked by hand, and a remote close spends the charge |
+| **13, 14** | Auxiliary contact, closed with the breaker |
+| **21, 22** | Auxiliary contact, open with the breaker |
+| **S1, S2** | Closed while the spring is charged |
+
+Goggles add a line per section: the trip option, the spring, and the volts on any coil something
+is wired to. The breaker still trips on its own curve and resets like any breaker; a remote close
+from tripped resets it. A section is also a ComputerCraft peripheral and an OpenComputers
+component, `powergrid_switchgear`: `getInfo()` (state, closed, tripped, locked, current, rating,
+label, lineup, charged, trip, coil volts), `getState()`, `isClosed()`, `isTripped()`,
+`isLocked()`, `isCharged()`, `getCurrent()`, `getRating()`, `getLabel()`, `getLineupSize()`,
+`getTripMode()`, and `close()` and `open()`, which act like the coils and return whether the
+breaker moved.
+
 ### Bus duct
 
 Bus duct carries L1, L2, L3 and a neutral through a steel housing from block to block, 2000 A,
@@ -730,7 +751,10 @@ without conduit or wire.
 - **Bus Duct Plug-In Breaker**: the same unit with a 3-pole breaker for a handle (crafted with a
   401-800 A 3-pole breaker in place of the lever). Set its trip rating, 10 to 800 A, with a
   wrench on the top of the unit; it trips on the panel's curve, the handle drops half way, and a
-  bare hand resets it to off before it will go on again.
+  bare hand resets it to off before it will go on again. It has the same twelve **Control**
+  terminals as a switchgear section (close and trip coils, charging motor, auxiliaries and spring
+  contact; see Switchgear above); a wrench click on the unit sets its trip coil to shunt trip or
+  undervoltage release.
 - A duct pointing down onto a **Switchgear Section** joins its bus, and one pointing down onto (or
   up into) a **Switchgear Cell** joins the middle port of that cell's top (or bottom) edge.
 
@@ -1679,7 +1703,8 @@ are set at the panel; a computer reads them. The PLC's FA tags work the same pan
 ### OpenComputers
 
 The same devices are components with the same names (`powergrid_vfd`, `powergrid_analog_io`,
-`powergrid_clamp_meter`, `powergrid_ammeter`, `powergrid_voltmeter`, `powergrid_ct_cabinet`, `powergrid_transformer`) reachable over the Cat6
+`powergrid_clamp_meter`, `powergrid_ammeter`, `powergrid_voltmeter`, `powergrid_ct_cabinet`, `powergrid_transformer`,
+`powergrid_gear_cell`, `powergrid_switchgear`) reachable over the Cat6
 network from an OpenComputers cable next to a jack or switch. `component.doc` on any method prints
 its signature. Methods match the ComputerCraft ones, plus:
 

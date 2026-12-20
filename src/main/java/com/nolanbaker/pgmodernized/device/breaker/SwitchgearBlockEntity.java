@@ -38,7 +38,9 @@ import org.patryk3211.powergrid.utility.Lang;
 import org.patryk3211.powergrid.utility.Unit;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 import static com.nolanbaker.pgmodernized.device.breaker.SwitchgearLayout.*;
 
@@ -47,9 +49,12 @@ import static com.nolanbaker.pgmodernized.device.breaker.SwitchgearLayout.*;
  * from bus L1, L2, L3 to the load points. Every ten ticks the section looks at the block on each
  * side and, on the viewer's right, spawns hidden bus bars to a neighbouring section facing the same
  * way (the neighbour on the left does the same towards this one), so a row of sections shares one
- * bus. The breaker is one of the panel's records, restricted to three poles.
+ * bus. The breaker is one of the panel's records, restricted to three poles, with a
+ * {@link BreakerActuator} behind it: close and trip coils, a spring charging motor and auxiliary
+ * contacts on hidden control terminals in the splice editor, so a controls cabinet or a computer
+ * works the breaker from a distance.
  */
-public class SwitchgearBlockEntity extends ElectricBlockEntity implements IHaveGoggleInformation, ISpliceHost, IBusJoin, IBusLinkHost {
+public class SwitchgearBlockEntity extends ElectricBlockEntity implements IHaveGoggleInformation, ISpliceHost, IBusJoin, IBusLinkHost, BreakerActuator.Host {
     private static final float COUPLER_R = 0.0001f;
 
     private BreakerPanelBlockEntity.Breaker breaker;
@@ -57,6 +62,7 @@ public class SwitchgearBlockEntity extends ElectricBlockEntity implements IHaveG
     private SwitchgearRatingBehaviour rating;
     private SpliceSupport splices;
     private List<SplicePoint> points;
+    private BreakerActuator actuator;
 
     public SwitchgearBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState state) {
         super(type, pos, state);
@@ -68,12 +74,18 @@ public class SwitchgearBlockEntity extends ElectricBlockEntity implements IHaveG
         if(breaker == null) {
             breaker = new BreakerPanelBlockEntity.Breaker();
             poles = new SwitchedWire[3];
+            actuator = new BreakerActuator(CTRL_BASE);
         }
     }
 
     public BreakerPanelBlockEntity.Breaker breaker() {
         ensureInit();
         return breaker;
+    }
+
+    public BreakerActuator actuator() {
+        ensureInit();
+        return actuator;
     }
 
     @Override
@@ -111,6 +123,7 @@ public class SwitchgearBlockEntity extends ElectricBlockEntity implements IHaveG
         }
         for(int k = 0; k < 3; ++k)
             poles[k] = builder.connectSwitch(resistance("pole"), builder.terminalNode(BUS_L1 + k), builder.terminalNode(LOAD_L1 + k), breaker.closed());
+        actuator.buildCircuit(builder, resistance("contact"), breaker.closed());
     }
 
     private void applyWireStates() {
@@ -118,6 +131,105 @@ public class SwitchgearBlockEntity extends ElectricBlockEntity implements IHaveG
             if(pole != null)
                 pole.setState(breaker.closed());
         }
+        actuator.updateContacts(breaker.closed());
+    }
+
+    // ---- remote operation ----
+
+    @Override
+    public boolean installed() {
+        return breaker.isBreaker();
+    }
+
+    @Override
+    public boolean closed() {
+        return breaker.closed();
+    }
+
+    @Override
+    public boolean locked() {
+        return breaker.locked();
+    }
+
+    @Override
+    public boolean remoteClose() {
+        if(!breaker.isBreaker() || breaker.closed() || level == null || level.isClientSide)
+            return false;
+        breaker.setState(BreakerState.ON);
+        applyWireStates();
+        ModdedSoundEvents.BREAKER_ON.playOnServer(level, worldPosition);
+        return true;
+    }
+
+    @Override
+    public boolean remoteOpen() {
+        if(!breaker.closed() || level == null || level.isClientSide)
+            return false;
+        breaker.setState(BreakerState.OFF);
+        applyWireStates();
+        ModdedSoundEvents.BREAKER_OFF.playOnServer(level, worldPosition);
+        return true;
+    }
+
+    @Override
+    public void actuatorChanged() {
+        notifyUpdate();
+    }
+
+    /** A computer's close: a pulse on the close coil, with the same conditions. */
+    public boolean commandClose() {
+        if(!breaker.isBreaker() || breaker.closed() || breaker.locked() || !actuator.charged() || actuator.openCommanded(splices()))
+            return false;
+        if(!remoteClose())
+            return false;
+        actuator.discharge();
+        notifyUpdate();
+        return true;
+    }
+
+    /** A computer's open: the trip coil. */
+    public boolean commandOpen() {
+        if(!remoteOpen())
+            return false;
+        notifyUpdate();
+        return true;
+    }
+
+    /** A wrench on the breaker face: the trip coil becomes a shunt trip or an undervoltage release. */
+    public boolean cycleTrip(Player player) {
+        if(!breaker.isBreaker())
+            return false;
+        if(level == null || level.isClientSide)
+            return true;
+        var trip = actuator.cycleTrip();
+        level.playSound(null, worldPosition, SoundEvents.ITEM_FRAME_ROTATE_ITEM, SoundSource.BLOCKS, 0.6f, 1.2f);
+        message(player, Lang.builder().translate("message.actuator.trip_mode", name(), BreakerActuator.tripText(trip)).style(ChatFormatting.GRAY).component());
+        notifyUpdate();
+        return true;
+    }
+
+    /** on, off, tripped, blank, or empty. */
+    public String stateName() {
+        if(!breaker.installed())
+            return "empty";
+        if(breaker.isBlank())
+            return "blank";
+        return breaker.state().key();
+    }
+
+    /** For computers: the breaker, its current and rating, and the operator. */
+    public Map<String, Object> describe() {
+        var table = new LinkedHashMap<String, Object>();
+        table.put("state", stateName());
+        table.put("closed", breaker.closed());
+        table.put("tripped", breaker.state() == BreakerState.TRIPPED);
+        table.put("locked", breaker.locked());
+        table.put("current", (double) breaker.current());
+        table.put("rating", (double) (breaker.isBreaker() ? breaker.rating() : 0));
+        table.put("label", breaker.label());
+        table.put("lineup", lineupSize());
+        actuator.describe(table, splices());
+        return table;
     }
 
     @Override
@@ -133,6 +245,8 @@ public class SwitchgearBlockEntity extends ElectricBlockEntity implements IHaveG
 
     @Override
     public void electricalTick() {
+        if(level != null && !level.isClientSide)
+            actuator.tick(this, splices());
         if(!breaker.isBreaker())
             return;
         if(breaker.state() != BreakerState.ON) {
@@ -274,6 +388,7 @@ public class SwitchgearBlockEntity extends ElectricBlockEntity implements IHaveG
         breaker.installFrom(item, 3);
         rating.follow(breaker);
         applyWireStates();
+        points = null;
         if(!player.isCreative())
             stack.shrink(1);
         ModdedSoundEvents.FUSE_INSTALL.playOnServer(level, worldPosition);
@@ -301,6 +416,7 @@ public class SwitchgearBlockEntity extends ElectricBlockEntity implements IHaveG
         breaker.clear();
         rating.follow(breaker);
         applyWireStates();
+        dropControlSplices();
         give(player, stack);
         level.playSound(null, worldPosition, SoundEvents.ITEM_FRAME_REMOVE_ITEM, SoundSource.BLOCKS, 0.6f, 1.2f);
         message(player, Lang.builder().translate("message.breaker_panel.removed", name()).style(ChatFormatting.GRAY).component());
@@ -311,6 +427,16 @@ public class SwitchgearBlockEntity extends ElectricBlockEntity implements IHaveG
     private static void give(Player player, ItemStack stack) {
         if(!player.getInventory().add(stack))
             player.drop(stack, false);
+    }
+
+    /** A breaker leaving takes the splices on its control terminals with it. */
+    private void dropControlSplices() {
+        var list = new ArrayList<>(splices().list());
+        for(var splice : list) {
+            if(actuator.touches(splice))
+                splices().toggle(splice[0], splice[1]);
+        }
+        points = null;
     }
 
     public boolean toggle(Player player) {
@@ -324,7 +450,13 @@ public class SwitchgearBlockEntity extends ElectricBlockEntity implements IHaveG
             return true;
         }
         var next = breaker.state() == BreakerState.OFF ? BreakerState.ON : BreakerState.OFF;
+        if(next == BreakerState.ON && actuator.heldOpen(splices())) {
+            message(player, Lang.builder().translate("message.actuator.held_open", name()).style(ChatFormatting.RED).component());
+            level.playSound(null, worldPosition, SoundEvents.CHAIN_HIT, SoundSource.BLOCKS, 0.5f, 1.0f);
+            return true;
+        }
         breaker.setState(next);
+        actuator.handCharged();
         applyWireStates();
         (next == BreakerState.ON ? ModdedSoundEvents.BREAKER_ON : ModdedSoundEvents.BREAKER_OFF).playOnServer(level, worldPosition);
         message(player, Lang.builder().translate("message.breaker_panel.switched", name()).add(stateText(next)).component());
@@ -407,6 +539,7 @@ public class SwitchgearBlockEntity extends ElectricBlockEntity implements IHaveG
         ensureInit();
         splices().write(tag);
         tag.put("Breaker", breaker.write(clientPacket));
+        tag.put("Actuator", actuator.write(clientPacket));
     }
 
     @Override
@@ -416,6 +549,8 @@ public class SwitchgearBlockEntity extends ElectricBlockEntity implements IHaveG
         var previous = breaker.state();
         if(tag.contains("Breaker"))
             breaker.read(tag.getCompound("Breaker"), clientPacket);
+        if(tag.contains("Actuator"))
+            actuator.read(tag.getCompound("Actuator"), clientPacket);
         if(rating != null)
             rating.follow(breaker);
         splices().read(tag);
@@ -470,6 +605,8 @@ public class SwitchgearBlockEntity extends ElectricBlockEntity implements IHaveG
                 line.text("  ").add(Lang.builder().translate("gui.breaker_panel.locked").style(ChatFormatting.RED));
         }
         line.forGoggles(tooltip, 1);
+        if(breaker.isBreaker())
+            Lang.builder().add(actuator.goggleLine(splices())).forGoggles(tooltip, 1);
         splices().addGoggleLines(tooltip, isPlayerSneaking);
         return true;
     }
@@ -495,13 +632,15 @@ public class SwitchgearBlockEntity extends ElectricBlockEntity implements IHaveG
                     name.text(" (" + breaker.label() + ")");
                 points.add(new SplicePoint(LOAD_L1 + k, name.component(), phaseRgb(k)));
             }
+            if(breaker.isBreaker())
+                actuator.addPoints(points, breaker.label().isEmpty() ? "" : " (" + breaker.label() + ")");
         }
         return points;
     }
 
     @Override
     public boolean isPoint(int terminal) {
-        return SwitchgearLayout.isPoint(terminal);
+        return SwitchgearLayout.isPoint(terminal) || isCtrl(terminal) && breaker.isBreaker();
     }
 
     @Override

@@ -51,7 +51,9 @@ public class BusDuctPlugInBlock extends Rotation4ElectricBlock implements IBE<Bu
 
     public static final int POLES = 3;
     public static final int STAB_BASE = 0, LOAD_BASE = BusDuctBlock.BUS_COUNT, BASE_COUNT = 2 * BusDuctBlock.BUS_COUNT;
-    public static final DeviceHubs.Layout LAYOUT = new DeviceHubs.Layout(BASE_COUNT, 2, new int[] {LOAD_BASE, LOAD_BASE + 1, LOAD_BASE + 2, LOAD_BASE + 3});
+    /** The extras after the landings are the breaker unit's control terminals; the disconnect has them too and leaves them dead. */
+    public static final DeviceHubs.Layout LAYOUT = new DeviceHubs.Layout(BASE_COUNT, 2, new int[] {LOAD_BASE, LOAD_BASE + 1, LOAD_BASE + 2, LOAD_BASE + 3},
+            com.nolanbaker.pgmodernized.device.breaker.BreakerActuator.COUNT);
 
     public static final AABB BODY = new AABB(2, 0, 2, 14, 8, 14);
     public static final AABB HANDLE_OFF = new AABB(14, 1, 6, 15.5, 4.5, 8);
@@ -64,7 +66,9 @@ public class BusDuctPlugInBlock extends Rotation4ElectricBlock implements IBE<Bu
     public BusDuctPlugInBlock(Properties properties) {
         super(properties);
         registerDefaultState(defaultBlockState().setValue(ON, false).setValue(LOCKED, false));
-        setTerminalCollection(com.nolanbaker.pgmodernized.util.Rotation4Frame.collection(this, DeviceHubs.withHubs(terminals(), HIDDEN, HUBS), DeviceHubs.withHubs(shape(), HUBS)));
+        setTerminalCollection(com.nolanbaker.pgmodernized.util.Rotation4Frame.collection(this,
+                DeviceHubs.withExtras(DeviceHubs.withHubs(terminals(), HIDDEN, HUBS), com.nolanbaker.pgmodernized.device.breaker.BreakerActuator.terminals(HIDDEN)),
+                DeviceHubs.withHubs(shape(), HUBS)));
     }
 
     public static AABB lug(int k) {

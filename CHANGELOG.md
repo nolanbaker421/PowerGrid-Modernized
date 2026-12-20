@@ -4,6 +4,34 @@ Every release of PowerGrid: Modernized, newest first. Versions follow the jar na
 `powergrid-modernized-mc1.21.1-<version>.jar`. The user guide in `docs/USER_GUIDE.md` describes
 each feature in full; this file says what changed and when.
 
+## 0.129.0 — 2026-12-20
+
+### Added
+- **Remote breaker operation** (GitHub #12, item 6; roadmap phase 5a). A **Switchgear Section**
+  with a breaker in the door, and the **Bus Duct Plug-In Breaker**, now have twelve hidden
+  **Control** terminals in their splice editor, for 120 V control wiring: `C1`/`C2` a close coil
+  (a pulse closes the breaker when its spring is charged; a held close does not pump), `O1`/`O2`
+  a trip coil, a shunt trip by default or, with a wrench on the breaker face (a wrench click on
+  the plug-in), an undervoltage release that holds the breaker open and opens it whenever it
+  loses supply, `M1`/`M2` a 100 W spring charging motor that readies the spring in 2.5 seconds
+  (the handle charges it too, and a remote close spends it), `13`/`14` and `21`/`22` auxiliary
+  contacts that follow the breaker, and `S1`/`S2`, closed while the spring is charged. The
+  breaker still trips on its own curve; a remote close from tripped resets it. Goggles add a
+  line with the trip option, the spring and the coil volts.
+- The Switchgear Section is a ComputerCraft peripheral and an OpenComputers component,
+  `powergrid_switchgear`: `getInfo()`, `getState()`, `isClosed()`, `isTripped()`, `isLocked()`,
+  `isCharged()`, `getCurrent()`, `getRating()`, `getLabel()`, `getLineupSize()`, `getTripMode()`,
+  `close()` and `open()`.
+  Needs testing: a cabinet relay output spliced to C1 and the neutral to C2 closes a charged
+  section on a pulse and not again while held; the motor on M1/M2 charges the spring in about
+  2.5 s (goggles say charging, then charged) and S1-S2 closes; shunt trip on O1/O2 opens it and
+  blocks a close while held; wrench on the breaker face switches to undervoltage release and a
+  dead O1/O2 then opens the breaker and refuses the handle; 13-14 into a cabinet input follows
+  the breaker; pulling the breaker drops the control splices; the plug-in breaker does the same
+  with a wrench click for the trip option; existing sections and plug-ins load with the spring
+  discharged and the handle still works; `peripheral.find("powergrid_switchgear")` sees a section
+  and `close()`/`open()` move it.
+
 ## 0.128.0 — 2026-12-20
 
 ### Added

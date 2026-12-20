@@ -3,6 +3,8 @@ package com.nolanbaker.pgmodernized.device.busduct;
 import com.nolanbaker.pgmodernized.registry.ModBlockEntities;
 import com.nolanbaker.pgmodernized.util.Rotation4Shapes;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntityType;
@@ -20,6 +22,7 @@ import java.util.Arrays;
  * The plug-in disconnect with a 3-pole breaker in it: the same unit, stabs, lugs, knockouts and
  * lockout, but the handle is a breaker's that trips on the panel's curve at a rating set with a
  * wrench on the top of the unit. A tripped handle sits half way; a bare hand resets it to off.
+ * A wrench click sets what its trip coil does (see {@code BreakerActuator}).
  */
 public class BusDuctPlugInBreakerBlock extends BusDuctPlugInBlock {
     public static final BooleanProperty TRIPPED = BooleanProperty.create("tripped");
@@ -34,6 +37,19 @@ public class BusDuctPlugInBreakerBlock extends BusDuctPlugInBlock {
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
         super.createBlockStateDefinition(builder);
         builder.add(TRIPPED);
+    }
+
+    @Override
+    public InteractionResult onWrenched(BlockState state, UseOnContext context) {
+        var player = context.getPlayer();
+        if(player == null || player.isShiftKeyDown())
+            return super.onWrenched(state, context);
+        var result = new InteractionResult[] {InteractionResult.PASS};
+        withBlockEntityDo(context.getLevel(), context.getClickedPos(), be -> {
+            if(be instanceof BusDuctPlugInBreakerBlockEntity breaker && breaker.cycleTrip(player))
+                result[0] = InteractionResult.sidedSuccess(context.getLevel().isClientSide);
+        });
+        return result[0] != InteractionResult.PASS ? result[0] : super.onWrenched(state, context);
     }
 
     @Override

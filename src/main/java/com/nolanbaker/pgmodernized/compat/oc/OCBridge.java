@@ -38,6 +38,7 @@ public class OCBridge {
         expose(event, ModBlockEntities.COLLECTOR.get());
         expose(event, ModBlockEntities.COAX_HANGER.get());
         expose(event, ModBlockEntities.FIRE_ALARM_PANEL.get());
+        expose(event, ModBlockEntities.SWITCHGEAR.get());
     }
 
     public static <T extends BlockEntity> void expose(RegisterCapabilitiesEvent event, BlockEntityType<T> type) {
@@ -59,6 +60,7 @@ public class OCBridge {
         ComputerBlockEntityFactories.CT_CABINET = OCCtCabinetBlockEntity::new;
         ComputerBlockEntityFactories.TRANSFORMER = OCTransformerBlockEntity::new;
         ComputerBlockEntityFactories.GEAR_CELL = OCGearCellBlockEntity::new;
+        ComputerBlockEntityFactories.SWITCHGEAR = OCSwitchgearBlockEntity::new;
         ForkHooks.get().swapOCFactories();
         RangefinderBlockEntity.FACTORY = OCRangefinderBlockEntity::new;
         HelmBlockEntity.FACTORY = OCHelmBlockEntity::new;
