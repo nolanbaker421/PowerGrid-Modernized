@@ -287,6 +287,7 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
     public ControlsCabinetBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState state) {
         super(type, pos, state);
         sections = ControlsCabinetBlock.sectionsOf(state);
+        cover = fixedPanel(state);
         Arrays.fill(wire, -1);
         Arrays.fill(vfdMin, 5);
         Arrays.fill(vfdMax, 30);
@@ -3063,6 +3064,15 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
     /** The door with its six cells, fitted as an item; a cabinet saved before the door was an item reads as having one. */
     private boolean cover, coverOpen;
 
+    /** A desk or a wall panel: the plate is part of the block, always shut. */
+    private static boolean fixedPanel(BlockState state) {
+        return state.getBlock() instanceof ControlsCabinetBlock block && block.fixedPanel();
+    }
+
+    public boolean fixedPanel() {
+        return fixedPanel(getBlockState());
+    }
+
     public boolean hasCover() {
         return cover;
     }
@@ -3095,6 +3105,10 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
     public boolean removeCover(Player player) {
         if(!cover || level == null)
             return false;
+        if(fixedPanel()) {
+            player.displayClientMessage(Lang.builder().translate("message.controls.panel_fixed").style(ChatFormatting.RED).component(), true);
+            return false;
+        }
         for(int cell = 0; cell < MAX_CELLS; ++cell)
             if(panel[cell] != null) {
                 player.displayClientMessage(Lang.builder().translate("message.controls.door_has_devices").style(ChatFormatting.RED).component(), true);
@@ -3112,7 +3126,7 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
 
     /** Server side. */
     public void setCoverOpen(boolean open) {
-        if(!cover || coverOpen == open || level == null)
+        if(!cover || coverOpen == open || level == null || fixedPanel())
             return;
         coverOpen = open;
         level.playSound(null, worldPosition, open ? SoundEvents.IRON_DOOR_OPEN : SoundEvents.IRON_DOOR_CLOSE, SoundSource.BLOCKS, 0.6f, 1.3f);
@@ -3822,6 +3836,10 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         cabinetLabel = tag.getString("CabinetLabel");
         cover = !tag.contains("Cover") || tag.getBoolean("Cover");
         coverOpen = tag.getBoolean("CoverOpen");
+        if(fixedPanel()) {
+            cover = true;
+            coverOpen = false;
+        }
         var railTag = tag.getIntArray("Rail");
         boolean sixWide = railTag.length == OLD_RAIL * MAX_SECTIONS;
         boolean railChanged = false;

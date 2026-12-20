@@ -12,6 +12,8 @@ import com.nolanbaker.pgmodernized.device.camlock.CamLockBoxBlock;
 import com.nolanbaker.pgmodernized.device.rangefinder.RangefinderBlock;
 import com.nolanbaker.pgmodernized.device.helm.HelmBlock;
 import com.nolanbaker.pgmodernized.device.controls.ControlsCabinetBlock;
+import com.nolanbaker.pgmodernized.device.controls.ControlDeskBlock;
+import com.nolanbaker.pgmodernized.device.controls.ControlPanelBlock;
 import com.nolanbaker.pgmodernized.device.busduct.BusDuctBlock;
 import com.nolanbaker.pgmodernized.device.busduct.BusDuctFeedBlock;
 import com.nolanbaker.pgmodernized.device.busduct.BusDuctPlugInBlock;
@@ -294,6 +296,30 @@ public class ModBlocks {
             .properties(p -> p.noOcclusion())
             .transform(pickaxeOnly())
             .lang("Controls Cabinet")
+            .item()
+                .model(NonNullBiConsumer.noop())
+                .build()
+            .register();
+
+    /** A controls cabinet on the floor with its devices on a sloped top; the rail in the pedestal. */
+    public static final BlockEntry<ControlDeskBlock> CONTROL_DESK = REGISTRATE.block("control_desk", ControlDeskBlock::new)
+            .blockstate(NonNullBiConsumer.noop())
+            .initialProperties(SharedProperties::softMetal)
+            .properties(p -> p.noOcclusion())
+            .transform(pickaxeOnly())
+            .lang("Control Desk")
+            .item()
+                .model(NonNullBiConsumer.noop())
+                .build()
+            .register();
+
+    /** A controls cabinet as a shallow wall plate with a fixed face. */
+    public static final BlockEntry<ControlPanelBlock> CONTROL_PANEL = REGISTRATE.block("control_panel", ControlPanelBlock::new)
+            .blockstate(NonNullBiConsumer.noop())
+            .initialProperties(SharedProperties::softMetal)
+            .properties(p -> p.noOcclusion())
+            .transform(pickaxeOnly())
+            .lang("Control Panel")
             .item()
                 .model(NonNullBiConsumer.noop())
                 .build()

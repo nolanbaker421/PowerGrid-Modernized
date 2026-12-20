@@ -96,6 +96,11 @@ desk and shows a linked HMI's screen.
 - Touches: a `ControlDeskBlock` and `ControlPanelBlock` over `ControlsCabinetBlockEntity`,
   models, the desk renderer, guide.
 - Size: medium once phase 3 is done.
+- Done in 0.132: both blocks subclass the cabinet block and map the door frame onto their own
+  face (a 22.5-degree slope, a plate two pixels further forward). The rail was kept rather than
+  disabled, hidden in the pedestal and worked through the screen, because a desk with no power
+  supply or I/O module would have nothing to light its lamps or read its switches. The HMI set
+  into a desk is still to come.
 
 ### Phase 5: large breakers and remote actuation (#12 items 5 and 6)
 

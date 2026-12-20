@@ -203,7 +203,7 @@ public class ModBlockEntities {
 
     public static final BlockEntityEntry<ControlsCabinetBlockEntity> CONTROLS_CABINET =
             REGISTRATE.blockEntity("controls_cabinet", (BlockEntityFactory<ControlsCabinetBlockEntity>) (type, pos, state) -> ControlsCabinetBlockEntity.FACTORY.create(type, pos, state))
-                    .validBlock(ModBlocks.CONTROLS_CABINET)
+                    .validBlocks(ModBlocks.CONTROLS_CABINET, ModBlocks.CONTROL_DESK, ModBlocks.CONTROL_PANEL)
                     .renderer(() -> ControlsCabinetRenderer::new)
                     .register();
 

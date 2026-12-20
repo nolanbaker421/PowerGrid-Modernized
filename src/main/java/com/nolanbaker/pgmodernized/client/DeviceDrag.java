@@ -74,6 +74,9 @@ public final class DeviceDrag {
     private static Vec3 northFrame(Direction facing, BlockHitResult hit) {
         var at = hit.getBlockPos();
         var local = hit.getLocation().subtract(at.getX(), at.getY(), at.getZ());
+        var level = Minecraft.getInstance().level;
+        if(level != null && level.getBlockState(at).getBlock() instanceof ControlsCabinetBlock block)
+            return block.doorFrame(level.getBlockState(at), local);   // a desk's slope: along the slope counts as up
         double lx = local.x, lz = local.z, nx;
         switch(facing) {
             case SOUTH -> nx = 1 - lx;

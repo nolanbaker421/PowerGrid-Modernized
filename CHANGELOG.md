@@ -4,6 +4,21 @@ Every release of PowerGrid: Modernized, newest first. Versions follow the jar na
 `powergrid-modernized-mc1.21.1-<version>.jar`. The user guide in `docs/USER_GUIDE.md` describes
 each feature in full; this file says what changed and when.
 
+## 0.132.0 — 2026-12-20
+
+### Added
+- **Control Desk and Control Panel** (GitHub #12, item 2; roadmap phase 4). A desk on the floor
+  with its devices on a top sloped 22.5 degrees, and a shallow wall plate, both the controls
+  cabinet inside: same devices, Mimic Marker layout, tags, PLC, HMI link and screen. The face is
+  fixed (no door item), the rail is hidden in the pedestal or behind the plate and worked
+  through the screen (a module right-clicked on takes the first free slot, sneaking cutters take
+  the last off), knockouts and jacks sit low on the desk, and neither takes extensions.
+  Needs testing: devices mount where clicked on the slope and from the front edge; drag a
+  slider and knob on the desk; mimic lines on the desk; a power supply and I/O module go on via
+  right-click and show in the screen; sneaking cutters remove a module; the door item is
+  refused; extensions are refused under a desk or panel; a Cat6 lands on the desk's low jacks;
+  the slab model lines up with the drawn devices in all four facings.
+
 ## 0.131.0 — 2026-12-20
 
 ### Added

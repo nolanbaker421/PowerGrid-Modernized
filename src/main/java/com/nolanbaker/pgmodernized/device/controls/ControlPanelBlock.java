@@ -1,0 +1,40 @@
+package com.nolanbaker.pgmodernized.device.controls;
+
+import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.Vec3;
+
+/**
+ * A control panel: a shallow plate on the wall carrying door devices, four pixels deep where the
+ * cabinet is six. The plate is fixed: no door to hang or swing, no extensions. Its rail sits
+ * behind the plate and is worked through the screen, as on a {@link ControlDeskBlock}.
+ */
+public class ControlPanelBlock extends ControlsCabinetBlock {
+    /** The plate's face in the north frame; the door frame sits two pixels further forward. */
+    public static final double PLATE_Z = 12;
+
+    public ControlPanelBlock(Properties properties) {
+        super(properties, box(2, 1, PLATE_Z, 14, 15, 16), HUBS, CABINET_JACK_BOX, CABINET_PLC_JACK_BOX);
+    }
+
+    @Override
+    public boolean fixedPanel() {
+        return true;
+    }
+
+    @Override
+    public boolean takesExtensions() {
+        return false;
+    }
+
+    @Override
+    public Vec3 doorFrame(BlockState state, Vec3 local) {
+        var p = toNorthFrame(state, local);
+        return new Vec3(p.x, p.y, p.z - (PLATE_Z - DOOR_Z));
+    }
+
+    @Override
+    public void poseToDoor(PoseStack ms) {
+        ms.translate(0, 0, (PLATE_Z - DOOR_Z) / 16);
+    }
+}

@@ -2473,6 +2473,30 @@ the door off again once its cells are empty.
   obvious part (red and yellow dye, a lever, a stone button, a comparator, glowstone dust, glass
   and redstone).
 
+### Control desks and panels
+
+A **Control Desk** is a controls cabinet laid on the floor: a pedestal with a top that slopes up
+and away from the operator, and the devices on the slope. A **Control Panel** is the same
+cabinet as a shallow plate on the wall. Both are the cabinet inside, so everything above holds
+for them: device items go on where you click, the Mimic Marker lays them out and draws lines,
+tags are `D1`.., the PLC and HMI see them over the same two jacks, goggles and the screen read
+the same. What differs:
+
+- **The face is fixed.** There is no door to hang or swing; the plate is part of the block.
+  An empty hand on the face off a device opens the screen, sneaking or not.
+- **The rail is out of sight,** in the desk's pedestal or behind the panel's plate, and is worked
+  through the screen. A module right-clicked onto the desk takes the first free slot; sneaking
+  wire cutters take the last module off. Splice it in the screen's editor as in a cabinet.
+- **Knockouts and jacks** are low down: on the desk, four knockouts on the back and four
+  underneath, two on each side, with the PC jack on the viewer's left side and the PLC port on
+  the right, both near the floor. The panel keeps the cabinet's places.
+- **No extensions.** A desk or a panel is one section of six device numbers; put two side by
+  side for a longer console.
+- Recipes: the desk is iron plates in a desk shape over a nugget; the panel is a row of plates
+  under two nuggets.
+
+An HMI set into a desk is still to come; for now an HMI Panel stands beside it.
+
 ## 21. HMI Panel
 
 A flat screen one block wide, two pixels deep, with a Cat6 jack under its right corner. Run a

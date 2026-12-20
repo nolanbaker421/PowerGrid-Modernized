@@ -30,7 +30,7 @@ public class ControlsCabinetRenderer extends SafeBlockEntityRenderer<ControlsCab
     @Override
     protected void renderSafe(ControlsCabinetBlockEntity be, float partialTicks, PoseStack ms, MultiBufferSource buffer, int light, int overlay) {
         var state = be.getBlockState();
-        if(!(state.getBlock() instanceof ControlsCabinetBlock))
+        if(!(state.getBlock() instanceof ControlsCabinetBlock block))
             return;
         var facing = ControlsCabinetBlock.facing(state);
         ms.pushPose();
@@ -39,9 +39,14 @@ public class ControlsCabinetRenderer extends SafeBlockEntityRenderer<ControlsCab
         ms.translate(-0.5, -0.5, -0.5);
         if(!be.coverClosed())
             interior(be, ms, buffer, light);
-        if(be.hasCover())
-            door(be, ms, buffer, light);
-        jackLabels(ms, buffer, light);
+        if(be.hasCover()) {
+            // A desk's slope or a panel's plate: the door frame moved onto it, everything on it drawn as on a door.
+            ms.pushPose();
+            block.poseToDoor(ms);
+            door(be, block, ms, buffer, light);
+            ms.popPose();
+        }
+        jackLabels(ms, buffer, light, block.jackLabelY());
         ms.popPose();
     }
 
@@ -53,14 +58,14 @@ public class ControlsCabinetRenderer extends SafeBlockEntityRenderer<ControlsCab
      * (+x), the cabinet's own network, and CONTROLS on the right, the PLC's external port. The
      * faces look along x, so the north-frame text is turned a quarter to face out of each.
      */
-    private static void jackLabels(PoseStack ms, MultiBufferSource buffer, int light) {
+    private static void jackLabels(PoseStack ms, MultiBufferSource buffer, int light, double y) {
         ms.pushPose();
-        ms.translate(14.05 / 16, 10 / 16.0, 13.4 / 16);
+        ms.translate(14.05 / 16, y / 16, 13.4 / 16);
         ms.mulPose(Axis.YP.rotationDegrees(-90));
         DeviceDraw.text(ms, buffer, light, "PC", 0, 0, 0, JACK_TEXT, JACK_TEXT_COLOR, false, 0.5);
         ms.popPose();
         ms.pushPose();
-        ms.translate(1.95 / 16, 10 / 16.0, 13.4 / 16);
+        ms.translate(1.95 / 16, y / 16, 13.4 / 16);
         ms.mulPose(Axis.YP.rotationDegrees(90));
         DeviceDraw.text(ms, buffer, light, "CONTROLS", 0, 0, 0, JACK_TEXT, JACK_TEXT_COLOR, false, 0.5);
         ms.popPose();
@@ -120,7 +125,7 @@ public class ControlsCabinetRenderer extends SafeBlockEntityRenderer<ControlsCab
     private static final int DOOR_FACE = 0x6A6E76, DOOR_EDGE = 0x4A4D52, HANDLE = 0xC8CCD0;
 
     /** The door over the head and its extensions: flat on the front, or swung open on a hinge at the viewer's left, its devices with it. */
-    private static void door(ControlsCabinetBlockEntity be, PoseStack ms, MultiBufferSource buffer, int light) {
+    private static void door(ControlsCabinetBlockEntity be, ControlsCabinetBlock block, PoseStack ms, MultiBufferSource buffer, int light) {
         double bottom = 1 - 16 * (be.sections() - 1);
         ms.pushPose();
         if(be.coverOpen()) {
@@ -128,12 +133,15 @@ public class ControlsCabinetRenderer extends SafeBlockEntityRenderer<ControlsCab
             ms.mulPose(Axis.YP.rotationDegrees(-110));
             ms.translate(-14 / 16.0, 0, -DOOR / 16);
         }
-        DeviceDraw.box(ms, buffer, light, 2, bottom, DOOR, 14, 15, DOOR + 0.6, DOOR_FACE);
-        DeviceDraw.box(ms, buffer, light, 2, bottom, DOOR - 0.05, 14, bottom + 0.4, DOOR + 0.6, DOOR_EDGE);
-        DeviceDraw.box(ms, buffer, light, 2, 14.6, DOOR - 0.05, 14, 15, DOOR + 0.6, DOOR_EDGE);
-        DeviceDraw.box(ms, buffer, light, 2, bottom, DOOR - 0.05, 2.4, 15, DOOR + 0.6, DOOR_EDGE);
-        DeviceDraw.box(ms, buffer, light, 13.6, bottom, DOOR - 0.05, 14, 15, DOOR + 0.6, DOOR_EDGE);
-        DeviceDraw.box(ms, buffer, light, 2.8, 7.6, DOOR - 0.5, 3.4, 8.4, DOOR, HANDLE);
+        if(block.drawsPlate()) {
+            DeviceDraw.box(ms, buffer, light, 2, bottom, DOOR, 14, 15, DOOR + 0.6, DOOR_FACE);
+            DeviceDraw.box(ms, buffer, light, 2, bottom, DOOR - 0.05, 14, bottom + 0.4, DOOR + 0.6, DOOR_EDGE);
+            DeviceDraw.box(ms, buffer, light, 2, 14.6, DOOR - 0.05, 14, 15, DOOR + 0.6, DOOR_EDGE);
+            DeviceDraw.box(ms, buffer, light, 2, bottom, DOOR - 0.05, 2.4, 15, DOOR + 0.6, DOOR_EDGE);
+            DeviceDraw.box(ms, buffer, light, 13.6, bottom, DOOR - 0.05, 14, 15, DOOR + 0.6, DOOR_EDGE);
+            if(!block.fixedPanel())
+                DeviceDraw.box(ms, buffer, light, 2.8, 7.6, DOOR - 0.5, 3.4, 8.4, DOOR, HANDLE);
+        }
         if(!be.cabinetLabel().isEmpty())
             DeviceDraw.nameplate(ms, buffer, light, be.cabinetLabel(), 7.5, 15.0, 10, DOOR);
         for(int i = 0; i < be.mimicCount(); ++i) {

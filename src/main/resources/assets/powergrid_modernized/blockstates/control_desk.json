@@ -1,0 +1,49 @@
+{
+  "variants": {
+    "facing=north,sections=1": {
+      "model": "powergrid_modernized:block/control_desk"
+    },
+    "facing=east,sections=1": {
+      "model": "powergrid_modernized:block/control_desk",
+      "y": 90
+    },
+    "facing=south,sections=1": {
+      "model": "powergrid_modernized:block/control_desk",
+      "y": 180
+    },
+    "facing=west,sections=1": {
+      "model": "powergrid_modernized:block/control_desk",
+      "y": 270
+    },
+    "facing=north,sections=2": {
+      "model": "powergrid_modernized:block/control_desk"
+    },
+    "facing=east,sections=2": {
+      "model": "powergrid_modernized:block/control_desk",
+      "y": 90
+    },
+    "facing=south,sections=2": {
+      "model": "powergrid_modernized:block/control_desk",
+      "y": 180
+    },
+    "facing=west,sections=2": {
+      "model": "powergrid_modernized:block/control_desk",
+      "y": 270
+    },
+    "facing=north,sections=3": {
+      "model": "powergrid_modernized:block/control_desk"
+    },
+    "facing=east,sections=3": {
+      "model": "powergrid_modernized:block/control_desk",
+      "y": 90
+    },
+    "facing=south,sections=3": {
+      "model": "powergrid_modernized:block/control_desk",
+      "y": 180
+    },
+    "facing=west,sections=3": {
+      "model": "powergrid_modernized:block/control_desk",
+      "y": 270
+    }
+  }
+}

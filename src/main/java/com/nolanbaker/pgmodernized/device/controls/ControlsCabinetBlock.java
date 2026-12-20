@@ -80,8 +80,8 @@ public class ControlsCabinetBlock extends HorizontalElectricBlock implements IBE
     public static final int AI_COUNT = RAIL * ANALOG_CHANNELS;
     public static final int AI_BASE = IO_BASE + IO_COUNT;
     static final AABB HIDDEN = new AABB(7.5, 7.5, 11, 8.5, 8.5, 12);
-    private static final AABB JACK_BOX = new AABB(14, 7, 12.5, 15, 9, 14.5);
-    private static final AABB PLC_JACK_BOX = new AABB(1, 7, 12.5, 2, 9, 14.5);
+    static final AABB CABINET_JACK_BOX = new AABB(14, 7, 12.5, 15, 9, 14.5);
+    static final AABB CABINET_PLC_JACK_BOX = new AABB(1, 7, 12.5, 2, 9, 14.5);
     static final VoxelShape BODY = box(2, 1, 10, 14, 15, 16);
     private static final double[] HUB_U = {3.5, 6.5, 9.5, 12.5};
     /** Door cells: three columns across (viewer's left first) by two rows, in 16ths. */
@@ -127,11 +127,16 @@ public class ControlsCabinetBlock extends HorizontalElectricBlock implements IBE
     }
 
     public ControlsCabinetBlock(Properties properties) {
+        this(properties, BODY, HUBS, CABINET_JACK_BOX, CABINET_PLC_JACK_BOX);
+    }
+
+    /** A cabinet of another shape: a desk or a wall panel puts its knockouts and jacks where its body is. */
+    protected ControlsCabinetBlock(Properties properties, VoxelShape body, AABB[] hubs, AABB jackBox, AABB plcJackBox) {
         super(properties);
         registerDefaultState(defaultBlockState().setValue(SECTIONS, 1));
-        var shape = DeviceHubs.withHubs(BODY, HUBS);
-        shape = DeviceHubs.withHubs(shape, JACK_BOX, PLC_JACK_BOX);
-        var head = DeviceHubs.withExtras(DeviceHubs.withHubs(terminals(), HIDDEN, HUBS), ioTerminals());
+        var shape = DeviceHubs.withHubs(body, hubs);
+        shape = DeviceHubs.withHubs(shape, jackBox, plcJackBox);
+        var head = DeviceHubs.withExtras(DeviceHubs.withHubs(terminals(jackBox, plcJackBox), HIDDEN, hubs), ioTerminals());
         // Per section count: the terminals of extensions the cabinet does not have are specks, so the wiring overlay never draws them.
         var all = CabinetLayout.terminals(head);
         var bySections = new TerminalBoundingBox[2 + MAX_EXT][];
@@ -182,7 +187,7 @@ public class ControlsCabinetBlock extends HorizontalElectricBlock implements IBE
         super.onRemove(state, level, pos, newState, moved);
     }
 
-    private static TerminalBoundingBox[] terminals() {
+    private static TerminalBoundingBox[] terminals(AABB jackBox, AABB plcJackBox) {
         var terminals = new TerminalBoundingBox[BASE_COUNT];
         terminals[TERMINAL_LINE] = terminal(ConductorColors.hotLabel("controls.line", 0), HIDDEN).withColor(ConductorColors.hotRgb(0));
         terminals[TERMINAL_NEUTRAL] = terminal(ConductorColors.neutralLabel("controls.neutral"), HIDDEN).withColor(ConductorColors.neutralRgb());
@@ -194,8 +199,8 @@ public class ControlsCabinetBlock extends HorizontalElectricBlock implements IBE
                         .withColor(0xF0E060);
             }
         }
-        terminals[JACK] = JackTerminals.jack("controls.jack_pc", JACK_BOX.minX, JACK_BOX.minY, JACK_BOX.minZ, JACK_BOX.maxX, JACK_BOX.maxY, JACK_BOX.maxZ);
-        terminals[PLC_JACK] = JackTerminals.jack("controls.jack_controls", PLC_JACK_BOX.minX, PLC_JACK_BOX.minY, PLC_JACK_BOX.minZ, PLC_JACK_BOX.maxX, PLC_JACK_BOX.maxY, PLC_JACK_BOX.maxZ);
+        terminals[JACK] = JackTerminals.jack("controls.jack_pc", jackBox.minX, jackBox.minY, jackBox.minZ, jackBox.maxX, jackBox.maxY, jackBox.maxZ);
+        terminals[PLC_JACK] = JackTerminals.jack("controls.jack_controls", plcJackBox.minX, plcJackBox.minY, plcJackBox.minZ, plcJackBox.maxX, plcJackBox.maxY, plcJackBox.maxZ);
         return terminals;
     }
 
@@ -228,6 +233,41 @@ public class ControlsCabinetBlock extends HorizontalElectricBlock implements IBE
     public static Direction facing(BlockState state) {
         return state.getValue(HORIZONTAL_FACING);
     }
+
+    // ---- the shape of the thing: a desk or a wall panel answers differently ----
+
+    /** Whether the device plate is part of the block: no door to hang, swing or take off. */
+    public boolean fixedPanel() {
+        return false;
+    }
+
+    /** Whether extension sections may hang under this block. */
+    public boolean takesExtensions() {
+        return true;
+    }
+
+    /** Whether the renderer draws the door's plate, or the block model already shows the surface. */
+    public boolean drawsPlate() {
+        return true;
+    }
+
+    /** Height of the jack names lettered on the sides, in 16ths. */
+    public double jackLabelY() {
+        return 10;
+    }
+
+    /** Whether a hit is on the device face. */
+    public boolean frontHit(BlockState state, BlockHitResult hit) {
+        return hit.getDirection() == facing(state);
+    }
+
+    /** A block-local point in the door frame: x 2..14, y 1..15 across the plate, z {@link #DOOR_Z} on it. */
+    public Vec3 doorFrame(BlockState state, Vec3 local) {
+        return toNorthFrame(state, local);
+    }
+
+    /** Moves a pose from the north frame onto the door frame, for drawing what is on the plate. */
+    public void poseToDoor(com.mojang.blaze3d.vertex.PoseStack ms) {}
 
     // ---- the door ----
 
@@ -359,15 +399,15 @@ public class ControlsCabinetBlock extends HorizontalElectricBlock implements IBE
     /** Where a hit lands on the door, in 16ths of the north frame with the extensions' rows below y = 1, or null off the door. */
     @Nullable
     public static Vec3 doorPoint(BlockState headState, BlockPos headPos, BlockHitResult hit) {
-        if(hit.getDirection() != facing(headState))
+        if(!(headState.getBlock() instanceof ControlsCabinetBlock block) || !block.frontHit(headState, hit))
             return null;
         var clicked = hit.getBlockPos();
         int section = headPos.getY() - clicked.getY();
         if(section < 0 || section > MAX_EXT)
             return null;
         var local = hit.getLocation().subtract(clicked.getX(), clicked.getY(), clicked.getZ());
-        var p = toNorthFrame(headState, local);
-        if(p.z > DOOR_Z + 0.6 || p.x < 2 || p.x > 14)
+        var p = block.doorFrame(headState, local);
+        if(p.z > DOOR_Z + 1.5 || p.x < 2 || p.x > 14)
             return null;
         return new Vec3(p.x, p.y - 16 * section, p.z);
     }
@@ -465,7 +505,7 @@ public class ControlsCabinetBlock extends HorizontalElectricBlock implements IBE
             return InteractionResult.PASS;
         var cabinet = level.getBlockEntity(pos) instanceof ControlsCabinetBlockEntity be ? be : null;
         if(player.isShiftKeyDown()) {
-            if(cabinet != null && cabinet.hasCover() && hit.getDirection() == facing(state)) {
+            if(cabinet != null && cabinet.hasCover() && !fixedPanel() && hit.getDirection() == facing(state)) {
                 if(!level.isClientSide)
                     cabinet.setCoverOpen(!cabinet.coverOpen());
                 return InteractionResult.sidedSuccess(level.isClientSide);
