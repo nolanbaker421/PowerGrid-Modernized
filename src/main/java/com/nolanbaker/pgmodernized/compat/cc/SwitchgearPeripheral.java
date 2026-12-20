@@ -73,6 +73,18 @@ public class SwitchgearPeripheral implements IPeripheral {
         return section.breaker().current();
     }
 
+    /** RMS volts of bus L1 against the neutral bus. */
+    @LuaFunction
+    public double getVoltage() {
+        return section.busVolts();
+    }
+
+    /** Real power through the breaker, kW, positive from bus to load. */
+    @LuaFunction
+    public double getPower() {
+        return section.powerKw();
+    }
+
     /** Trip rating (A); 0 with no breaker. */
     @LuaFunction
     public int getRating() {

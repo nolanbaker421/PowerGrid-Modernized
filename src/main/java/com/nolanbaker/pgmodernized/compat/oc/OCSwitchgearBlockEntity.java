@@ -111,6 +111,16 @@ public class OCSwitchgearBlockEntity extends SwitchgearBlockEntity implements En
         return result((double) breaker().current());
     }
 
+    @Callback(direct = true, doc = "function():number -- RMS volts of bus L1 against the neutral bus.")
+    public Object[] getVoltage(Context context, Arguments args) {
+        return result(busVolts());
+    }
+
+    @Callback(direct = true, doc = "function():number -- Real power through the breaker, kW, positive from bus to load.")
+    public Object[] getPower(Context context, Arguments args) {
+        return result(powerKw());
+    }
+
     @Callback(direct = true, doc = "function():number -- Trip rating (A); 0 with no breaker.")
     public Object[] getRating(Context context, Arguments args) {
         return result((double) (breaker().isBreaker() ? breaker().rating() : 0));

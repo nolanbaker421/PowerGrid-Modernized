@@ -250,4 +250,83 @@ public final class ControlLogic {
             fault = 0;
         }
     }
+
+    /**
+     * A protective relay watching one switchgear breaker over the network: ANSI 50/51 overcurrent
+     * (inverse time, instantaneous at eight times pickup), 27 undervoltage, or 32 reverse power.
+     * Picks up while its quantity is past the setpoint, trips once it has been for the delay, and
+     * stays tripped until reset.
+     */
+    public static final class Protection {
+        public static final int OVERCURRENT = 0, UNDERVOLTAGE = 1, REVERSE_POWER = 2, FUNCTIONS = 3;
+        public static final String[] KEYS = {"50_51", "27", "32"};
+        public int function = OVERCURRENT;
+        /** The Q number of the section it protects; 0 for none. */
+        public int unit;
+        /** Amperes, volts or kilowatts, by function. */
+        public int pickup = 100;
+        /** Tenths of a second at pickup; overcurrent trips faster the further past pickup. */
+        public int delayTenths = 10;
+        public int timer;
+        public boolean picked, tripped;
+        /** The last quantity seen, for the screen. */
+        public double reading;
+
+        public static int defaultPickup(int function) {
+            return switch(function) {
+                case UNDERVOLTAGE -> 100;
+                case REVERSE_POWER -> 10;
+                default -> 100;
+            };
+        }
+
+        /** One tick with the quantity it watches (NaN with no breaker to watch). True on the tick it trips. */
+        public boolean tick(double value) {
+            reading = Double.isNaN(value) ? 0 : value;
+            if(Double.isNaN(value) || pickup <= 0) {
+                picked = false;
+                timer = 0;
+                return false;
+            }
+            double ratio;
+            if(function == UNDERVOLTAGE) {
+                // Dead bus is not undervoltage: a breaker open on a dead bus must not trip its relay.
+                picked = value < pickup && value > pickup * 0.05;
+                ratio = 1;
+            } else {
+                picked = value > pickup;
+                ratio = value / pickup;
+            }
+            if(!picked) {
+                timer = 0;
+                return false;
+            }
+            if(tripped)
+                return false;
+            int delay = Math.max(1, delayTenths * TICKS / 10);
+            if(function == OVERCURRENT)
+                delay = ratio >= 8 ? 1 : (int) Math.max(1, delay / (ratio * ratio));
+            timer = Math.min(delay, timer + 1);
+            if(timer >= delay) {
+                tripped = true;
+                return true;
+            }
+            return false;
+        }
+
+        public void reset() {
+            timer = 0;
+            picked = false;
+            tripped = false;
+        }
+
+        public void clear() {
+            reset();
+            function = OVERCURRENT;
+            unit = 0;
+            pickup = 100;
+            delayTenths = 10;
+            reading = 0;
+        }
+    }
 }

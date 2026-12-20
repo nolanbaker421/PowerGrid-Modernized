@@ -30,7 +30,9 @@ public enum ControlModule {
     /** Watches Line against Neutral, or three phases on its sense terminals, and closes a contact while they are right. */
     VOLTAGE_MONITOR("voltage_monitor", 0),
     /** A drive on the rail, two slots wide: lines in on its first slot's top terminals, the motor out on the bottom ones, run from Start, Stop, Reverse and a speed dial like the VFD module. */
-    DRIVE("drive_module", 4);
+    DRIVE("drive_module", 4),
+    /** Watches one switchgear breaker over the network for overcurrent, undervoltage or reverse power and fires its trip coil. */
+    PROTECTIVE_RELAY("protective_relay", 0);
 
     /** The VFD module's channels. */
     public static final int VFD_START = 0, VFD_STOP = 1, VFD_REVERSE = 2, VFD_SPEED = 3;
@@ -83,6 +85,7 @@ public enum ControlModule {
             case CONTROL_RELAY -> "CR";
             case TIMER_RELAY -> "TR";
             case VOLTAGE_MONITOR -> "VM";
+            case PROTECTIVE_RELAY -> "PR";
             default -> "";
         };
     }

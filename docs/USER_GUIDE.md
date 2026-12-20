@@ -755,6 +755,13 @@ section. What changes:
   Bus duct and the Switchgear Cell join an HV row as they do a plain one.
 - Recipe: a Switchgear Section between bus bars, iron plates and a network jack.
 
+**Protection.** Every section, plain or HV, reads its bus volts (L1 to neutral) and the real
+power through its breaker in kilowatts: `getVoltage()` and `getPower()` for computers, `volts`
+and `kw` in `getInfo()`, and `Q1.V` and `Q1.KW` as PLC tags. A **Protective Relay** module in a
+controls cabinet on the section's network (see the cabinet's modules) trips the breaker on
+overcurrent, undervoltage or reverse power, the way a relay in a real switchgear cubicle does;
+the breaker's own frame still trips on its curve underneath it.
+
 ### Bus duct
 
 Bus duct carries L1, L2, L3 and a neutral through a steel housing from block to block, 2000 A,
@@ -2316,7 +2323,16 @@ the door off again once its cells are empty.
   (tick none and it is a plain meter that never opens). Its readings are tags for the PLC and an
   HMI: `VM4.V1`, `VM4.V2`, `VM4.V3` each phase to N, `VM4.V12`, `VM4.V23`, `VM4.V31` line to
   line, `VM4.HZ` the frequency (on the AC fork), `VM4.V` the lowest reading as it is set to read,
-  `VM4.FAULT` why it is open.
+  `VM4.FAULT` why it is open. A **Protective Relay** (`PR`) has no terminals at all: it watches
+  one switchgear breaker over the cabinet's network, chosen by its `Q` number in the screen,
+  as a **50/51 overcurrent** relay (pickup in amps; inverse time, so twice the pickup trips in a
+  quarter of the delay and eight times trips at once), a **27 undervoltage** relay (pickup in
+  volts of bus L1 to neutral; a dead bus does not count) or a **32 reverse power** relay (pickup
+  in kilowatts flowing from the load back into the bus, for a generator feeder). Past its pickup
+  for its delay it fires that breaker's trip coil and stays tripped, red in the screen, until
+  **Reset** there or `PR5.RESET` from the PLC; `PR5` or `PR5.TRIP`, `PR5.PICKUP`, `PR5.VALUE`
+  (what it reads), `PR5.SET`, `PR5.UNIT` and `PR5.FUNCTION` are its tags. It needs the control
+  bus live, as a real relay needs its DC supply.
   Every coil has `A1` and `A2` terminals on its device and must be fed: splice them to the
   supply's `+` and `-` for a **24 V** coil, or to a line and neutral for a **120 V** or
   **208/240 V** one, straight or through whatever contacts you like, since the coil pulls in only

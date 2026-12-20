@@ -21,12 +21,15 @@ import static com.nolanbaker.pgmodernized.PowerGridModernized.asResource;
  *               {@link #FLA} its overload's full-load amps in tenths, {@link #RESET_OL} resets the overload,
  *               {@link #TIMER_MODE} and {@link #TIMER_TIME} (tenths of a second), {@link #VM_NOMINAL} (index into
  *               the nominal volts), {@link #VM_UNDER} and {@link #VM_OVER} (percent), {@link #VM_DELAY} (tenths),
- *               {@link #VM_SEQ} (0 off, 1 L1 L2 L3, 2 L1 L3 L2), {@link #REMOVE_POLE} and {@link #REMOVE_OVERLOAD}.
+ *               {@link #VM_SEQ} (0 off, 1 L1 L2 L3, 2 L1 L3 L2), {@link #REMOVE_POLE} and {@link #REMOVE_OVERLOAD};
+ *               a protective relay's {@link #PR_FUNCTION}, {@link #PR_UNIT} (Q number), {@link #PR_PICKUP}, {@link #PR_DELAY}
+ *               (tenths) and {@link #PR_RESET}.
  */
 public record ControlsPayload(BlockPos pos, int action, int a, int b) implements CustomPacketPayload {
     public static final int WIRE = 0, COLOR = 1, REMOVE_DEVICE = 2, REMOVE_MODULE = 3, BACKLIGHT = 4;
     public static final int COIL = 5, FLA = 6, RESET_OL = 7, TIMER_MODE = 8, TIMER_TIME = 9, VM_NOMINAL = 10, VM_UNDER = 11, VM_OVER = 12, VM_DELAY = 13, VM_SEQ = 14,
-            REMOVE_POLE = 15, REMOVE_OVERLOAD = 16, DRIVE_VOLTS = 17, DRIVE_HZ = 18, DRIVE_RAMP = 19, VM_MODE = 20, VM_CRITERIA = 21, PSU_VOLTS = 22, DRIVE_MODE = 23;
+            REMOVE_POLE = 15, REMOVE_OVERLOAD = 16, DRIVE_VOLTS = 17, DRIVE_HZ = 18, DRIVE_RAMP = 19, VM_MODE = 20, VM_CRITERIA = 21, PSU_VOLTS = 22, DRIVE_MODE = 23,
+            PR_FUNCTION = 24, PR_UNIT = 25, PR_PICKUP = 26, PR_DELAY = 27, PR_RESET = 28;
     public static final Type<ControlsPayload> TYPE = new Type<>(asResource("controls"));
     public static final StreamCodec<RegistryFriendlyByteBuf, ControlsPayload> STREAM_CODEC = StreamCodec.composite(
             BlockPos.STREAM_CODEC, ControlsPayload::pos,
@@ -77,6 +80,18 @@ public record ControlsPayload(BlockPos pos, int action, int a, int b) implements
             case DRIVE_MODE -> cabinet.setDriveMode(payload.a, payload.b);
             case REMOVE_POLE -> cabinet.removePole(payload.a);
             case REMOVE_OVERLOAD -> cabinet.removeOverload(payload.a);
+            case PR_FUNCTION, PR_UNIT, PR_PICKUP, PR_DELAY -> {
+                var p = cabinet.protection(payload.a);
+                int function = p.function, unit = p.unit, pickup = p.pickup, delay = p.delayTenths;
+                switch(payload.action) {
+                    case PR_FUNCTION -> function = payload.b;
+                    case PR_UNIT -> unit = payload.b;
+                    case PR_PICKUP -> pickup = payload.b;
+                    default -> delay = payload.b;
+                }
+                cabinet.setProtection(payload.a, function, unit, pickup, delay);
+            }
+            case PR_RESET -> cabinet.resetProtection(payload.a);
             default -> {}
         }
     }

@@ -4,6 +4,26 @@ Every release of PowerGrid: Modernized, newest first. Versions follow the jar na
 `powergrid-modernized-mc1.21.1-<version>.jar`. The user guide in `docs/USER_GUIDE.md` describes
 each feature in full; this file says what changed and when.
 
+## 0.134.0 — 2026-12-20
+
+### Added
+- **Protective Relay** module (GitHub #12, item 6; roadmap phase 5c). One rail module, tag
+  `PR<slot>`, set in the cabinet's screen to **50/51 overcurrent** (inverse time), **27
+  undervoltage** or **32 reverse power**, watching the switchgear section `Q<n>` it is pointed
+  at over the network and firing that breaker's trip coil after its delay; stays tripped until
+  reset in the screen or by `PR<slot>.RESET`. Tags `PR<slot>`/`.TRIP`, `.PICKUP`, `.VALUE`,
+  `.SET`, `.UNIT`, `.FUNCTION`. Needs the control bus live.
+- **Switchgear readings.** Every section now reads bus L1 volts and the real power through
+  its breaker: `getVoltage()`, `getPower()`, `volts` and `kw` in `getInfo()`, and the PLC tags
+  `Q<n>.V` and `Q<n>.KW`.
+  Needs testing: a relay on a cabinet with a power supply, pointed at Q1 with a 50/51 pickup
+  below the load current, trips the section after its delay and the breaker shows tripped;
+  twice the pickup trips in about a quarter of the delay; a 27 relay does not trip on a dead
+  bus; a 32 relay with a generator on the load side trips when it exports; Reset in the screen
+  clears it; the relay does nothing with the cabinet unpowered; `getPower()` reads positive
+  bus-to-load on a plain feeder; the old 0.133 switchgear circuit still carries current after
+  the update (L1 now runs through a wattmeter shunt).
+
 ## 0.133.0 — 2026-12-20
 
 ### Added

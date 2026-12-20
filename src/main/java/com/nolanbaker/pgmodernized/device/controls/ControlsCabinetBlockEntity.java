@@ -203,6 +203,8 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
     /** 0 reads each phase against N, 1 reads line to line. */
     private final int[] vmMode = new int[MAX_RAIL];
     private final int[] vmCriteria = new int[MAX_RAIL];
+    /** Protective relays on the rail, each watching one Q breaker over the network. */
+    private final ControlLogic.Protection[] protections = new ControlLogic.Protection[MAX_RAIL];
     /** The PLC or a computer took a coil over by writing its tag; until the rung is edited or the module changed, the coil follows that. */
     private final boolean[] plcHolds = new boolean[MAX_RAIL];
     // Door devices wired by hand: their contacts and lamps on the cells' own terminals.
@@ -311,6 +313,7 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
             overloads[slot] = new ControlLogic.Overload();
             timers[slot] = new ControlLogic.Timer();
             monitors[slot] = new ControlLogic.Monitor();
+            protections[slot] = new ControlLogic.Protection();
         }
         setLazyTickRate(10);
     }
@@ -1543,6 +1546,7 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         refreshInputs();
         refreshAnalog();
         scanRelays();
+        scanProtection();
         scanPlc();
         commandDrives();
         boolean estop = isEStopped();
@@ -1662,6 +1666,71 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
      * overload has not tripped; a timer relay's rung is its input. Each device's result is there
      * for the rungs after it in the same tick, and for all of them next tick.
      */
+    /**
+     * The protective relays: each reads its breaker's amps, bus volts or reverse kilowatts over
+     * the network and, after its time, fires that breaker's trip coil. A relay needs the control
+     * bus live, as a real one needs its DC supply.
+     */
+    private void scanProtection() {
+        for(int slot = 0; slot < MAX_RAIL; ++slot) {
+            if(rail[slot] != ControlModule.PROTECTIVE_RELAY)
+                continue;
+            var p = protections[slot];
+            var section = powered && p.unit > 0 ? breakerNumber(p.unit) : null;
+            double value = Double.NaN;
+            if(section != null) {
+                value = switch(p.function) {
+                    case ControlLogic.Protection.UNDERVOLTAGE -> section.busVolts();
+                    case ControlLogic.Protection.REVERSE_POWER -> -section.powerKw();
+                    default -> section.breaker().current();
+                };
+            }
+            boolean wasPicked = p.picked, wasTripped = p.tripped;
+            if(p.tick(value) && section != null) {
+                section.commandOpen();
+                level.playSound(null, worldPosition, SoundEvents.NOTE_BLOCK_SNARE.value(), SoundSource.BLOCKS, 0.6f, 0.7f);
+            }
+            if(wasPicked != p.picked || wasTripped != p.tripped)
+                dirty = true;
+        }
+    }
+
+    public ControlLogic.Protection protection(int slot) {
+        return protections[Math.max(0, Math.min(MAX_RAIL - 1, slot))];
+    }
+
+    /** A relay's settings: its function, the Q number it protects, its pickup and its delay in tenths. */
+    public void setProtection(int slot, int function, int unit, int pickup, int delayTenths) {
+        if(slot < 0 || slot >= MAX_RAIL || rail[slot] != ControlModule.PROTECTIVE_RELAY)
+            return;
+        var p = protections[slot];
+        int fn = Math.floorMod(function, ControlLogic.Protection.FUNCTIONS);
+        if(fn != p.function) {
+            p.function = fn;
+            p.pickup = ControlLogic.Protection.defaultPickup(fn);
+        } else {
+            p.pickup = Math.max(1, Math.min(100000, pickup));
+        }
+        p.unit = Math.max(0, Math.min(Math.max(breakers.size(), p.unit), unit));
+        p.delayTenths = Math.max(1, Math.min(9999, delayTenths));
+        p.reset();
+        dirty = true;
+        syncTimer = 2;
+    }
+
+    public void resetProtection(int slot) {
+        if(slot < 0 || slot >= MAX_RAIL || rail[slot] != ControlModule.PROTECTIVE_RELAY)
+            return;
+        protections[slot].reset();
+        dirty = true;
+        syncTimer = 2;
+    }
+
+    /** How many Q breakers the cabinet knows, for the screen's picker. */
+    public int breakerCount() {
+        return breakers.size();
+    }
+
     private void scanRelays() {
         boolean estop = isEStopped();
         for(int slot = 0; slot < MAX_RAIL; ++slot) {
@@ -1811,6 +1880,18 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
      */
     private double readRelayTag(int slot, String name) {
         var what = tagPart(name);
+        if(rail[slot] == ControlModule.PROTECTIVE_RELAY) {
+            var p = protections[slot];
+            return switch(what) {
+                case "", "TRIP", "TRIPPED" -> p.tripped ? 1 : 0;
+                case "PICKUP" -> p.picked ? 1 : 0;
+                case "VALUE" -> p.reading;
+                case "SET" -> p.pickup;
+                case "UNIT" -> p.unit;
+                case "FUNCTION" -> p.function;
+                default -> Double.NaN;
+            };
+        }
         boolean on = closed(slot);
         switch(what) {
             case "", "13", "14", "NO" -> { return on ? 1 : 0; }
@@ -1857,6 +1938,13 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         boolean probe = Double.isNaN(value);
         var what = tagPart(name);
         var module = rail[slot];
+        if(module == ControlModule.PROTECTIVE_RELAY) {
+            if(!what.equals("RESET"))
+                return false;
+            if(!probe && value != 0)
+                resetProtection(slot);
+            return true;
+        }
         if(module.hasRung() && (what.isEmpty() || what.equals("COIL") || (module == ControlModule.TIMER_RELAY && what.equals("IN")))) {
             if(!probe) {
                 driven[slot] = value != 0;
@@ -2037,6 +2125,8 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
             case "RACKED" -> section.rackedIn() ? 1 : 0;
             case "LOCKED" -> breaker.locked() ? 1 : 0;
             case "A", "CURRENT" -> breaker.current();
+            case "V", "VOLTS" -> section.busVolts();
+            case "KW" -> section.powerKw();
             case "RATING" -> breaker.isBreaker() ? breaker.rating() : 0;
             case "INSTALLED" -> breaker.isBreaker() ? 1 : 0;
             default -> Double.NaN;
@@ -3509,6 +3599,7 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         monitors[slot].delayTenths = 20;
         vmSequenceMode[slot] = 0;
         poleAmps[slot] = 0;
+        protections[slot].clear();
     }
 
     /** Server side: a pole onto the clicked contactor (or the first short of four), an overload relay under the clicked one (or the first without one). */
@@ -4107,6 +4198,7 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
             overloads[slot] = new ControlLogic.Overload();
             timers[slot] = new ControlLogic.Timer();
             monitors[slot] = new ControlLogic.Monitor();
+            protections[slot] = new ControlLogic.Protection();
             poles[slot] = 1;
             coils[slot] = ControlLogic.Coil.V120;
             rungs[slot] = "";
@@ -4213,6 +4305,32 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         tag.putIntArray("VmMode", vmMode);
         tag.putIntArray("VmCriteria", vmCriteria);
         tag.putIntArray("PsuVolts", psuVolts);
+        var prFunction = new int[MAX_RAIL];
+        var prUnit = new int[MAX_RAIL];
+        var prPickup = new int[MAX_RAIL];
+        var prDelay = new int[MAX_RAIL];
+        var prValue = new int[MAX_RAIL];
+        var prTripped = new boolean[MAX_RAIL];
+        var prPicked = new boolean[MAX_RAIL];
+        for(int slot = 0; slot < MAX_RAIL; ++slot) {
+            var p = protections[slot];
+            prFunction[slot] = p.function;
+            prUnit[slot] = p.unit;
+            prPickup[slot] = p.pickup;
+            prDelay[slot] = p.delayTenths;
+            prValue[slot] = (int) Math.round(p.reading * 10);
+            prTripped[slot] = p.tripped;
+            prPicked[slot] = p.picked;
+        }
+        tag.putIntArray("PrFunction", prFunction);
+        tag.putIntArray("PrUnit", prUnit);
+        tag.putIntArray("PrPickup", prPickup);
+        tag.putIntArray("PrDelay", prDelay);
+        tag.putByteArray("PrTripped", bytes(prTripped));
+        if(clientPacket) {
+            tag.putIntArray("PrValue", prValue);
+            tag.putByteArray("PrPicked", bytes(prPicked));
+        }
         tag.putByteArray("PlcHolds", bytes(plcHolds));
         if(clientPacket) {
             tag.putBoolean("PlcPowered", plcPowered);
@@ -4306,6 +4424,27 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         fill(vmMode, tag.getIntArray("VmMode"), 0);
         fill(vmCriteria, tag.getIntArray("VmCriteria"), ControlLogic.Monitor.ALL);
         fill(psuVolts, tag.getIntArray("PsuVolts"), 24);
+        if(tag.contains("PrFunction")) {
+            var prFunction = tag.getIntArray("PrFunction");
+            var prUnit = tag.getIntArray("PrUnit");
+            var prPickup = tag.getIntArray("PrPickup");
+            var prDelay = tag.getIntArray("PrDelay");
+            var prTripped = tag.getByteArray("PrTripped");
+            var prValue = tag.getIntArray("PrValue");
+            var prPicked = tag.getByteArray("PrPicked");
+            for(int slot = 0; slot < MAX_RAIL; ++slot) {
+                var p = protections[slot];
+                p.function = slot < prFunction.length ? prFunction[slot] : 0;
+                p.unit = slot < prUnit.length ? prUnit[slot] : 0;
+                p.pickup = slot < prPickup.length ? prPickup[slot] : 100;
+                p.delayTenths = slot < prDelay.length ? prDelay[slot] : 10;
+                p.tripped = slot < prTripped.length && prTripped[slot] != 0;
+                if(clientPacket) {
+                    p.reading = slot < prValue.length ? prValue[slot] / 10.0 : 0;
+                    p.picked = slot < prPicked.length && prPicked[slot] != 0;
+                }
+            }
+        }
         fill(plcHolds, tag.getByteArray("PlcHolds"));
         if(clientPacket) {
             plcPowered = tag.getBoolean("PlcPowered");

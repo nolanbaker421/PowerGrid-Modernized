@@ -8,7 +8,9 @@ import com.nolanbaker.pgmodernized.conduit.ConduitRunEntity;
 import com.nolanbaker.pgmodernized.conduit.splice.ISpliceHost;
 import com.nolanbaker.pgmodernized.conduit.splice.SplicePoint;
 import com.nolanbaker.pgmodernized.conduit.splice.SpliceSupport;
+import com.nolanbaker.pgmodernized.fork.ForkHooks;
 import com.nolanbaker.pgmodernized.network.INetworkJack;
+import com.nolanbaker.pgmodernized.util.AcReadings;
 import com.nolanbaker.pgmodernized.network.JackSupport;
 import net.minecraft.world.phys.Vec3;
 import org.patryk3211.powergrid.electricity.base.IElectric;
@@ -71,6 +73,10 @@ public class SwitchgearBlockEntity extends ElectricBlockEntity implements IHaveG
     private final JackSupport jack = new JackSupport(this, false);
     /** HV: whether the draw-out breaker is racked onto the bus. A plain section's breaker is always in. */
     private boolean racked;
+    /** L1 against the neutral bus, and a wattmeter shunt in L1's load path: bus volts and real power for relays and computers. */
+    private static final float SENSE = 1_000_000f, SHUNT = 0.001f;
+    private ElectricWire sense, shunt;
+    private final AcReadings.Filter reading = new AcReadings.Filter();
 
     public SwitchgearBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState state) {
         super(type, pos, state);
@@ -170,8 +176,13 @@ public class SwitchgearBlockEntity extends ElectricBlockEntity implements IHaveG
             builder.connect(COUPLER_R, bus, builder.terminalNode(COUPLER_LEFT + k));
             builder.connect(COUPLER_R, bus, builder.terminalNode(COUPLER_RIGHT + k));
         }
-        for(int k = 0; k < 3; ++k)
+        for(int k = 1; k < 3; ++k)
             poles[k] = builder.connectSwitch(resistance("pole"), builder.terminalNode(BUS_L1 + k), builder.terminalNode(LOAD_L1 + k), conducting());
+        // L1 runs through its pole and then a wattmeter shunt, so the section reads the power it passes; the sense reads the bus.
+        var inner = builder.addInternalNode();
+        poles[0] = builder.connectSwitch(resistance("pole"), builder.terminalNode(BUS_L1), inner, conducting());
+        sense = ForkHooks.get().phaseSense(builder, SENSE, builder.terminalNode(BUS_L1), builder.terminalNode(BUS_N));
+        shunt = ForkHooks.get().shunt(builder, SHUNT, sense, inner, builder.terminalNode(LOAD_L1));
         actuator.buildCircuit(builder, resistance("contact"), breaker.closed());
     }
 
@@ -281,6 +292,8 @@ public class SwitchgearBlockEntity extends ElectricBlockEntity implements IHaveG
         table.put("lineup", lineupSize());
         table.put("hv", isHv());
         table.put("racked", rackedIn());
+        table.put("volts", busVolts());
+        table.put("kw", powerKw());
         actuator.describe(table, splices());
         return table;
     }
@@ -302,10 +315,22 @@ public class SwitchgearBlockEntity extends ElectricBlockEntity implements IHaveG
         return Float.isFinite(current) ? current : 0;
     }
 
+    /** RMS volts of bus L1 against the neutral bus. */
+    public double busVolts() {
+        return reading.rmsVoltage();
+    }
+
+    /** Real power through the breaker, kilowatts, three phases taken as three of L1; positive from bus to load. */
+    public double powerKw() {
+        return 3 * reading.realPower() / 1000;
+    }
+
     @Override
     public void electricalTick() {
         if(level != null && !level.isClientSide)
             actuator.tick(this, splices());
+        if(sense != null && shunt != null)
+            reading.sample(sense, shunt, ForkHooks.get().drainRealPower(shunt));
         if(!breaker.isBreaker())
             return;
         if(breaker.state() != BreakerState.ON) {

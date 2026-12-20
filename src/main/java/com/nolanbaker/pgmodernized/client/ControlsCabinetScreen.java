@@ -108,6 +108,10 @@ public class ControlsCabinetScreen extends Screen {
                     k = k * 31 + Math.round(cabinet.controlVolts(slot, pin) * 2);
             }
             k = k * 31 + cabinet.psuVolts(slot) + cabinet.monitorMode(slot) * 7 + cabinet.monitorCriteria(slot) * 13 + (cabinet.plcPowered() ? 1 : 0) + (int) cabinet.coilVolts(slot) * 3;
+            if(module == ControlModule.PROTECTIVE_RELAY) {
+                var p = cabinet.protection(slot);
+                k = k * 31 + p.function + p.unit * 5 + p.pickup * 11 + p.delayTenths * 13 + (p.tripped ? 1 : 0) + (p.picked ? 2 : 0) + (int) Math.round(p.reading * 10) * 17 + cabinet.breakerCount() * 19;
+            }
             if(module == ControlModule.DRIVE) {
                 k = k * 31 + Math.round(cabinet.driveRatedVolts(slot) * 10) + Math.round(cabinet.driveRatedHz(slot) * 10) * 131L + Math.round(cabinet.driveRamp(slot) * 10) * 1021L;
                 k = k * 31 + Math.round(cabinet.driveOutputVolts(slot)) + Math.round(cabinet.driveOutputAmps(slot) * 10) * 7L + Math.round(cabinet.driveOutputHz(slot) * 10) * 97L + Math.round(cabinet.driveInputVolts(slot)) * 13L;
@@ -300,7 +304,7 @@ public class ControlsCabinetScreen extends Screen {
         super.init();
         lines.clear();
         var cabinet = cabinet();
-        int vfds = 0, plcs = 0, drivesOnRail = 0, psus = 0, slotsShown = 0, cellsShown = 0;
+        int vfds = 0, plcs = 0, drivesOnRail = 0, psus = 0, slotsShown = 0, cellsShown = 0, protectiveRelays = 0;
         if(cabinet != null) {
             for(int slot = 0; slot < cabinet.slots(); ++slot) {
                 if(!showSlot(slot))
@@ -314,6 +318,8 @@ public class ControlsCabinetScreen extends Screen {
                     ++plcs;
                 if(cabinet.module(slot) == ControlModule.POWER_SUPPLY)
                     ++psus;
+                if(cabinet.module(slot) == ControlModule.PROTECTIVE_RELAY)
+                    ++protectiveRelays;
             }
         }
         int fitted = 0;
@@ -335,7 +341,7 @@ public class ControlsCabinetScreen extends Screen {
                 if(!cabinet.rungError(slot).isEmpty())
                     ++relayRows;
             }
-        int rows = 1 + (focusCell < 0 ? 1 : 0) + (cabinet == null ? RAIL : slotsShown) + vfds * 3 + drivesOnRail * 4 + plcs + psus + relayRows
+        int rows = 1 + (focusCell < 0 ? 1 : 0) + (cabinet == null ? RAIL : slotsShown) + vfds * 3 + drivesOnRail * 4 + plcs + psus + protectiveRelays * 2 + relayRows
                 + (focusSlot < 0 ? 1 : 0) + (cabinet == null ? CELLS : cellsShown) + fitted + (focused() ? 1 : 0);
         contentFull = rows * ROW;
         panelH = Math.min(height - 8, PADDING * 2 + HEADER + contentFull + FOOTER);
@@ -407,6 +413,8 @@ public class ControlsCabinetScreen extends Screen {
             }
             if(module == ControlModule.DRIVE)
                 y = driveRows(cabinet, slot, left, right, y);
+            if(module == ControlModule.PROTECTIVE_RELAY)
+                y = protectionRows(cabinet, slot, left, right, y);
             if(module != null && module.isRelayDevice())
                 y = relayRows(cabinet, slot, module, left, right, y);
         }
@@ -557,6 +565,51 @@ public class ControlsCabinetScreen extends Screen {
     }
 
     /** The rows under a contactor, control relay, timer relay or voltage monitor: its settings, its state and its rung. */
+    /** A protective relay's two rows: its function and the breaker it protects; its pickup, delay and what it is doing. */
+    private int protectionRows(ControlsCabinetBlockEntity cabinet, int slot, int left, int right, int y) {
+        int s = slot;
+        var p = cabinet.protection(slot);
+        lines.add(new Line(Component.translatable("powergrid.gui.controls.pr_function", Component.translatable("powergrid.gui.controls.pr_fn_" + p.function)), left + 12, y + 6, TEXT));
+        button(Component.literal("<"), left + 150, y, 14, b -> send(ControlsPayload.PR_FUNCTION, s, Math.floorMod(cabinet.protection(s).function - 1, ControlLogic.Protection.FUNCTIONS)));
+        button(Component.literal(">"), left + 166, y, 14, b -> send(ControlsPayload.PR_FUNCTION, s, Math.floorMod(cabinet.protection(s).function + 1, ControlLogic.Protection.FUNCTIONS)));
+        lines.add(new Line(p.unit > 0 ? Component.translatable("powergrid.gui.controls.pr_unit", p.unit) : Component.translatable("powergrid.gui.controls.pr_unit_none"), left + 190, y + 6, p.unit > 0 ? WIRE : DIM));
+        button(Component.literal("<"), left + 280, y, 14, b -> send(ControlsPayload.PR_UNIT, s, cabinet.protection(s).unit - 1));
+        button(Component.literal(">"), left + 296, y, 14, b -> send(ControlsPayload.PR_UNIT, s, cabinet.protection(s).unit + 1));
+        y += ROW;
+        String unitKey = switch(p.function) {
+            case ControlLogic.Protection.UNDERVOLTAGE -> "pr_pickup_v";
+            case ControlLogic.Protection.REVERSE_POWER -> "pr_pickup_kw";
+            default -> "pr_pickup_a";
+        };
+        lines.add(new Line(Component.translatable("powergrid.gui.controls." + unitKey, p.pickup), left + 12, y + 6, TEXT));
+        button(Component.literal("-"), left + 108, y, 14, b -> send(ControlsPayload.PR_PICKUP, s, cabinet.protection(s).pickup - step(p.function == ControlLogic.Protection.REVERSE_POWER ? 1 : 10)));
+        button(Component.literal("+"), left + 124, y, 14, b -> send(ControlsPayload.PR_PICKUP, s, cabinet.protection(s).pickup + step(p.function == ControlLogic.Protection.REVERSE_POWER ? 1 : 10)));
+        lines.add(new Line(Component.translatable("powergrid.gui.controls.pr_delay", tenths(p.delayTenths)), left + 150, y + 6, TEXT));
+        button(Component.literal("-"), left + 230, y, 14, b -> send(ControlsPayload.PR_DELAY, s, cabinet.protection(s).delayTenths - step(10)));
+        button(Component.literal("+"), left + 246, y, 14, b -> send(ControlsPayload.PR_DELAY, s, cabinet.protection(s).delayTenths + step(10)));
+        String reading = String.format(p.function == ControlLogic.Protection.REVERSE_POWER ? "%.1f" : "%.0f", p.reading);
+        Component status;
+        int color;
+        if(p.unit <= 0) {
+            status = Component.translatable("powergrid.gui.controls.pr_status_none");
+            color = DIM;
+        } else if(p.tripped) {
+            status = Component.translatable("powergrid.gui.controls.pr_status_tripped", reading);
+            color = 0xFFE06060;
+        } else if(p.picked) {
+            status = Component.translatable("powergrid.gui.controls.pr_status_picked", reading);
+            color = 0xFFF0B020;
+        } else {
+            status = Component.translatable("powergrid.gui.controls.pr_status_ok", reading);
+            color = 0xFF60E060;
+        }
+        lines.add(new Line(status, left + 270, y + 6, color));
+        if(p.tripped)
+            button(Component.translatable("powergrid.gui.controls.pr_reset"), right - 60, y, 60, b -> send(ControlsPayload.PR_RESET, s, 0));
+        y += ROW;
+        return y;
+    }
+
     private int relayRows(ControlsCabinetBlockEntity cabinet, int slot, ControlModule module, int left, int right, int y) {
         int s = slot;
         var status = status(cabinet, slot, module);

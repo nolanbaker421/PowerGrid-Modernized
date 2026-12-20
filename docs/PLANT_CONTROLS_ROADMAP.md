@@ -137,7 +137,9 @@ reverse power 32 for generators) as cabinet modules that drive the trip coil.
 - Done: 5a in 0.129 (actuators), 5b in 0.133 (the HV section as a subclass of the plain
   section over the same block entity: racked state, no handle, Cat6 jack, `Q<n>` PLC tags for
   every section on the network). The kV class is a nameplate matter for now: the HV bus is the
-  same 2000 A bus and insulation is not modelled.
+  same 2000 A bus and insulation is not modelled. 5c in 0.134: one Protective Relay module with
+  a function setting (50/51, 27, 32) that watches a Q breaker over the network and fires its
+  trip coil, rather than three modules wired to the coil through terminals.
 
 ### Phase 6: ships and reactors (#12 item 4, and Create: Split the Atom)
 

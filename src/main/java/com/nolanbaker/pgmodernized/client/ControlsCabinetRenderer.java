@@ -95,6 +95,11 @@ public class ControlsCabinetRenderer extends SafeBlockEntityRenderer<ControlsCab
                             || (module == ControlModule.VOLTAGE_MONITOR && be.monitor(slot).fault != 0);
                     DeviceDraw.box(ms, buffer, fault || be.closed(slot) ? LightTexture.FULL_BRIGHT : light, x1 + 0.6, y1 + 1.6, MODULE_Z1 - 0.1, x1 + 1.3, y1 + 2.3, MODULE_Z1,
                             fault ? LIGHT_FAULT : be.closed(slot) ? LIGHT_ON : LIGHT_OFF);
+                } else if(module == ControlModule.PROTECTIVE_RELAY) {
+                    var p = be.protection(slot);
+                    boolean lit = be.isPowered();
+                    DeviceDraw.box(ms, buffer, lit ? LightTexture.FULL_BRIGHT : light, x1 + 0.6, y1 + 1.6, MODULE_Z1 - 0.1, x1 + 1.3, y1 + 2.3, MODULE_Z1,
+                            !lit ? LIGHT_OFF : p.tripped ? LIGHT_FAULT : p.picked ? 0xF0B020 : LIGHT_ON);
                 } else if(module == ControlModule.POWER_SUPPLY || module == ControlModule.PLC || module.commandsDrive()) {
                     boolean on = module.commandsDrive() ? be.vfdRunning(slot) : be.isPowered();
                     DeviceDraw.box(ms, buffer, on ? LightTexture.FULL_BRIGHT : light, x1 + 0.6, y1 + 1.6, MODULE_Z1 - 0.1, x1 + 1.3, y1 + 2.3, MODULE_Z1, on ? LIGHT_ON : LIGHT_OFF);
@@ -119,6 +124,7 @@ public class ControlsCabinetRenderer extends SafeBlockEntityRenderer<ControlsCab
             case TIMER_RELAY -> 0x50A0F0;
             case VOLTAGE_MONITOR -> 0x80E0E0;
             case DRIVE -> 0x9040F0;
+            case PROTECTIVE_RELAY -> 0xE040A0;
         };
     }
 

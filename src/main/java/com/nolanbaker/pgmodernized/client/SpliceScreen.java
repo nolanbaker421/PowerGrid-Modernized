@@ -598,6 +598,7 @@ public class SpliceScreen extends Screen {
             case TIMER_RELAY -> "TR";
             case VOLTAGE_MONITOR -> "VM";
             case DRIVE -> "DRV";
+            case PROTECTIVE_RELAY -> "PR";
         };
     }
 
