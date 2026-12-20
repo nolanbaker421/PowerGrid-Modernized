@@ -134,6 +134,10 @@ reverse power 32 for generators) as cabinet modules that drive the trip coil.
 - Order: remote actuation first (it makes phase 1 complete: a cabinet can open and close the
   lineup), then HV sections, then protective relays.
 - Size: large. Three releases.
+- Done: 5a in 0.129 (actuators), 5b in 0.133 (the HV section as a subclass of the plain
+  section over the same block entity: racked state, no handle, Cat6 jack, `Q<n>` PLC tags for
+  every section on the network). The kV class is a nameplate matter for now: the HV bus is the
+  same 2000 A bus and insulation is not modelled.
 
 ### Phase 6: ships and reactors (#12 item 4, and Create: Split the Atom)
 

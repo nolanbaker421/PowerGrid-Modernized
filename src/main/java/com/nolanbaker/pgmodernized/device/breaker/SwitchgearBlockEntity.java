@@ -8,6 +8,10 @@ import com.nolanbaker.pgmodernized.conduit.ConduitRunEntity;
 import com.nolanbaker.pgmodernized.conduit.splice.ISpliceHost;
 import com.nolanbaker.pgmodernized.conduit.splice.SplicePoint;
 import com.nolanbaker.pgmodernized.conduit.splice.SpliceSupport;
+import com.nolanbaker.pgmodernized.network.INetworkJack;
+import com.nolanbaker.pgmodernized.network.JackSupport;
+import net.minecraft.world.phys.Vec3;
+import org.patryk3211.powergrid.electricity.base.IElectric;
 import com.nolanbaker.pgmodernized.registry.ModItems;
 import com.simibubi.create.api.equipment.goggles.IHaveGoggleInformation;
 import com.simibubi.create.content.schematics.requirement.ItemRequirement;
@@ -54,7 +58,7 @@ import static com.nolanbaker.pgmodernized.device.breaker.SwitchgearLayout.*;
  * contacts on hidden control terminals in the splice editor, so a controls cabinet or a computer
  * works the breaker from a distance.
  */
-public class SwitchgearBlockEntity extends ElectricBlockEntity implements IHaveGoggleInformation, ISpliceHost, IBusJoin, IBusLinkHost, BreakerActuator.Host {
+public class SwitchgearBlockEntity extends ElectricBlockEntity implements IHaveGoggleInformation, ISpliceHost, IBusJoin, IBusLinkHost, BreakerActuator.Host, INetworkJack {
     private static final float COUPLER_R = 0.0001f;
 
     private BreakerPanelBlockEntity.Breaker breaker;
@@ -63,6 +67,10 @@ public class SwitchgearBlockEntity extends ElectricBlockEntity implements IHaveG
     private SpliceSupport splices;
     private List<SplicePoint> points;
     private BreakerActuator actuator;
+    /** The HV section's Cat6 jack; a plain section carries one that nothing can reach. */
+    private final JackSupport jack = new JackSupport(this, false);
+    /** HV: whether the draw-out breaker is racked onto the bus. A plain section's breaker is always in. */
+    private boolean racked;
 
     public SwitchgearBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState state) {
         super(type, pos, state);
@@ -76,6 +84,47 @@ public class SwitchgearBlockEntity extends ElectricBlockEntity implements IHaveG
             poles = new SwitchedWire[3];
             actuator = new BreakerActuator(CTRL_BASE);
         }
+    }
+
+    /** Whether this is the high-voltage section: a draw-out breaker worked by its coils, and a Cat6 jack. */
+    public boolean isHv() {
+        return getBlockState().getBlock() instanceof SwitchgearBlock block && block.hv();
+    }
+
+    /** Whether the breaker's poles reach the bus: always on a plain section; on an HV section once racked in. */
+    public boolean rackedIn() {
+        return !isHv() || racked;
+    }
+
+    /** Whether the poles conduct: a closed breaker that is racked in. */
+    private boolean conducting() {
+        return breaker.closed() && rackedIn();
+    }
+
+    /**
+     * HV: racks the breaker in or out. Only an open breaker moves; racking in charges the
+     * closing spring by hand, as the racking handle does. Null player for a computer.
+     */
+    public boolean rack(boolean in, @Nullable Player player) {
+        if(!isHv() || !breaker.installed() || level == null || level.isClientSide)
+            return false;
+        if(racked == in)
+            return false;
+        if(breaker.closed()) {
+            if(player != null)
+                message(player, Lang.builder().translate("message.switchgear.rack_open_first", name()).style(ChatFormatting.RED).component());
+            return false;
+        }
+        racked = in;
+        if(in && breaker.isBreaker())
+            actuator.handCharged();
+        applyWireStates();
+        points = null;
+        level.playSound(null, worldPosition, in ? SoundEvents.PISTON_EXTEND : SoundEvents.PISTON_CONTRACT, SoundSource.BLOCKS, 0.7f, 0.6f);
+        if(player != null)
+            message(player, Lang.builder().translate(in ? "message.switchgear.racked_in" : "message.switchgear.racked_out", name()).style(ChatFormatting.GRAY).component());
+        notifyUpdate();
+        return true;
     }
 
     public BreakerPanelBlockEntity.Breaker breaker() {
@@ -122,14 +171,14 @@ public class SwitchgearBlockEntity extends ElectricBlockEntity implements IHaveG
             builder.connect(COUPLER_R, bus, builder.terminalNode(COUPLER_RIGHT + k));
         }
         for(int k = 0; k < 3; ++k)
-            poles[k] = builder.connectSwitch(resistance("pole"), builder.terminalNode(BUS_L1 + k), builder.terminalNode(LOAD_L1 + k), breaker.closed());
+            poles[k] = builder.connectSwitch(resistance("pole"), builder.terminalNode(BUS_L1 + k), builder.terminalNode(LOAD_L1 + k), conducting());
         actuator.buildCircuit(builder, resistance("contact"), breaker.closed());
     }
 
     private void applyWireStates() {
         for(var pole : poles) {
             if(pole != null)
-                pole.setState(breaker.closed());
+                pole.setState(conducting());
         }
         actuator.updateContacts(breaker.closed());
     }
@@ -153,7 +202,7 @@ public class SwitchgearBlockEntity extends ElectricBlockEntity implements IHaveG
 
     @Override
     public boolean remoteClose() {
-        if(!breaker.isBreaker() || breaker.closed() || level == null || level.isClientSide)
+        if(!breaker.isBreaker() || breaker.closed() || !rackedIn() || level == null || level.isClientSide)
             return false;
         breaker.setState(BreakerState.ON);
         applyWireStates();
@@ -208,12 +257,14 @@ public class SwitchgearBlockEntity extends ElectricBlockEntity implements IHaveG
         return true;
     }
 
-    /** on, off, tripped, blank, or empty. */
+    /** on, off, tripped, blank, or empty; racked_out for an HV breaker drawn out of the bus. */
     public String stateName() {
         if(!breaker.installed())
             return "empty";
         if(breaker.isBlank())
             return "blank";
+        if(!rackedIn())
+            return "racked_out";
         return breaker.state().key();
     }
 
@@ -228,8 +279,16 @@ public class SwitchgearBlockEntity extends ElectricBlockEntity implements IHaveG
         table.put("rating", (double) (breaker.isBreaker() ? breaker.rating() : 0));
         table.put("label", breaker.label());
         table.put("lineup", lineupSize());
+        table.put("hv", isHv());
+        table.put("racked", rackedIn());
         actuator.describe(table, splices());
         return table;
+    }
+
+    @Override
+    public void tick() {
+        super.tick();
+        jack.tick();
     }
 
     @Override
@@ -274,11 +333,11 @@ public class SwitchgearBlockEntity extends ElectricBlockEntity implements IHaveG
 
     // ---- lineup ----
 
-    /** Two positions hold sections facing the same way, side by side across their fronts. */
+    /** Two positions hold sections of the same class facing the same way, side by side across their fronts. */
     public static boolean linked(Level level, BlockPos a, BlockPos b) {
         var stateA = level.getBlockState(a);
         var stateB = level.getBlockState(b);
-        if(!(stateA.getBlock() instanceof SwitchgearBlock) || !(stateB.getBlock() instanceof SwitchgearBlock))
+        if(!(stateA.getBlock() instanceof SwitchgearBlock blockA) || !(stateB.getBlock() instanceof SwitchgearBlock blockB) || blockA.hv() != blockB.hv())
             return false;
         var facing = SwitchgearBlock.facing(stateA);
         if(facing != SwitchgearBlock.facing(stateB))
@@ -386,6 +445,7 @@ public class SwitchgearBlockEntity extends ElectricBlockEntity implements IHaveG
         if(level == null || level.isClientSide)
             return true;
         breaker.installFrom(item, 3);
+        racked = false;   // an HV breaker goes in drawn out, in the test position
         rating.follow(breaker);
         applyWireStates();
         points = null;
@@ -404,6 +464,10 @@ public class SwitchgearBlockEntity extends ElectricBlockEntity implements IHaveG
             return false;
         if(level == null || level.isClientSide)
             return true;
+        if(isHv() && racked && !breaker.locked()) {
+            message(player, Lang.builder().translate("message.switchgear.rack_out_first", name()).style(ChatFormatting.RED).component());
+            return true;
+        }
         if(breaker.locked()) {
             breaker.setLocked(false);
             give(player, ModItems.BREAKER_LOCK.asStack());
@@ -444,6 +508,20 @@ public class SwitchgearBlockEntity extends ElectricBlockEntity implements IHaveG
             return false;
         if(level == null || level.isClientSide)
             return true;
+        if(isHv()) {
+            // No handle on a draw-out breaker: a hand on it racks it in or out; the coils, a computer or a PLC close it.
+            if(breaker.locked()) {
+                message(player, Lang.builder().translate("message.breaker_panel.locked", name()).style(ChatFormatting.RED).component());
+                return true;
+            }
+            if(breaker.closed()) {
+                message(player, Lang.builder().translate("message.switchgear.no_handle", name()).style(ChatFormatting.RED).component());
+                return true;
+            }
+            if(!rack(!racked, player))
+                return true;
+            return true;
+        }
         if(breaker.locked()) {
             message(player, Lang.builder().translate("message.breaker_panel.locked", name()).style(ChatFormatting.RED).component());
             level.playSound(null, worldPosition, SoundEvents.CHAIN_HIT, SoundSource.BLOCKS, 0.5f, 1.0f);
@@ -540,6 +618,7 @@ public class SwitchgearBlockEntity extends ElectricBlockEntity implements IHaveG
         splices().write(tag);
         tag.put("Breaker", breaker.write(clientPacket));
         tag.put("Actuator", actuator.write(clientPacket));
+        tag.putBoolean("Racked", racked);
     }
 
     @Override
@@ -551,6 +630,7 @@ public class SwitchgearBlockEntity extends ElectricBlockEntity implements IHaveG
             breaker.read(tag.getCompound("Breaker"), clientPacket);
         if(tag.contains("Actuator"))
             actuator.read(tag.getCompound("Actuator"), clientPacket);
+        racked = tag.getBoolean("Racked");
         if(rating != null)
             rating.follow(breaker);
         splices().read(tag);
@@ -564,6 +644,41 @@ public class SwitchgearBlockEntity extends ElectricBlockEntity implements IHaveG
             var pos = local.add(worldPosition.getX(), worldPosition.getY(), worldPosition.getZ());
             SparkParticleData.explodeParticles(level, pos.x, pos.y, pos.z, facing, 3);
         }
+    }
+
+    @Override
+    public void remove() {
+        super.remove();
+        jack.remove();
+    }
+
+    @Override
+    public void invalidate() {
+        super.invalidate();
+        jack.unload();
+    }
+
+    // ---- network jack ----
+
+    @Override
+    public JackSupport networkJack() {
+        return jack;
+    }
+
+    @Override
+    public Vec3 jackPosition(int port) {
+        return IElectric.getTerminalPos(level, worldPosition, JACK);
+    }
+
+    @Override
+    public int jackTerminalIndex() {
+        return JACK;
+    }
+
+    /** A tag on the breaker face labels the breaker; the section never takes a device label through its jack. */
+    @Override
+    public boolean takesDeviceLabel() {
+        return false;
     }
 
     @Override
@@ -589,7 +704,7 @@ public class SwitchgearBlockEntity extends ElectricBlockEntity implements IHaveG
 
     @Override
     public boolean addToGoggleTooltip(List<Component> tooltip, boolean isPlayerSneaking) {
-        Lang.builder().translate("gui.switchgear.title", lineupSize()).style(ChatFormatting.GRAY).forGoggles(tooltip);
+        Lang.builder().translate(isHv() ? "gui.switchgear.title_hv" : "gui.switchgear.title", lineupSize()).style(ChatFormatting.GRAY).forGoggles(tooltip);
         var line = Lang.builder().add(Lang.builder().add(name()).style(ChatFormatting.GRAY)).text(": ");
         if(!breaker.installed()) {
             line.add(Lang.builder().translate("gui.breaker_panel.empty").style(ChatFormatting.DARK_GRAY));
@@ -603,6 +718,8 @@ public class SwitchgearBlockEntity extends ElectricBlockEntity implements IHaveG
                 line.text("  ").add(Lang.builder().text(String.format("%.1f ", breaker.current())).add(Unit.CURRENT.get()).style(ChatFormatting.GOLD));
             if(breaker.locked())
                 line.text("  ").add(Lang.builder().translate("gui.breaker_panel.locked").style(ChatFormatting.RED));
+            if(isHv())
+                line.text("  ").add(Lang.builder().translate(racked ? "gui.switchgear.racked_in" : "gui.switchgear.racked_out").style(racked ? ChatFormatting.GREEN : ChatFormatting.YELLOW));
         }
         line.forGoggles(tooltip, 1);
         if(breaker.isBreaker())

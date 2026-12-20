@@ -32,6 +32,8 @@ public class SwitchgearRenderer extends SafeBlockEntityRenderer<SwitchgearBlockE
         ms.mulPose(Axis.YP.rotationDegrees(-(facing.toYRot() + 180)));
         ms.translate(-0.5, -0.5, -0.5);
         var box = SwitchgearLayout.BREAKER;
+        if(!be.rackedIn())
+            ms.translate(0, 0, 1 / 16.0);   // drawn out of the bus: the breaker sits back in its cubicle
         draw(ms, buffer, renderer, breaker.isBlank() ? BreakerPanelModels.get(BreakerPanelModels.BLANK) : BreakerPanelModels.get(breaker.state()), box, light, overlay);
         if(breaker.locked() && !breaker.isBlank())
             draw(ms, buffer, renderer, BreakerPanelModels.get(BreakerPanelModels.LOCK), box, light, overlay);

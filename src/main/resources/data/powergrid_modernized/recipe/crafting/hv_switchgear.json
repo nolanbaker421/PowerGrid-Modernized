@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "I": {
+      "tag": "c:plates/iron"
+    },
+    "B": {
+      "item": "powergrid_modernized:bus_bar"
+    },
+    "S": {
+      "item": "powergrid_modernized:switchgear"
+    },
+    "J": {
+      "item": "powergrid_modernized:network_jack"
+    }
+  },
+  "pattern": [
+    "IBI",
+    "BSB",
+    "IJI"
+  ],
+  "result": {
+    "count": 1,
+    "id": "powergrid_modernized:hv_switchgear"
+  }
+}

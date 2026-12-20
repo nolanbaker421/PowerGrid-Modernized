@@ -37,8 +37,17 @@ import org.patryk3211.powergrid.utility.Lang;
  */
 public class SwitchgearBlock extends HorizontalElectricBlock implements IBE<SwitchgearBlockEntity> {
     public SwitchgearBlock(Properties properties) {
+        this(properties, false);
+    }
+
+    protected SwitchgearBlock(Properties properties, boolean hv) {
         super(properties);
-        setTerminalCollection(horizontalNorthTerminals(this, SwitchgearLayout.terminals(), SwitchgearLayout.shape()));
+        setTerminalCollection(horizontalNorthTerminals(this, SwitchgearLayout.terminals(hv), SwitchgearLayout.shape(hv)));
+    }
+
+    /** Whether this is the high-voltage section: draw-out breaker, no handle, a Cat6 jack. */
+    public boolean hv() {
+        return false;
     }
 
     @Override
@@ -61,9 +70,15 @@ public class SwitchgearBlock extends HorizontalElectricBlock implements IBE<Swit
         return WireAcceptance.electrical(wireStack);
     }
 
-    /** Only conduit lands on a section, and only on a knockout. */
+    /** Only conduit lands on a section, and only on a knockout; Cat6 on the HV section's jack. */
     @Override
     public InteractionResult onWire(BlockState state, UseOnContext context) {
+        if(hv())
+            return com.nolanbaker.pgmodernized.network.JackTerminals.onWire(this, SwitchgearLayout.JACK, state, context, this::onConduit);
+        return onConduit(state, context);
+    }
+
+    private InteractionResult onConduit(BlockState state, UseOnContext context) {
         var pos = context.getClickedPos();
         int terminal = terminalIndexAt(state, context.getClickLocation().subtract(pos.getX(), pos.getY(), pos.getZ()));
         boolean conduit = ConduitItem.isConduit(context.getItemInHand());

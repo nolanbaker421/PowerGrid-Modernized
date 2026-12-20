@@ -36,7 +36,9 @@ public final class SwitchgearLayout {
     public static final int PER_HUB = ConductorColors.COUNT;
     public static final int CONDUCTOR_BASE = HUB_BASE + HUB_COUNT;
     public static final int CTRL_BASE = CONDUCTOR_BASE + HUB_COUNT * PER_HUB;
-    public static final int TERMINAL_COUNT = CTRL_BASE + BreakerActuator.COUNT;
+    /** The HV section's Cat6 jack, in the door's lower right corner; a speck inside a plain section. */
+    public static final int JACK = CTRL_BASE + BreakerActuator.COUNT;
+    public static final int TERMINAL_COUNT = JACK + 1;
 
     /** Bus current the couplers carry before they burn. */
     public static final int BUS_AMPS = 2000;
@@ -50,6 +52,7 @@ public final class SwitchgearLayout {
     public static final AABB BREAKER = new AABB(4.5, 6, 0.5, 11.5, 10.5, 2);
     /** Create's "south location" of the rating value box, on the door. */
     public static final Vec3 VALUE_BOX = new Vec3(8, 12.5, 14);
+    public static final AABB JACK_BOX = new AABB(1, 12, 1, 3, 14, 2);
 
     private SwitchgearLayout() {}
 
@@ -120,10 +123,12 @@ public final class SwitchgearLayout {
         return left ? new AABB(15.75, y, 12, 16, y + 1, 13) : new AABB(0, y, 12, 0.25, y + 1, 13);
     }
 
-    public static VoxelShape shape() {
+    public static VoxelShape shape(boolean hv) {
         var shape = Shapes.or(box(BODY), box(BREAKER));
         for(int h = 0; h < HUB_COUNT; ++h)
             shape = Shapes.or(shape, box(hub(h)));
+        if(hv)
+            shape = Shapes.or(shape, box(JACK_BOX));
         return shape;
     }
 
@@ -131,8 +136,11 @@ public final class SwitchgearLayout {
         return Block.box(px.minX, px.minY, px.minZ, px.maxX, px.maxY, px.maxZ);
     }
 
-    public static TerminalBoundingBox[] terminals() {
+    public static TerminalBoundingBox[] terminals(boolean hv) {
         var terminals = new TerminalBoundingBox[TERMINAL_COUNT];
+        terminals[JACK] = hv
+                ? com.nolanbaker.pgmodernized.network.JackTerminals.jack("switchgear.jack", JACK_BOX.minX, JACK_BOX.minY, JACK_BOX.minZ, JACK_BOX.maxX, JACK_BOX.maxY, JACK_BOX.maxZ)
+                : terminal(Lang.builder().translate("switchgear.jack").component(), HIDDEN);
         for(int k = 0; k < 4; ++k)
             terminals[BUS_L1 + k] = terminal(busName(k), HIDDEN).withColor(phaseRgb(k));
         for(int k = 0; k < 3; ++k)

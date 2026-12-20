@@ -4,6 +4,25 @@ Every release of PowerGrid: Modernized, newest first. Versions follow the jar na
 `powergrid-modernized-mc1.21.1-<version>.jar`. The user guide in `docs/USER_GUIDE.md` describes
 each feature in full; this file says what changed and when.
 
+## 0.133.0 — 2026-12-20
+
+### Added
+- **HV Switchgear Section** (GitHub #12, item 5; roadmap phase 5b). A darker section for 2.4 to
+  10 kV class buses with a **draw-out breaker**: the 3-pole frame in the door is its trip unit,
+  it goes in racked out, an empty hand racks it in (charging the spring by hand) or out while
+  it is open, and only the coils, a computer or a PLC close and open it. A **Cat6 jack** low on
+  the door puts it on the controls network. HV sections join buses with HV sections only.
+  Computers gain `isRackedIn()`, `rackIn()`, `rackOut()`, the `racked_out` state and `hv`,
+  `racked` in `getInfo()`.
+- **PLC `Q<n>` breaker tags.** A controls cabinet lists every switchgear section on its network
+  in position order: `Q1`/`Q1.CLOSED`, `.OPEN`, `.TRIPPED`, `.CHARGED`, `.RACKED`, `.LOCKED`,
+  `.A`, `.RATING` to read, `.CLOSE`, `.OPEN`, `.RACK` to write.
+  Needs testing: a frame installs racked out and the poles carry nothing until racked in; rack
+  in, close from a controls cabinet's `Q1.CLOSE` rung and open with `Q1.OPEN`; a racked-in
+  breaker refuses to pull; Cat6 lands on the door jack and the cabinet's tag list shows `Q1`;
+  an HV section beside a plain one does not share its bus; the drawn-out breaker sits back in
+  the door; CC `rackIn()` on a closed breaker returns false.
+
 ## 0.132.0 — 2026-12-20
 
 ### Added

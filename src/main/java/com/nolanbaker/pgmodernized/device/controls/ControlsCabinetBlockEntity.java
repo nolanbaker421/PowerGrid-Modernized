@@ -255,6 +255,8 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
     private List<BlockPos> ports = new ArrayList<>();
     /** Fire alarm panels found over the Cat6, by position; the first loaded one answers the FA tags. */
     private List<BlockPos> firePanels = new ArrayList<>();
+    /** Switchgear sections found over the Cat6, in position order: Q1, Q2.. for the PLC. */
+    private List<BlockPos> breakers = new ArrayList<>();
     private boolean[] drivesHertz = new boolean[0];
     // The PLC: its program, the compiled form, what it told the VFD modules, and the devices it can see.
     private PlcGraph graph = new PlcGraph();
@@ -1994,6 +1996,76 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         return list;
     }
 
+    /** The switchgear sections found over the Cat6 that are loaded right now, in Q order. */
+    public List<com.nolanbaker.pgmodernized.device.breaker.SwitchgearBlockEntity> breakerEntities() {
+        var list = new ArrayList<com.nolanbaker.pgmodernized.device.breaker.SwitchgearBlockEntity>(breakers.size());
+        if(level == null)
+            return list;
+        for(var at : breakers)
+            if(level.isLoaded(at) && level.getBlockEntity(at) instanceof com.nolanbaker.pgmodernized.device.breaker.SwitchgearBlockEntity section)
+                list.add(section);
+        return list;
+    }
+
+    /** Section Q{@code number} on the network, counted from 1 in position order, or null. */
+    @Nullable
+    public com.nolanbaker.pgmodernized.device.breaker.SwitchgearBlockEntity breakerNumber(int number) {
+        if(level == null || number < 1 || number > breakers.size())
+            return null;
+        var at = breakers.get(number - 1);
+        return level.isLoaded(at) && level.getBlockEntity(at) instanceof com.nolanbaker.pgmodernized.device.breaker.SwitchgearBlockEntity section ? section : null;
+    }
+
+    /** The Q tags: Q3 or Q3.CLOSED, Q3.OPEN, Q3.TRIPPED, Q3.CHARGED, Q3.RACKED, Q3.LOCKED, Q3.A, Q3.RATING. */
+    private double readBreakerTag(String name) {
+        int dot = name.indexOf('.');
+        com.nolanbaker.pgmodernized.device.breaker.SwitchgearBlockEntity section;
+        try {
+            section = breakerNumber(Integer.parseInt(name.substring(1, dot < 0 ? name.length() : dot)));
+        } catch(NumberFormatException e) {
+            return Double.NaN;
+        }
+        if(section == null)
+            return Double.NaN;
+        var breaker = section.breaker();
+        var what = dot < 0 ? "" : name.substring(dot + 1);
+        return switch(what) {
+            case "", "CLOSED" -> breaker.closed() ? 1 : 0;
+            case "OPEN" -> breaker.closed() ? 0 : 1;
+            case "TRIPPED" -> breaker.state() == com.nolanbaker.pgmodernized.device.breaker.BreakerState.TRIPPED ? 1 : 0;
+            case "CHARGED" -> section.actuator().charged() ? 1 : 0;
+            case "RACKED" -> section.rackedIn() ? 1 : 0;
+            case "LOCKED" -> breaker.locked() ? 1 : 0;
+            case "A", "CURRENT" -> breaker.current();
+            case "RATING" -> breaker.isBreaker() ? breaker.rating() : 0;
+            case "INSTALLED" -> breaker.isBreaker() ? 1 : 0;
+            default -> Double.NaN;
+        };
+    }
+
+    /** Writable Q tags: Q3.CLOSE and Q3.OPEN pulse the coils on a nonzero value; Q3.RACK racks in on 1 and out on 0. */
+    private boolean writeBreakerTag(String name, double value) {
+        int dot = name.indexOf('.');
+        if(dot < 2)
+            return false;
+        com.nolanbaker.pgmodernized.device.breaker.SwitchgearBlockEntity section;
+        try {
+            section = breakerNumber(Integer.parseInt(name.substring(1, dot)));
+        } catch(NumberFormatException e) {
+            return false;
+        }
+        if(section == null)
+            return false;
+        boolean probe = Double.isNaN(value);
+        switch(name.substring(dot + 1)) {
+            case "CLOSE" -> { if(!probe && value != 0) section.commandClose(); }
+            case "OPEN" -> { if(!probe && value != 0) section.commandOpen(); }
+            case "RACK" -> { if(!probe) section.rack(value != 0, null); }
+            default -> { return false; }
+        }
+        return true;
+    }
+
     @Nullable
     public StationBlockEntity stationNumber(int number) {
         for(var station : stationEntities())
@@ -2477,6 +2549,8 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
                     return Double.NaN;
                 }
             }
+            if(name.startsWith("Q") && name.length() > 1 && Character.isDigit(name.charAt(1)))
+                return readBreakerTag(name);
             if(name.startsWith("V")) {
                 int dot = name.indexOf('.');
                 if(dot < 2)
@@ -2545,6 +2619,8 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
                     analogOut[i] = (float) value;
                 return true;
             }
+            if(name.startsWith("Q") && name.length() > 1 && Character.isDigit(name.charAt(1)))
+                return writeBreakerTag(name, value);
             if(name.startsWith("V")) {
                 int dot = name.indexOf('.');
                 if(dot < 2)
@@ -3656,6 +3732,9 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         var foundPorts = DriveLink.discoverAll(level, jack, RedstonePortBlockEntity.class);
         if(!foundPorts.equals(ports))
             ports = foundPorts;
+        var foundBreakers = DriveLink.discoverAll(level, jack, com.nolanbaker.pgmodernized.device.breaker.SwitchgearBlockEntity.class);
+        if(!foundBreakers.equals(breakers))
+            breakers = foundBreakers;
         var foundPanels = DriveLink.discoverAll(level, jack, com.nolanbaker.pgmodernized.conduit.fire.FireAlarmPanelBlockEntity.class);
         if(!foundPanels.equals(firePanels))
             firePanels = foundPanels;

@@ -16,16 +16,34 @@ public class SwitchgearPeripheral implements IPeripheral {
         this.section = section;
     }
 
-    /** {state, closed, tripped, locked, current, rating, label, lineup, charged, trip, closeVolts, openVolts, motorVolts, remote}. */
+    /** {state, closed, tripped, locked, current, rating, label, lineup, hv, racked, charged, trip, closeVolts, openVolts, motorVolts, remote}. */
     @LuaFunction
     public Map<String, Object> getInfo() {
         return section.describe();
     }
 
-    /** on, off, tripped, blank, or empty. */
+    /** on, off, tripped, racked_out, blank, or empty. */
     @LuaFunction
     public String getState() {
         return section.stateName();
+    }
+
+    /** Whether the breaker's poles reach the bus: always on a plain section, once racked in on an HV one. */
+    @LuaFunction
+    public boolean isRackedIn() {
+        return section.rackedIn();
+    }
+
+    /** HV only: racks an open breaker onto the bus. True when it moved. */
+    @LuaFunction(mainThread = true)
+    public boolean rackIn() {
+        return section.rack(true, null);
+    }
+
+    /** HV only: draws an open breaker out of the bus. True when it moved. */
+    @LuaFunction(mainThread = true)
+    public boolean rackOut() {
+        return section.rack(false, null);
     }
 
     @LuaFunction

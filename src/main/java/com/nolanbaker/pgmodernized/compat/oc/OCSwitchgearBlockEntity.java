@@ -66,7 +66,22 @@ public class OCSwitchgearBlockEntity extends SwitchgearBlockEntity implements En
         return result(describe());
     }
 
-    @Callback(direct = true, doc = "function():string -- on, off, tripped, blank, or empty.")
+    @Callback(direct = true, doc = "function():boolean -- Whether the breaker's poles reach the bus: always on a plain section, once racked in on an HV one.")
+    public Object[] isRackedIn(Context context, Arguments args) {
+        return result(rackedIn());
+    }
+
+    @Callback(doc = "function():boolean -- HV only: racks an open breaker onto the bus. True when it moved.")
+    public Object[] rackIn(Context context, Arguments args) {
+        return result(rack(true, null));
+    }
+
+    @Callback(doc = "function():boolean -- HV only: draws an open breaker out of the bus. True when it moved.")
+    public Object[] rackOut(Context context, Arguments args) {
+        return result(rack(false, null));
+    }
+
+    @Callback(direct = true, doc = "function():string -- on, off, tripped, racked_out, blank, or empty.")
     public Object[] getState(Context context, Arguments args) {
         return result(stateName());
     }

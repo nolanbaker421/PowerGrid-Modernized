@@ -278,6 +278,19 @@ public class ModBlocks {
                 .build()
             .register();
 
+    /** A high-voltage section: draw-out breaker, coils only, a Cat6 jack. */
+    public static final BlockEntry<com.nolanbaker.pgmodernized.device.breaker.HvSwitchgearBlock> HV_SWITCHGEAR =
+            REGISTRATE.block("hv_switchgear", com.nolanbaker.pgmodernized.device.breaker.HvSwitchgearBlock::new)
+            .blockstate(NonNullBiConsumer.noop())
+            .initialProperties(SharedProperties::softMetal)
+            .properties(p -> p.noOcclusion())
+            .transform(pickaxeOnly())
+            .lang("HV Switchgear Section")
+            .item()
+                .model(NonNullBiConsumer.noop())
+                .build()
+            .register();
+
     /** Controls cabinet: a DIN rail of modules inside, buttons and lights on the door, one jack on the network. */
     public static final BlockEntry<ControlsExtensionBlock> CONTROLS_EXTENSION = REGISTRATE.block("controls_extension", ControlsExtensionBlock::new)
             .blockstate(NonNullBiConsumer.noop())

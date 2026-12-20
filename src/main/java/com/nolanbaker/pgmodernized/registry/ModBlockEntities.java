@@ -115,7 +115,7 @@ public class ModBlockEntities {
 
     public static final BlockEntityEntry<SwitchgearBlockEntity> SWITCHGEAR =
             REGISTRATE.blockEntity("switchgear", ComputerBlockEntityFactories.switchgear())
-                    .validBlock(ModBlocks.SWITCHGEAR)
+                    .validBlocks(ModBlocks.SWITCHGEAR, ModBlocks.HV_SWITCHGEAR)
                     .renderer(() -> SwitchgearRenderer::new)
                     .register();
 

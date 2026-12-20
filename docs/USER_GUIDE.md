@@ -732,6 +732,29 @@ label, lineup, charged, trip, coil volts), `getState()`, `isClosed()`, `isTrippe
 `getTripMode()`, and `close()` and `open()`, which act like the coils and return whether the
 breaker moved.
 
+**HV Switchgear Section.** The same section for a 2.4 to 10 kV class bus, in a darker cabinet
+with a red class band: the breaker is a **draw-out** unit with no handle, and the 3-pole frame
+you put in the door is its **trip unit**, so its rating and curve are set exactly as on a
+section. What changes:
+
+- A frame goes in **racked out**, in the test position, with its poles off the bus. An empty
+  hand on the breaker face **racks it in** (and charges the closing spring by hand) or racks it
+  out again; only an open breaker moves, and a racked-in breaker cannot be pulled.
+- Nothing closes or opens it by hand: the close and trip coils above, a computer's `close()`
+  and `open()`, or a PLC do. The computer methods gain `isRackedIn()`, `rackIn()` and
+  `rackOut()`, `getState()` says `racked_out` while it is drawn out, and `getInfo()` carries
+  `hv` and `racked`.
+- A **Cat6 jack** low on the door puts the section on the controls network. A controls cabinet
+  on the same network sees every switchgear section, plain or HV, as PLC tags `Q1`, `Q2`.. in
+  position order (the PLC editor's tag list shows which is which): `Q1` or `Q1.CLOSED`,
+  `Q1.OPEN`, `Q1.TRIPPED`, `Q1.CHARGED`, `Q1.RACKED`, `Q1.LOCKED`, `Q1.A`, `Q1.RATING` to
+  read, and `Q1.CLOSE`, `Q1.OPEN` (a pulse on the coils) and `Q1.RACK` (1 in, 0 out) to write.
+  A plain section reaches the network through an HV section's jack only if a Cat6 runs to it
+  from a network switch; it has no jack of its own.
+- HV sections join buses with HV sections only; a plain section beside one stays separate.
+  Bus duct and the Switchgear Cell join an HV row as they do a plain one.
+- Recipe: a Switchgear Section between bus bars, iron plates and a network jack.
+
 ### Bus duct
 
 Bus duct carries L1, L2, L3 and a neutral through a steel housing from block to block, 2000 A,
@@ -2429,7 +2452,8 @@ the door off again once its cells are empty.
   program memory written so far: `C`, `N`, `T` and `S` names with their values. Then the controls
   network: every station with the `B<station>.<cell>` tag of each door device, every
   redstone port with its `RS<n>` and `RI<n>`, the fire alarm panel with `FA`, its zones and
-  every addressed device, each drive with the VFD module that runs it and that module's
+  every addressed device, every switchgear section with its `Q<n>` tags (HV sections have the
+  jack), each drive with the VFD module that runs it and that module's
   `V<slot>.…` tags, and the HMIs. Every tag shows its live value, refreshed each second, and
   whether the program may write it; click a tag and a Tag block set to it lands on the canvas,
   right-click a writable one for a Set tag block. Then the computer devices on the PC jack, the
