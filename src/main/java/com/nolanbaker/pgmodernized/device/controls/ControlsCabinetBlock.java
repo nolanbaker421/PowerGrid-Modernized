@@ -350,17 +350,26 @@ public class ControlsCabinetBlock extends HorizontalElectricBlock implements IBE
         return slot < 0 ? -1 : section * RAIL + slot;
     }
 
-    /** The door cell under a hit on the head or on one of its extensions, numbered on from the head's six, or -1. */
-    public static int cellOf(BlockState headState, BlockPos headPos, BlockHitResult hit) {
+    /** The door cell under a hit on the head or on one of its extensions: whichever device the cabinet has laid out there, or -1. */
+    public static int cellOf(ControlsCabinetBlockEntity cabinet, BlockState headState, BlockPos headPos, BlockHitResult hit) {
+        var p = doorPoint(headState, headPos, hit);
+        return p == null ? -1 : cabinet.cellAt(p.x, p.y);
+    }
+
+    /** Where a hit lands on the door, in 16ths of the north frame with the extensions' rows below y = 1, or null off the door. */
+    @Nullable
+    public static Vec3 doorPoint(BlockState headState, BlockPos headPos, BlockHitResult hit) {
         if(hit.getDirection() != facing(headState))
-            return -1;
+            return null;
         var clicked = hit.getBlockPos();
         int section = headPos.getY() - clicked.getY();
         if(section < 0 || section > MAX_EXT)
-            return -1;
+            return null;
         var local = hit.getLocation().subtract(clicked.getX(), clicked.getY(), clicked.getZ());
-        int cell = cellAt(headState, local);
-        return cell < 0 ? -1 : section * CELLS + cell;
+        var p = toNorthFrame(headState, local);
+        if(p.z > DOOR_Z + 0.6 || p.x < 2 || p.x > 14)
+            return null;
+        return new Vec3(p.x, p.y - 16 * section, p.z);
     }
 
     /** An item used on the head or an extension; {@code pos} is always the head's. */
@@ -385,7 +394,7 @@ public class ControlsCabinetBlock extends HorizontalElectricBlock implements IBE
             return ItemInteractionResult.sidedSuccess(level.isClientSide);
         }
         if(stack.is(ModItems.CONTROL_KEY.get())) {
-            int cell = inside ? -1 : cellOf(state, pos, hit);
+            int cell = inside ? -1 : cellOf(cabinet, state, pos, hit);
             if(cell < 0 || cabinet.device(cell) != PanelDevice.KEY)
                 return ItemInteractionResult.SKIP_DEFAULT_BLOCK_INTERACTION;
             if(!level.isClientSide)
@@ -394,13 +403,13 @@ public class ControlsCabinetBlock extends HorizontalElectricBlock implements IBE
         }
         var device = PanelDevice.DeviceItem.of(stack);
         if(device != null) {
-            int cell = inside ? -1 : cellOf(state, pos, hit);
-            if(cell < 0) {
+            var at = inside ? null : doorPoint(state, pos, hit);
+            if(at == null) {
                 if(!level.isClientSide && front)
                     player.displayClientMessage(Lang.builder().translate(cabinet.hasCover() ? "message.controls.door_open" : "message.controls.needs_door").style(ChatFormatting.RED).component(), true);
                 return ItemInteractionResult.FAIL;
             }
-            if(!level.isClientSide && cabinet.installDevice(cell, device, player) && !player.isCreative())
+            if(!level.isClientSide && cabinet.installDeviceAt(device, at.x, at.y, player) && !player.isCreative())
                 stack.shrink(1);
             return ItemInteractionResult.sidedSuccess(level.isClientSide);
         }
@@ -430,7 +439,7 @@ public class ControlsCabinetBlock extends HorizontalElectricBlock implements IBE
                     else
                         cabinet.removeLastModule(player);
                 } else {
-                    int cell = cellOf(state, pos, hit);
+                    int cell = cellOf(cabinet, state, pos, hit);
                     if(player.isShiftKeyDown() || cell < 0)
                         cabinet.removeLastModule(player);
                     else
@@ -465,7 +474,7 @@ public class ControlsCabinetBlock extends HorizontalElectricBlock implements IBE
                 ClientHooks.openControls(pos);
             return InteractionResult.SUCCESS;
         }
-        int cell = cabinet != null && cabinet.coverClosed() ? cellOf(state, pos, hit) : -1;
+        int cell = cabinet != null && cabinet.coverClosed() ? cellOf(cabinet, state, pos, hit) : -1;
         if(cell >= 0 && cabinet.device(cell) != null && cabinet.device(cell).isInput()) {
             var device = cabinet.device(cell);
             if(device.isDraggable()) {
@@ -491,7 +500,7 @@ public class ControlsCabinetBlock extends HorizontalElectricBlock implements IBE
         var pos = context.getClickedPos();
         if(player != null && context.getLevel().getBlockEntity(pos) instanceof ControlsCabinetBlockEntity cabinet && cabinet.coverClosed()) {
             var hit = new BlockHitResult(context.getClickLocation(), context.getClickedFace(), pos, context.isInside());
-            int cell = cellOf(state, pos, hit);
+            int cell = cellOf(cabinet, state, pos, hit);
             if(cell >= 0 && cabinet.device(cell) != null && cabinet.device(cell).isConfigurable()) {
                 if(!context.getLevel().isClientSide)
                     cabinet.configure(cell, player, player.isShiftKeyDown());

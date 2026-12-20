@@ -4,6 +4,22 @@ Every release of PowerGrid: Modernized, newest first. Versions follow the jar na
 `powergrid-modernized-mc1.21.1-<version>.jar`. The user guide in `docs/USER_GUIDE.md` describes
 each feature in full; this file says what changed and when.
 
+## 0.131.0 — 2026-12-20
+
+### Added
+- **Free door layout and mimic lines** (GitHub #12, item 3; roadmap phase 3b). A device now
+  mounts wherever the door is clicked, in the lowest free cell number so its `D` tag is
+  unchanged, and the new **Mimic Marker** item (a dye, a nugget and paper) lays the door out:
+  click a device to pick it up and click where it goes; click two empty spots to draw a line
+  between them in the marker's colour (right-click in the air cycles eight colours); sneak-click
+  a line to rub it out or to put down what was picked up. Lines run anywhere on the door, across
+  extension sections, up to 96 a cabinet. Doors laid out before this keep their devices where
+  they were.
+  Needs testing: a new device lands where clicked and takes the lowest free number; moving a
+  device with the marker and clicking it afterwards still works it; a line drawn, in another
+  colour, and rubbed out; lines on a cabinet with extensions below; an old cabinet's devices
+  stay on their grid after the update; the marker on the door with the door open does nothing.
+
 ## 0.130.0 — 2026-12-20
 
 ### Added

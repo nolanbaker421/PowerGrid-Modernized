@@ -71,11 +71,10 @@ mirror where it makes sense:
 | Clock | reads world time | Face only |
 
 Mimic diagrams want a **free-layout door**: cells today are fixed positions in a row. The door
-becomes a canvas (a grid of 2-pixel steps) where devices are placed where you click and lines and
-shapes are drawn between them; cells keep their numbers so tags do not change. The HMI editor
-gets the same line and shape tools (requested in the same item). This is the big piece of the
-plan: it changes `CabinetLayout` (device positions), the door renderer, the door click
-mapping and the cabinet settings screen.
+becomes a canvas (a grid of half-pixel steps) where devices are placed where you click and lines
+are drawn between them; cells keep their numbers so tags do not change. Done in 0.131 with the
+Mimic Marker item, in-world rather than in a screen. The HMI editor's line and shape tools are
+still to come.
 
 - Order: devices that fit the present fixed cells first (rotary and key switches, hooter,
   gauges, clock), then the free-layout door with lines and shapes, then sliders and knobs on it.

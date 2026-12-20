@@ -423,6 +423,8 @@ public class ModItems {
     public static final ItemEntry<Item> CONTROLS_CABINET_DOOR;
     /** Turns a door's key switches. */
     public static final ItemEntry<Item> CONTROL_KEY;
+    /** Moves door devices and draws mimic lines. */
+    public static final ItemEntry<com.nolanbaker.pgmodernized.device.controls.MimicMarkerItem> MIMIC_MARKER;
     public static final Map<PanelDevice, ItemEntry<PanelDevice.DeviceItem>> PANEL_DEVICES;
 
     /** THHN building wire per gauge. Wire stats in wire_types/wire_<gauge>.json. */
@@ -513,6 +515,11 @@ public class ModItems {
         CONTROL_KEY = REGISTRATE.item("control_key", Item::new)
                 .model(NonNullBiConsumer.noop())
                 .lang("Control Key")
+                .register();
+        MIMIC_MARKER = REGISTRATE.item("mimic_marker", com.nolanbaker.pgmodernized.device.controls.MimicMarkerItem::new)
+                .properties(p -> p.stacksTo(1))
+                .model(NonNullBiConsumer.noop())
+                .lang("Mimic Marker")
                 .register();
         var devices = new EnumMap<PanelDevice, ItemEntry<PanelDevice.DeviceItem>>(PanelDevice.class);
         String[] deviceNames = {"E-Stop Button", "Toggle Button", "Momentary Button", "Selector Switch", "Pilot Light", "Number Display", "Speed Dial", "Up Button", "Down Button", "Buzzer",

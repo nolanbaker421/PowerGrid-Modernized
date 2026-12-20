@@ -136,13 +136,22 @@ public class ControlsCabinetRenderer extends SafeBlockEntityRenderer<ControlsCab
         DeviceDraw.box(ms, buffer, light, 2.8, 7.6, DOOR - 0.5, 3.4, 8.4, DOOR, HANDLE);
         if(!be.cabinetLabel().isEmpty())
             DeviceDraw.nameplate(ms, buffer, light, be.cabinetLabel(), 7.5, 15.0, 10, DOOR);
+        for(int i = 0; i < be.mimicCount(); ++i) {
+            var l = be.mimicLine(i);
+            DeviceDraw.line(ms, buffer, light, l[0], l[1], l[2], l[3], DOOR - 0.1, 0.35, be.mimicColor(i));
+        }
+        var start = be.lineStart();
+        if(start != null)
+            DeviceDraw.box(ms, buffer, light, start[0] - 0.3, start[1] - 0.3, DOOR - 0.2, start[0] + 0.3, start[1] + 0.3, DOOR, 0xF0B020);
         for(int cell = 0; cell < be.cells(); ++cell) {
             var device = be.device(cell);
             if(device == null)
                 continue;
-            var c = ControlsCabinetBlock.cellCenter(cell % CELLS);
+            double x = be.cellX(cell), y = be.cellY(cell);
+            if(cell == be.movingCell())
+                DeviceDraw.frame(ms, buffer, light, x - 1.7, y - 1.7, x + 1.7, y + 1.7, DOOR - 0.15, 0.2, 0xF0B020);
             DeviceDraw.device(ms, buffer, light, device, be.deviceState(cell), be.configOf(cell), be.colorOf(cell), be.isPowered(), be.backlitState(cell), be.labelOf(cell),
-                    ControlsCabinetBlock.CELL_W, c.x, c.y - 16 * (cell / CELLS), DOOR);
+                    ControlsCabinetBlock.CELL_W, x, y, DOOR);
         }
         ms.popPose();
     }

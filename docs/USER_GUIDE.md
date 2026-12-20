@@ -2218,6 +2218,14 @@ the door off again once its cells are empty.
   **colour** from the pilot light's five, which colours a button's cap or a toggle's rocker. A
   button can be **backlit**: pick an output channel on its second row and its cap glows while that
   output is on, dims while it is off, so a start button can show the machine running.
+- **Laying out the door.** A device goes in wherever you click on the door, not into a fixed
+  cell; it keeps the lowest free cell number (`D1`..) for its tags. The **Mimic Marker** moves
+  devices and draws mimic diagrams: click a device to pick it up (it gets an amber frame) and
+  click where it should go; click two empty spots to draw a **line** between them in the
+  marker's colour (right-click in the air to cycle white, black, red, green, blue, yellow, orange
+  and grey); sneak-click a line to rub it out, or to put down whatever you picked up. Lines go
+  anywhere on the door, across extension sections too, so a single-line diagram of the plant can
+  run between the switches and lights that stand for its parts.
 - **Working the devices.** Buttons click. The dial, slider, knob, selector and rotary switch are
   **held and dragged**: hold the use key on one and move the crosshair across the door (up and
   down for the slider) and it follows, half a block of travel for the whole range; let go and it

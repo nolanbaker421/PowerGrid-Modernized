@@ -143,6 +143,14 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
     private final int[] dial = new int[MAX_CELLS];
     /** A device's setting: a rotary switch's positions (bits 0-3) and spring return (bit 4), a hooter's tone, a gauge's full scale. */
     private final int[] config = new int[MAX_CELLS];
+    /** Where each cell's device sits on the door, in half-16ths of the north frame; y runs down into the extensions. */
+    private final int[] cellX = new int[MAX_CELLS], cellY = new int[MAX_CELLS];
+    /** Mimic lines on the door: x1, y1, x2, y2 in half-16ths and a colour index, five ints a line. */
+    private int[] mimic = new int[0];
+    /** The marker's work in progress: a device picked up, or the first end of a line (NaN for none). */
+    private int movingCell = -1;
+    private double lineX = Double.NaN, lineY = Double.NaN;
+    public static final int MAX_MIMIC = 96;
     private final boolean[] outputs = new boolean[MAX_RAIL * CHANNELS];
     private final boolean[] relays = new boolean[MAX_RAIL * RELAY_CHANNELS];
     private final boolean[] inputs = new boolean[MAX_RAIL * CHANNELS];
@@ -923,6 +931,200 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
 
     public int configOf(int cell) {
         return cell >= 0 && cell < MAX_CELLS ? config[cell] : 0;
+    }
+
+    // ---- the door's layout ----
+
+    /** The grid spot a cell had before doors were free: three columns by two rows a section. */
+    public static net.minecraft.world.phys.Vec3 defaultCellPos(int cell) {
+        var c = ControlsCabinetBlock.cellCenter(cell % ControlsCabinetBlock.CELLS);
+        return new net.minecraft.world.phys.Vec3(c.x, c.y - 16 * (cell / ControlsCabinetBlock.CELLS), c.z);
+    }
+
+    /** A device's centre on the door, 16ths of the north frame; the extensions' cells have y below 1. */
+    public double cellX(int cell) {
+        return cellX[cell] / 2.0;
+    }
+
+    public double cellY(int cell) {
+        return cellY[cell] / 2.0;
+    }
+
+    /** The door's inner bounds for a device centre: inside the frame, with room for the device. */
+    private double clampX(double x) {
+        return Math.max(2 + 1.6, Math.min(14 - 1.6, x));
+    }
+
+    private double clampY(double y) {
+        double bottom = 1 - 16 * (sections - 1);
+        return Math.max(bottom + 1.8, Math.min(15 - 1.6, y));
+    }
+
+    private static int half(double v) {
+        return (int) Math.round(v * 2);
+    }
+
+    /** The cell whose device is under a point on the door, or -1: the nearest within a cell's reach. */
+    public int cellAt(double x, double y) {
+        int best = -1;
+        double bestD = Double.MAX_VALUE;
+        for(int cell = 0; cell < cells(); ++cell) {
+            if(panel[cell] == null)
+                continue;
+            double dx = Math.abs(cellX(cell) - x), dy = Math.abs(cellY(cell) - y);
+            if(dx > ControlsCabinetBlock.CELL_W / 2 || dy > ControlsCabinetBlock.CELL_W / 2)
+                continue;
+            double d = dx * dx + dy * dy;
+            if(d < bestD) {
+                bestD = d;
+                best = cell;
+            }
+        }
+        return best;
+    }
+
+    /** The first empty cell of the door as built, or -1. */
+    public int freeCell() {
+        for(int cell = 0; cell < cells(); ++cell)
+            if(panel[cell] == null)
+                return cell;
+        return -1;
+    }
+
+    /** Server side: a device goes in where the door was clicked, in the first free cell. */
+    public boolean installDeviceAt(PanelDevice device, double x, double y, Player player) {
+        if(cellAt(x, y) >= 0) {
+            player.displayClientMessage(Lang.builder().translate("message.controls.cell_used").style(ChatFormatting.RED).component(), true);
+            return false;
+        }
+        int cell = freeCell();
+        if(cell < 0) {
+            player.displayClientMessage(Lang.builder().translate("message.controls.door_full", cells()).style(ChatFormatting.RED).component(), true);
+            return false;
+        }
+        cellX[cell] = half(clampX(x));
+        cellY[cell] = half(clampY(y));
+        return installDevice(cell, device, player);
+    }
+
+    public int movingCell() {
+        return movingCell;
+    }
+
+    /** The first end of a mimic line being drawn, or null. */
+    public double @Nullable [] lineStart() {
+        return Double.isNaN(lineX) ? null : new double[] {lineX, lineY};
+    }
+
+    /** Mimic lines as drawn: x1, y1, x2, y2 (16ths) and the colour, per line. */
+    public int mimicCount() {
+        return mimic.length / 5;
+    }
+
+    public double[] mimicLine(int i) {
+        return new double[] {mimic[i * 5] / 2.0, mimic[i * 5 + 1] / 2.0, mimic[i * 5 + 2] / 2.0, mimic[i * 5 + 3] / 2.0};
+    }
+
+    public int mimicColor(int i) {
+        return MimicMarkerItem.COLORS[Math.floorMod(mimic[i * 5 + 4], MimicMarkerItem.COLORS.length)];
+    }
+
+    /**
+     * Server side: the marker on the door at a point. Sneaking rubs out: the work in progress
+     * first, else the nearest line within a pixel. Otherwise a picked-up device is put down here;
+     * a device under the point is picked up; else this is one end of a line, the second click the
+     * other.
+     */
+    public void mimicClick(double x, double y, boolean sneaking, int color, Player player) {
+        if(level == null)
+            return;
+        if(sneaking) {
+            if(movingCell >= 0 || !Double.isNaN(lineX)) {
+                movingCell = -1;
+                lineX = lineY = Double.NaN;
+                player.displayClientMessage(Lang.builder().translate("message.mimic.cancelled").style(ChatFormatting.GRAY).component(), true);
+            } else {
+                int line = nearestLine(x, y, 1.0);
+                if(line < 0) {
+                    player.displayClientMessage(Lang.builder().translate("message.mimic.nothing_here").style(ChatFormatting.RED).component(), true);
+                    return;
+                }
+                var next = new int[mimic.length - 5];
+                System.arraycopy(mimic, 0, next, 0, line * 5);
+                System.arraycopy(mimic, line * 5 + 5, next, line * 5, mimic.length - line * 5 - 5);
+                mimic = next;
+                level.playSound(null, worldPosition, SoundEvents.ITEM_FRAME_REMOVE_ITEM, SoundSource.BLOCKS, 0.5f, 1.4f);
+            }
+            notifyUpdate();
+            return;
+        }
+        if(movingCell >= 0) {
+            if(movingCell < MAX_CELLS && panel[movingCell] != null) {
+                cellX[movingCell] = half(clampX(x));
+                cellY[movingCell] = half(clampY(y));
+                level.playSound(null, worldPosition, SoundEvents.ITEM_FRAME_PLACE, SoundSource.BLOCKS, 0.6f, 1.2f);
+                player.displayClientMessage(Lang.builder().translate("message.mimic.placed", movingCell + 1).style(ChatFormatting.GRAY).component(), true);
+            }
+            movingCell = -1;
+            notifyUpdate();
+            return;
+        }
+        int cell = cellAt(x, y);
+        if(cell >= 0) {
+            movingCell = cell;
+            lineX = lineY = Double.NaN;
+            level.playSound(null, worldPosition, SoundEvents.ITEM_FRAME_ROTATE_ITEM, SoundSource.BLOCKS, 0.6f, 1.0f);
+            player.displayClientMessage(Lang.builder().translate("message.mimic.picked", cell + 1).style(ChatFormatting.GRAY).component(), true);
+            notifyUpdate();
+            return;
+        }
+        double cx = Math.max(2.2, Math.min(13.8, x)), cy = Math.max(1 - 16 * (sections - 1) + 0.2, Math.min(14.8, y));
+        if(Double.isNaN(lineX)) {
+            lineX = cx;
+            lineY = cy;
+            level.playSound(null, worldPosition, SoundEvents.ITEM_FRAME_ADD_ITEM, SoundSource.BLOCKS, 0.4f, 1.6f);
+            player.displayClientMessage(Lang.builder().translate("message.mimic.line_start").style(ChatFormatting.GRAY).component(), true);
+            notifyUpdate();
+            return;
+        }
+        if(mimicCount() >= MAX_MIMIC) {
+            player.displayClientMessage(Lang.builder().translate("message.mimic.full", MAX_MIMIC).style(ChatFormatting.RED).component(), true);
+            return;
+        }
+        if(Math.abs(cx - lineX) < 0.4 && Math.abs(cy - lineY) < 0.4) {
+            lineX = lineY = Double.NaN;
+            notifyUpdate();
+            return;
+        }
+        var next = java.util.Arrays.copyOf(mimic, mimic.length + 5);
+        next[mimic.length] = half(lineX);
+        next[mimic.length + 1] = half(lineY);
+        next[mimic.length + 2] = half(cx);
+        next[mimic.length + 3] = half(cy);
+        next[mimic.length + 4] = color;
+        mimic = next;
+        lineX = lineY = Double.NaN;
+        level.playSound(null, worldPosition, SoundEvents.ITEM_FRAME_ADD_ITEM, SoundSource.BLOCKS, 0.6f, 1.2f);
+        notifyUpdate();
+    }
+
+    /** The line nearest a point, within {@code reach} 16ths of its segment, or -1. */
+    private int nearestLine(double x, double y, double reach) {
+        int best = -1;
+        double bestD = reach;
+        for(int i = 0; i < mimicCount(); ++i) {
+            var l = mimicLine(i);
+            double dx = l[2] - l[0], dy = l[3] - l[1];
+            double len2 = dx * dx + dy * dy;
+            double t = len2 == 0 ? 0 : Math.max(0, Math.min(1, ((x - l[0]) * dx + (y - l[1]) * dy) / len2));
+            double px = l[0] + t * dx - x, py = l[1] + t * dy - y;
+            double d = Math.sqrt(px * px + py * py);
+            if(d < bestD) {
+                bestD = d;
+                best = i;
+            }
+        }
+        return best;
     }
 
     /** Server side: a wrench on a device cycles its setting. False for a device with none. */
@@ -2932,6 +3134,11 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         color[cell] = 0;
         labels[cell] = "";
         backlight[cell] = hasLamp(device) ? MANUAL : -1;
+        if(cellX[cell] == 0 && cellY[cell] == 0) {
+            var at = defaultCellPos(cell);
+            cellX[cell] = half(at.x);
+            cellY[cell] = half(at.y);
+        }
         latched[cell] = false;
         selector[cell] = device == PanelDevice.ROTARY ? 0 : 1;
         pulse[cell] = 0;
@@ -3116,6 +3323,10 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         drop(ModItems.PANEL_DEVICES.get(panel[cell]).asStack());
         boolean manual = wire[cell] == MANUAL || backlight[cell] == MANUAL;
         panel[cell] = null;
+        cellX[cell] = 0;
+        cellY[cell] = 0;
+        if(movingCell == cell)
+            movingCell = -1;
         if(manual)
             rebuildCircuit();
         labels[cell] = "";
@@ -3544,6 +3755,16 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         tag.putIntArray("Display", display);
         tag.putIntArray("Dial", dial);
         tag.putIntArray("Config", config);
+        tag.putIntArray("PosX", cellX);
+        tag.putIntArray("PosY", cellY);
+        tag.putIntArray("Mimic", mimic);
+        if(clientPacket) {
+            tag.putInt("Moving", movingCell);
+            if(!Double.isNaN(lineX)) {
+                tag.putDouble("LineX", lineX);
+                tag.putDouble("LineY", lineY);
+            }
+        }
         tag.putByteArray("Outputs", bytes(outputs));
         tag.putByteArray("Relays", bytes(relays));
         tag.putLongArray("VfdTarget", targets);
@@ -3626,6 +3847,27 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         fill(display, tag.getIntArray("Display"), 0);
         fill(dial, tag.getIntArray("Dial"), 0);
         fill(config, tag.getIntArray("Config"), 0);
+        fill(cellX, tag.getIntArray("PosX"), 0);
+        fill(cellY, tag.getIntArray("PosY"), 0);
+        for(int cell = 0; cell < MAX_CELLS; ++cell) {
+            // A door laid out before 0.131 keeps its devices on the old grid.
+            if(panel[cell] != null && cellX[cell] == 0 && cellY[cell] == 0) {
+                var at = defaultCellPos(cell);
+                cellX[cell] = half(at.x);
+                cellY[cell] = half(at.y);
+            }
+        }
+        var mimicTag = tag.getIntArray("Mimic");
+        mimic = java.util.Arrays.copyOf(mimicTag, mimicTag.length - mimicTag.length % 5);
+        if(clientPacket) {
+            movingCell = tag.contains("Moving") ? tag.getInt("Moving") : -1;
+            if(tag.contains("LineX")) {
+                lineX = tag.getDouble("LineX");
+                lineY = tag.getDouble("LineY");
+            } else {
+                lineX = lineY = Double.NaN;
+            }
+        }
         fill(outputs, tag.getByteArray("Outputs"));
         fill(relays, tag.getByteArray("Relays"));
         var targets = tag.getLongArray("VfdTarget");

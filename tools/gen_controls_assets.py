@@ -299,6 +299,13 @@ def icons():
         item_icon(name, draw)
     item_icon("control_key", control_key)
 
+    def mimic_marker(img):
+        fill(img, 6, 1, 10, 11, (0x30, 0x32, 0x36))
+        fill(img, 7, 2, 9, 10, (0xe0, 0xe4, 0xe8))
+        fill(img, 6, 11, 10, 13, (0xe0, 0x30, 0x30))
+        fill(img, 7, 13, 9, 15, (0xe0, 0x30, 0x30))
+    item_icon("mimic_marker", mimic_marker)
+
 
 def data():
     loot_table(NAME)
@@ -339,6 +346,7 @@ def data():
     recipe("rotary_switch", ["NCN", "NLN"], {"C": {"item": "minecraft:comparator"}, "L": {"item": "minecraft:lever"}, "N": nugget}, 2, {"items": "%s:network_jack" % MOD})
     recipe("key_switch", [" T ", "NNN"], {"T": {"item": "minecraft:tripwire_hook"}, "N": nugget}, 2, {"items": "%s:network_jack" % MOD})
     recipe("control_key", ["G ", " N"], {"G": {"tag": "c:nuggets/gold"}, "N": nugget}, 1, {"items": "%s:key_switch" % MOD})
+    recipe("mimic_marker", ["D", "N", "P"], {"D": {"tag": "c:dyes"}, "N": nugget, "P": {"item": "minecraft:paper"}}, 1, {"items": "%s:controls_cabinet_door" % MOD})
     recipe("round_gauge", [" G ", "NCN", " N "], {"G": {"tag": "c:glass_panes"}, "C": {"item": "minecraft:compass"}, "N": nugget}, 1, {"items": "%s:network_jack" % MOD})
     recipe("linear_gauge", ["GGG", "NRN"], {"G": {"tag": "c:glass_panes"}, "R": {"item": "minecraft:redstone_torch"}, "N": nugget}, 1, {"items": "%s:network_jack" % MOD})
     recipe("hooter", ["OO ", "NNN"], {"O": {"item": "minecraft:note_block"}, "N": nugget}, 2, {"items": "%s:network_jack" % MOD})

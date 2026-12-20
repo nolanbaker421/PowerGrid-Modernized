@@ -147,7 +147,7 @@ public final class DeviceDrag {
             var head = state.getBlock() instanceof ControlsCabinetBlock ? hit.getBlockPos()
                     : com.nolanbaker.pgmodernized.device.controls.ControlsExtensionBlock.headPos(level, hit.getBlockPos());
             if(head != null && level.getBlockEntity(head) instanceof ControlsCabinetBlockEntity cabinet && cabinet.coverClosed()) {
-                cell = ControlsCabinetBlock.cellOf(level.getBlockState(head), head, hit);
+                cell = ControlsCabinetBlock.cellOf(cabinet, level.getBlockState(head), head, hit);
                 if(cell >= 0 && cabinet.device(cell) != null && cabinet.device(cell).isDraggable())
                     target = head;
             }

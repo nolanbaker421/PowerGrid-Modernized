@@ -203,6 +203,27 @@ public final class DeviceDraw {
         }
     }
 
+    /** A straight line on a face at depth z of the north frame, between two points in 16ths, {@code width} 16ths thick. */
+    public static void line(PoseStack ms, MultiBufferSource buffer, int light, double x1, double y1, double x2, double y2, double z, double width, int rgb) {
+        double dx = x2 - x1, dy = y2 - y1;
+        double length = Math.sqrt(dx * dx + dy * dy);
+        if(length < 0.01)
+            return;
+        ms.pushPose();
+        ms.translate((x1 + x2) / 32, (y1 + y2) / 32, 0);
+        ms.mulPose(Axis.ZP.rotation((float) Math.atan2(dy, dx)));
+        box(ms, buffer, light, -length / 2 - width / 2, -width / 2, z - 0.1, length / 2 + width / 2, width / 2, z, rgb);
+        ms.popPose();
+    }
+
+    /** A rectangular outline on a face, {@code width} 16ths thick. */
+    public static void frame(PoseStack ms, MultiBufferSource buffer, int light, double x1, double y1, double x2, double y2, double z, double width, int rgb) {
+        box(ms, buffer, light, x1, y1, z - 0.1, x2, y1 + width, z, rgb);
+        box(ms, buffer, light, x1, y2 - width, z - 0.1, x2, y2, z, rgb);
+        box(ms, buffer, light, x1, y1, z - 0.1, x1 + width, y2, z, rgb);
+        box(ms, buffer, light, x2 - width, y1, z - 0.1, x2, y2, z, rgb);
+    }
+
     /** A label under a device: tiny white text, centred, clipped to the cell. */
     private static void labelText(PoseStack ms, MultiBufferSource buffer, String label, double x, double y, double width, double door) {
         Font font = Minecraft.getInstance().font;

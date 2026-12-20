@@ -1,0 +1,24 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "D": {
+      "tag": "c:dyes"
+    },
+    "N": {
+      "tag": "c:nuggets/iron"
+    },
+    "P": {
+      "item": "minecraft:paper"
+    }
+  },
+  "pattern": [
+    "D",
+    "N",
+    "P"
+  ],
+  "result": {
+    "count": 1,
+    "id": "powergrid_modernized:mimic_marker"
+  }
+}

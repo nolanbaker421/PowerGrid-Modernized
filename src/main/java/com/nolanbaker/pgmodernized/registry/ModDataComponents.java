@@ -18,6 +18,12 @@ public class ModDataComponents {
                     .persistent(CompoundTag.CODEC)
                     .networkSynchronized(ByteBufCodecs.COMPOUND_TAG));
 
+    /** The mimic marker's colour. */
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<CompoundTag>> MIMIC_MARKER =
+            REGISTER.registerComponentType("mimic_marker", builder -> builder
+                    .persistent(CompoundTag.CODEC)
+                    .networkSynchronized(ByteBufCodecs.COMPOUND_TAG));
+
     /** Position of the first anchor chosen while stringing a cable chain. */
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<CompoundTag>> CABLE_CHAIN_CONNECTION =
             REGISTER.registerComponentType("cable_chain_connection", builder -> builder
