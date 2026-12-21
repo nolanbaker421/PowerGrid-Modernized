@@ -799,6 +799,8 @@
   "block.powergrid_modernized.controls_cabinet": "Controls Cabinet",
   "block.powergrid_modernized.control_desk": "Control Desk",
   "block.powergrid_modernized.control_panel": "Control Panel",
+  "block.powergrid_modernized.control_desk_extension": "Control Desk Extension",
+  "block.powergrid_modernized.control_panel_extension": "Control Panel Extension",
   "powergrid.message.controls.panel_fixed": "A desk's or panel's face does not come off",
   "item.powergrid_modernized.power_supply_module": "24 V Power Supply Module",
   "item.powergrid_modernized.digital_in_module": "8-Channel Input Module",

@@ -326,6 +326,16 @@ public class ModBlocks {
                 .build()
             .register();
 
+    /** The desk's next sections, made when a desk is placed beside one; no item of its own. */
+    public static final BlockEntry<com.nolanbaker.pgmodernized.device.controls.ControlsSideExtensionBlock> CONTROL_DESK_EXTENSION =
+            REGISTRATE.block("control_desk_extension", p -> new com.nolanbaker.pgmodernized.device.controls.ControlsSideExtensionBlock(p, ControlDeskBlock.BODY_SHAPE))
+            .blockstate(NonNullBiConsumer.noop())
+            .initialProperties(SharedProperties::softMetal)
+            .properties(p -> p.noOcclusion())
+            .transform(pickaxeOnly())
+            .lang("Control Desk Extension")
+            .register();
+
     /** A controls cabinet as a shallow wall plate with a fixed face. */
     public static final BlockEntry<ControlPanelBlock> CONTROL_PANEL = REGISTRATE.block("control_panel", ControlPanelBlock::new)
             .blockstate(NonNullBiConsumer.noop())
@@ -336,6 +346,15 @@ public class ModBlocks {
             .item()
                 .model(NonNullBiConsumer.noop())
                 .build()
+            .register();
+
+    public static final BlockEntry<com.nolanbaker.pgmodernized.device.controls.ControlsSideExtensionBlock> CONTROL_PANEL_EXTENSION =
+            REGISTRATE.block("control_panel_extension", p -> new com.nolanbaker.pgmodernized.device.controls.ControlsSideExtensionBlock(p, ControlPanelBlock.BODY_SHAPE))
+            .blockstate(NonNullBiConsumer.noop())
+            .initialProperties(SharedProperties::softMetal)
+            .properties(p -> p.noOcclusion())
+            .transform(pickaxeOnly())
+            .lang("Control Panel Extension")
             .register();
 
     public static final BlockEntry<CtCabinetBlock> CT_CABINET = REGISTRATE.block("ct_cabinet", CtCabinetBlock::new)

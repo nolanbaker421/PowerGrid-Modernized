@@ -198,7 +198,7 @@ public class ModBlockEntities {
 
     public static final BlockEntityEntry<ControlsExtensionBlockEntity> CONTROLS_EXTENSION =
             REGISTRATE.blockEntity("controls_extension", ControlsExtensionBlockEntity::new)
-                    .validBlock(ModBlocks.CONTROLS_EXTENSION)
+                    .validBlocks(ModBlocks.CONTROLS_EXTENSION, ModBlocks.CONTROL_DESK_EXTENSION, ModBlocks.CONTROL_PANEL_EXTENSION)
                     .register();
 
     public static final BlockEntityEntry<ControlsCabinetBlockEntity> CONTROLS_CABINET =

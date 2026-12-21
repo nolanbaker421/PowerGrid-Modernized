@@ -140,10 +140,11 @@ public class ControlsCabinetBlock extends HorizontalElectricBlock implements IBE
         // Per section count: the terminals of extensions the cabinet does not have are specks, so the wiring overlay never draws them.
         var all = CabinetLayout.terminals(head);
         var bySections = new TerminalBoundingBox[2 + MAX_EXT][];
+        boolean sideways = extendsSideways();
         setTerminalCollection(StateTerminals.horizontalNorth(this, shape, state -> {
             int sections = sectionsOf(state);
             if(bySections[sections] == null)
-                bySections[sections] = StateTerminals.present(all, index -> hasTerminal(sections, index));
+                bySections[sections] = StateTerminals.present(all, index -> hasTerminal(sections, index) && !(sideways && isExtensionHub(index)));
             return bySections[sections];
         }));
     }
@@ -171,7 +172,9 @@ public class ControlsCabinetBlock extends HorizontalElectricBlock implements IBE
         int sections = sectionsOf(state);
         if(CabinetLayout.sectionOf(index) >= sections)
             return null;
-        if(sections > 1 && CabinetLayout.isHeadBottomHub(CabinetLayout.hubAt(index)))
+        if(extendsSideways() && isExtensionHub(index))
+            return null;
+        if(!extendsSideways() && sections > 1 && CabinetLayout.isHeadBottomHub(CabinetLayout.hubAt(index)))
             return null;
         return super.terminal(state, index);
     }
@@ -180,11 +183,19 @@ public class ControlsCabinetBlock extends HorizontalElectricBlock implements IBE
     @Override
     public void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean moved) {
         if(!state.is(newState.getBlock()) && !level.isClientSide) {
-            var below = pos.below();
-            if(level.getBlockState(below).getBlock() instanceof ControlsExtensionBlock)
-                level.destroyBlock(below, true);
+            var next = sectionPos(state, pos, 1);
+            var nextBlock = level.getBlockState(next).getBlock();
+            if(nextBlock instanceof ControlsExtensionBlock || (sideExtension() != null && nextBlock == sideExtension()))
+                level.destroyBlock(next, true);
         }
         super.onRemove(state, level, pos, newState, moved);
+    }
+
+    /** Whether a terminal is one of an extension's knockouts or landings, which a sideways extension does not have. */
+    static boolean isExtensionHub(int index) {
+        if(index < CabinetLayout.EXT_BASE || index >= CabinetLayout.EXT_END)
+            return false;
+        return (index - CabinetLayout.EXT_BASE) % CabinetLayout.EXT_SIZE >= CabinetLayout.EXT_HUB_OFF;
     }
 
     private static TerminalBoundingBox[] terminals(AABB jackBox, AABB plcJackBox) {
@@ -227,6 +238,25 @@ public class ControlsCabinetBlock extends HorizontalElectricBlock implements IBE
         var facing = face.getAxis().isHorizontal() ? face : ctx.getHorizontalDirection().getOpposite();
         if(ctx.getPlayer() != null && ctx.getPlayer().isShiftKeyDown())
             facing = facing.getOpposite();
+        var extension = sideExtension();
+        if(extendsSideways() && extension != null) {
+            // Beside a head of the same kind facing the same way, on its viewer's right: this becomes its next section.
+            var level = ctx.getLevel();
+            var pos = ctx.getClickedPos();
+            var leftPos = pos.relative(facing.getClockWise());
+            var left = level.getBlockState(leftPos);
+            boolean joins = (left.getBlock() == this && facing(left) == facing)
+                    || (left.getBlock() == extension && ControlsSideExtensionBlock.facing(left) == facing);
+            if(joins) {
+                var headPos = headOf(level, leftPos);
+                if(headPos != null) {
+                    var headState = level.getBlockState(headPos);
+                    int section = sectionAt(headState, headPos, pos);
+                    if(section >= 1 && section == sectionsOf(headState) && section <= MAX_EXT)
+                        return extension.defaultBlockState().setValue(ControlsSideExtensionBlock.FACING, facing);
+                }
+            }
+        }
         return defaultBlockState().setValue(HORIZONTAL_FACING, facing).setValue(SECTIONS, 1);
     }
 
@@ -268,6 +298,56 @@ public class ControlsCabinetBlock extends HorizontalElectricBlock implements IBE
 
     /** Moves a pose from the north frame onto the door frame, for drawing what is on the plate. */
     public void poseToDoor(com.mojang.blaze3d.vertex.PoseStack ms) {}
+
+    // ---- sections: under the head for a cabinet, beside it to the viewer's right for a desk or a panel ----
+
+    /** Whether extensions stand beside this block instead of under it. */
+    public boolean extendsSideways() {
+        return false;
+    }
+
+    /** The block a sideways cabinet's extensions are made of, or null. */
+    @Nullable
+    public Block sideExtension() {
+        return null;
+    }
+
+    /** Where a section's frame sits relative to the head's, in 16ths: a block down, or a block to the viewer's right (-x). */
+    public Vec3 sectionOffset(int section) {
+        return extendsSideways() ? new Vec3(-16.0 * section, 0, 0) : new Vec3(0, -16.0 * section, 0);
+    }
+
+    /** Which section of the head at {@code headPos} a position is: 0 the head, 1.. its extensions in order, -1 for none. */
+    public int sectionAt(BlockState headState, BlockPos headPos, BlockPos pos) {
+        if(!extendsSideways())
+            return pos.getX() == headPos.getX() && pos.getZ() == headPos.getZ() ? headPos.getY() - pos.getY() : -1;
+        if(pos.getY() != headPos.getY())
+            return -1;
+        var d = facing(headState).getCounterClockWise();
+        int dx = pos.getX() - headPos.getX(), dz = pos.getZ() - headPos.getZ();
+        if(dx * d.getStepZ() - dz * d.getStepX() != 0)
+            return -1;
+        int along = dx * d.getStepX() + dz * d.getStepZ();
+        return along >= 0 ? along : -1;
+    }
+
+    /** The position of the head's section {@code section}. */
+    public BlockPos sectionPos(BlockState headState, BlockPos headPos, int section) {
+        return extendsSideways() ? headPos.relative(facing(headState).getCounterClockWise(), section) : headPos.below(section);
+    }
+
+    /** The head for a position: the block itself, or the head its extension belongs to, or null. */
+    @Nullable
+    public static BlockPos headOf(net.minecraft.world.level.BlockGetter level, BlockPos pos) {
+        var block = level.getBlockState(pos).getBlock();
+        if(block instanceof ControlsCabinetBlock)
+            return pos;
+        if(block instanceof ControlsExtensionBlock)
+            return ControlsExtensionBlock.headPos(level, pos);
+        if(block instanceof ControlsSideExtensionBlock)
+            return ControlsSideExtensionBlock.headPos(level, pos);
+        return null;
+    }
 
     // ---- the door ----
 
@@ -379,10 +459,10 @@ public class ControlsCabinetBlock extends HorizontalElectricBlock implements IBE
 
     /** The rail slot under a hit on the head or on one of its extensions, numbered on from the head's eight, or -1. */
     private static int slotOf(BlockState headState, BlockPos headPos, BlockHitResult hit) {
-        if(hit.getDirection() != facing(headState))
+        if(hit.getDirection() != facing(headState) || !(headState.getBlock() instanceof ControlsCabinetBlock block))
             return -1;
         var clicked = hit.getBlockPos();
-        int section = headPos.getY() - clicked.getY();
+        int section = block.sectionAt(headState, headPos, clicked);
         if(section < 0 || section > MAX_EXT)
             return -1;
         var local = hit.getLocation().subtract(clicked.getX(), clicked.getY(), clicked.getZ());
@@ -402,14 +482,15 @@ public class ControlsCabinetBlock extends HorizontalElectricBlock implements IBE
         if(!(headState.getBlock() instanceof ControlsCabinetBlock block) || !block.frontHit(headState, hit))
             return null;
         var clicked = hit.getBlockPos();
-        int section = headPos.getY() - clicked.getY();
+        int section = block.sectionAt(headState, headPos, clicked);
         if(section < 0 || section > MAX_EXT)
             return null;
         var local = hit.getLocation().subtract(clicked.getX(), clicked.getY(), clicked.getZ());
         var p = block.doorFrame(headState, local);
         if(p.z > DOOR_Z + 1.5 || p.x < 2 || p.x > 14)
             return null;
-        return new Vec3(p.x, p.y - 16 * section, p.z);
+        var off = block.sectionOffset(section);
+        return new Vec3(p.x + off.x, p.y + off.y, p.z);
     }
 
     /** An item used on the head or an extension; {@code pos} is always the head's. */

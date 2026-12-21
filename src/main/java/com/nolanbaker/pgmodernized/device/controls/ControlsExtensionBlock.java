@@ -90,7 +90,7 @@ public class ControlsExtensionBlock extends Block implements IBE<ControlsExtensi
         var above = level.getBlockState(pos.above());
         Direction facing;
         if(above.getBlock() instanceof ControlsCabinetBlock cabinet) {
-            if(!cabinet.takesExtensions())
+            if(!cabinet.takesExtensions() || cabinet.extendsSideways())
                 return refuse(ctx, "message.controls_extension.needs_cabinet");
             facing = ControlsCabinetBlock.facing(above);
         } else if(above.getBlock() instanceof ControlsExtensionBlock)

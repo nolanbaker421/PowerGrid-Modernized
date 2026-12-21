@@ -2530,8 +2530,14 @@ the same. What differs:
 - **Knockouts and jacks** are low down: on the desk, four knockouts on the back and four
   underneath, two on each side, with the PC jack on the viewer's left side and the PLC port on
   the right, both near the floor. The panel keeps the cabinet's places.
-- **No extensions.** A desk or a panel is one section of six device numbers; put two side by
-  side for a longer console.
+- **A row is one console.** A desk placed beside a desk, on its right as you face it and
+  facing the same way, joins it: the pedestal runs through, and the new block is the next
+  section of the same console, with its six device numbers (`D7`.. then `D13`..) and six more
+  hidden rail slots, up to three blocks wide. Mimic lines run across the whole row, the Mimic
+  Marker moves devices between sections, and the head's knockouts and jacks serve all of it.
+  A desk placed on the left, or facing another way, starts a new console. Breaking a section
+  drops a desk and takes the sections beyond it with it; breaking the head takes the row.
+  Panels join the same way along a wall.
 - Recipes: the desk is iron plates in a desk shape over a nugget; the panel is a row of plates
   under two nuggets.
 

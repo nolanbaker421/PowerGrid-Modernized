@@ -75,8 +75,11 @@ public final class DeviceDrag {
         var at = hit.getBlockPos();
         var local = hit.getLocation().subtract(at.getX(), at.getY(), at.getZ());
         var level = Minecraft.getInstance().level;
-        if(level != null && level.getBlockState(at).getBlock() instanceof ControlsCabinetBlock block)
-            return block.doorFrame(level.getBlockState(at), local);   // a desk's slope: along the slope counts as up
+        if(level != null) {
+            var head = ControlsCabinetBlock.headOf(level, at);
+            if(head != null && level.getBlockState(head).getBlock() instanceof ControlsCabinetBlock block)
+                return block.doorFrame(level.getBlockState(head), local);   // a desk's slope: along the slope counts as up
+        }
         double lx = local.x, lz = local.z, nx;
         switch(facing) {
             case SOUTH -> nx = 1 - lx;
@@ -147,8 +150,7 @@ public final class DeviceDrag {
             if(cell >= 0 && level.getBlockEntity(at) instanceof StationBlockEntity station && station.device(cell) != null && station.device(cell).isDraggable())
                 target = at;
         } else {
-            var head = state.getBlock() instanceof ControlsCabinetBlock ? hit.getBlockPos()
-                    : com.nolanbaker.pgmodernized.device.controls.ControlsExtensionBlock.headPos(level, hit.getBlockPos());
+            var head = ControlsCabinetBlock.headOf(level, hit.getBlockPos());
             if(head != null && level.getBlockEntity(head) instanceof ControlsCabinetBlockEntity cabinet && cabinet.coverClosed()) {
                 cell = ControlsCabinetBlock.cellOf(cabinet, level.getBlockState(head), head, hit);
                 if(cell >= 0 && cabinet.device(cell) != null && cabinet.device(cell).isDraggable())

@@ -12,9 +12,10 @@ import net.minecraft.world.phys.Vec3;
 public class ControlPanelBlock extends ControlsCabinetBlock {
     /** The plate's face in the north frame; the door frame sits two pixels further forward. */
     public static final double PLATE_Z = 12;
+    public static final net.minecraft.world.phys.shapes.VoxelShape BODY_SHAPE = box(2, 1, PLATE_Z, 14, 15, 16);
 
     public ControlPanelBlock(Properties properties) {
-        super(properties, box(2, 1, PLATE_Z, 14, 15, 16), HUBS, CABINET_JACK_BOX, CABINET_PLC_JACK_BOX);
+        super(properties, BODY_SHAPE, HUBS, CABINET_JACK_BOX, CABINET_PLC_JACK_BOX);
     }
 
     @Override
@@ -23,8 +24,13 @@ public class ControlPanelBlock extends ControlsCabinetBlock {
     }
 
     @Override
-    public boolean takesExtensions() {
-        return false;
+    public boolean extendsSideways() {
+        return true;
+    }
+
+    @Override
+    public net.minecraft.world.level.block.Block sideExtension() {
+        return com.nolanbaker.pgmodernized.registry.ModBlocks.CONTROL_PANEL_EXTENSION.get();
     }
 
     @Override

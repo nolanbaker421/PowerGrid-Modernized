@@ -99,6 +99,10 @@ public final class ModValues implements ResistanceValues.Provider, ThermalValues
         thermal("control_desk", 200, 3.0);
         resistance("control_panel", "contact", 0.001);
         thermal("control_panel", 200, 3.0);
+        resistance("control_desk_extension", "contact", 0.001);
+        thermal("control_desk_extension", 200, 3.0);
+        resistance("control_panel_extension", "contact", 0.001);
+        thermal("control_panel_extension", 200, 3.0);
         // RF connector: the least resistance its loads go down to per phase, so a sagging line cannot be shorted.
         resistance("rf_connector", "load", 0.1);
         // Transformers: winding resistance in series with each secondary leg.

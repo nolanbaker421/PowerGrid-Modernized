@@ -48,18 +48,24 @@ public class ControlsExtensionBlockEntity extends SmartBlockEntity implements IE
 
     @Nullable
     public ControlsCabinetBlockEntity head() {
-        return level == null ? null : ControlsExtensionBlock.head(level, worldPosition);
+        if(level == null)
+            return null;
+        var headPos = ControlsCabinetBlock.headOf(level, worldPosition);
+        return headPos != null && level.getBlockEntity(headPos) instanceof ControlsCabinetBlockEntity be ? be : null;
     }
 
     @Override
     public BlockPos headPos() {
-        var pos = level == null ? null : ControlsExtensionBlock.headPos(level, worldPosition);
+        var pos = level == null ? null : ControlsCabinetBlock.headOf(level, worldPosition);
         return pos == null ? worldPosition : pos;
     }
 
-    /** 1 for the extension right under the head, 2 for the next. */
+    /** 1 for the extension right under (or beside) the head, 2 for the next. */
     public int section() {
-        return headPos().getY() - worldPosition.getY();
+        var headPos = headPos();
+        if(level == null || !(level.getBlockState(headPos).getBlock() instanceof ControlsCabinetBlock block))
+            return 0;
+        return Math.max(0, block.sectionAt(level.getBlockState(headPos), headPos, worldPosition));
     }
 
     // ---- electrical face ----
@@ -81,6 +87,8 @@ public class ControlsExtensionBlockEntity extends SmartBlockEntity implements IE
         var headPos = headPos();
         if(!(level.getBlockState(headPos).getBlock() instanceof ControlsCabinetBlock block))
             return null;
+        if(block.extendsSideways())
+            return null;   // a desk's extensions carry no knockouts; the head's own are the console's
         var placement = block.terminal(level.getBlockState(headPos), index);
         return placement instanceof TerminalBoundingBox box ? box.offset(0, section, 0) : placement;
     }

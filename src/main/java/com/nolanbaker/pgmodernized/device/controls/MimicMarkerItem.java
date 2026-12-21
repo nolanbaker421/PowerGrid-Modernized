@@ -67,18 +67,19 @@ public class MimicMarkerItem extends Item {
         var level = context.getLevel();
         var player = context.getPlayer();
         var pos = context.getClickedPos();
-        var state = level.getBlockState(pos);
-        var headPos = state.getBlock() instanceof ControlsCabinetBlock ? pos : ControlsExtensionBlock.headPos(level, pos);
+        var headPos = ControlsCabinetBlock.headOf(level, pos);
         if(headPos == null || player == null || !(level.getBlockEntity(headPos) instanceof ControlsCabinetBlockEntity cabinet))
             return InteractionResult.PASS;
         var headState = level.getBlockState(headPos);
-        if(context.getClickedFace() != ControlsCabinetBlock.facing(headState) || !cabinet.coverClosed())
+        if(!cabinet.coverClosed())
             return InteractionResult.PASS;
-        var local = context.getClickLocation().subtract(pos.getX(), pos.getY(), pos.getZ());
-        var p = ControlsCabinetBlock.toNorthFrame(headState, local);
-        double x = p.x, y = p.y - 16 * (headPos.getY() - pos.getY());
+        // The same mapping the devices use: a desk's slope, a panel's plate, a cabinet's door, across every section.
+        var hit = new net.minecraft.world.phys.BlockHitResult(context.getClickLocation(), context.getClickedFace(), pos, context.isInside());
+        var p = ControlsCabinetBlock.doorPoint(headState, headPos, hit);
+        if(p == null)
+            return InteractionResult.PASS;
         if(!level.isClientSide)
-            cabinet.mimicClick(x, y, player.isShiftKeyDown(), colorIndex(context.getItemInHand()), player);
+            cabinet.mimicClick(p.x, p.y, player.isShiftKeyDown(), colorIndex(context.getItemInHand()), player);
         return InteractionResult.sidedSuccess(level.isClientSide);
     }
 

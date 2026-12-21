@@ -4,6 +4,25 @@ Every release of PowerGrid: Modernized, newest first. Versions follow the jar na
 `powergrid-modernized-mc1.21.1-<version>.jar`. The user guide in `docs/USER_GUIDE.md` describes
 each feature in full; this file says what changed and when.
 
+## 0.135.0 — 2026-12-20
+
+### Added
+- **Desks and panels join into one console** (roadmap phase 4, the part 0.132 left out). A
+  Control Desk placed beside a desk on its right as you face it, facing the same way, becomes
+  the next section of that desk: the pedestal runs through, the console gains six device
+  numbers and six hidden rail slots per block up to three wide, mimic lines run across the
+  row, and the head's knockouts and jacks serve all of it. Control Panels join the same way.
+  Breaking a section drops a desk and takes the sections beyond it.
+
+### Fixed
+- The Mimic Marker now works on a desk's slope (it only answered on a vertical face before)
+  and on any section of a console.
+  Needs testing: two desks in a row read as one pedestal and goggles say one cabinet; a device
+  on the second desk gets number 7 and its tag works in the PLC; a line drawn from a device on
+  the head to one on the extension; the marker picks up a device on the slope; breaking the
+  middle of three drops the third; a desk placed on the left stays separate; a panel row on a
+  wall; the vertical cabinet still takes its extensions below.
+
 ## 0.134.1 — 2026-12-20
 
 ### Fixed

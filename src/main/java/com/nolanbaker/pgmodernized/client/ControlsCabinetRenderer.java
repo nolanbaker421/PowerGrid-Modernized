@@ -132,7 +132,8 @@ public class ControlsCabinetRenderer extends SafeBlockEntityRenderer<ControlsCab
 
     /** The door over the head and its extensions: flat on the front, or swung open on a hinge at the viewer's left, its devices with it. */
     private static void door(ControlsCabinetBlockEntity be, ControlsCabinetBlock block, PoseStack ms, MultiBufferSource buffer, int light) {
-        double bottom = 1 - 16 * (be.sections() - 1);
+        var lo = block.sectionOffset(be.sections() - 1);
+        double bottom = 1 + lo.y, edge = 2 + lo.x;   // the console's far corner: down the extensions, or along them to the viewer's right
         ms.pushPose();
         if(be.coverOpen()) {
             ms.translate(14 / 16.0, 0, DOOR / 16);
@@ -140,10 +141,10 @@ public class ControlsCabinetRenderer extends SafeBlockEntityRenderer<ControlsCab
             ms.translate(-14 / 16.0, 0, -DOOR / 16);
         }
         if(block.drawsPlate()) {
-            DeviceDraw.box(ms, buffer, light, 2, bottom, DOOR, 14, 15, DOOR + 0.6, DOOR_FACE);
-            DeviceDraw.box(ms, buffer, light, 2, bottom, DOOR - 0.05, 14, bottom + 0.4, DOOR + 0.6, DOOR_EDGE);
-            DeviceDraw.box(ms, buffer, light, 2, 14.6, DOOR - 0.05, 14, 15, DOOR + 0.6, DOOR_EDGE);
-            DeviceDraw.box(ms, buffer, light, 2, bottom, DOOR - 0.05, 2.4, 15, DOOR + 0.6, DOOR_EDGE);
+            DeviceDraw.box(ms, buffer, light, edge, bottom, DOOR, 14, 15, DOOR + 0.6, DOOR_FACE);
+            DeviceDraw.box(ms, buffer, light, edge, bottom, DOOR - 0.05, 14, bottom + 0.4, DOOR + 0.6, DOOR_EDGE);
+            DeviceDraw.box(ms, buffer, light, edge, 14.6, DOOR - 0.05, 14, 15, DOOR + 0.6, DOOR_EDGE);
+            DeviceDraw.box(ms, buffer, light, edge, bottom, DOOR - 0.05, edge + 0.4, 15, DOOR + 0.6, DOOR_EDGE);
             DeviceDraw.box(ms, buffer, light, 13.6, bottom, DOOR - 0.05, 14, 15, DOOR + 0.6, DOOR_EDGE);
             if(!block.fixedPanel())
                 DeviceDraw.box(ms, buffer, light, 2.8, 7.6, DOOR - 0.5, 3.4, 8.4, DOOR, HANDLE);

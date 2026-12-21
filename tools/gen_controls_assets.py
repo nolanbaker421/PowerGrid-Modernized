@@ -6,7 +6,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from gen_breaker_panel_assets import ASSETS, MOD, canvas, dump, element, fill, shade, write_png, loot_table, recipe
+from gen_breaker_panel_assets import ASSETS, DATA, MOD, canvas, dump, element, fill, shade, write_png, loot_table, recipe
 
 NAME = "controls_cabinet"
 BODY = (2, 1, 10, 14, 15, 16)
@@ -118,79 +118,112 @@ def extension_assets():
     recipe(name, ["III", "N N", "III"], {"I": {"tag": "c:plates/iron"}, "N": {"tag": "c:nuggets/iron"}}, 1, {"items": "%s:%s" % (MOD, NAME)})
 
 
-def desk_assets():
-    """The control desk: a pedestal with a slab sloped 22.5 degrees on top, the renderer's devices on the slab.
-    Geometry mirrors ControlDeskBlock.java: the slope starts at y 5, z 2 and runs 14 px of door frame."""
+def loot_other(name, item):
+    """A block that drops another block's item: the extension drops its head."""
+    dump(os.path.join(DATA, "loot_table", "blocks", name + ".json"), {
+        "type": "minecraft:block",
+        "pools": [{
+            "bonus_rolls": 0.0,
+            "conditions": [{"condition": "minecraft:survives_explosion"}],
+            "entries": [{"type": "minecraft:item", "name": "%s:%s" % (MOD, item)}],
+            "rolls": 1.0,
+        }],
+        "random_sequence": "%s:blocks/%s" % (MOD, name),
+    })
+
+
+def sections_blockstate(name, head_model, joined_model):
+    """A head's blockstate: alone it ends on both sides; with sections it runs on to the viewer's right."""
+    variants = {}
+    for sections in (1, 2, 3):
+        for facing, y in (("north", 0), ("east", 90), ("south", 180), ("west", 270)):
+            variant = {"model": "%s:block/%s" % (MOD, head_model if sections == 1 else joined_model)}
+            if y:
+                variant["y"] = y
+            variants["facing=%s,sections=%d" % (facing, sections)] = variant
+    dump(os.path.join(ASSETS, "blockstates", name + ".json"), {"variants": variants})
+
+
+def facing_blockstate(name):
+    m = "%s:block/%s" % (MOD, name)
+    dump(os.path.join(ASSETS, "blockstates", name + ".json"), {"variants": {
+        "facing=north": {"model": m}, "facing=east": {"model": m, "y": 90},
+        "facing=south": {"model": m, "y": 180}, "facing=west": {"model": m, "y": 270},
+    }})
+
+
+def desk_elements(x1, x2, hubs):
+    """The control desk between two x's: a pedestal with a slab sloped 22.5 degrees on top, the renderer's
+    devices on the slab. Geometry mirrors ControlDeskBlock.java: the slope starts at y 5, z 2 and runs 14 px."""
     import math
-    name = "control_desk"
-    tex = {"side": "%s:block/%s_side" % (MOD, NAME), "top": "%s:block/%s_front" % (MOD, NAME),
-           "knockout": "%s:block/knockout_one" % MOD, "jack": "%s:block/jack_pin" % MOD, "particle": "%s:block/%s_side" % (MOD, NAME)}
     front_y, front_z, slope = 5.0, 2.0, 22.5
     run, rise = 14 * math.cos(math.radians(slope)), 14 * math.sin(math.radians(slope))
-    elements = [element(1, 0, front_z, 15, front_y, 16, "#side", cull_south=True)]
+    elements = [element(x1, 0, front_z, x2, front_y, 16, "#side", cull_south=True)]
     steps = 8
     for i in range(steps):
         z1 = front_z + i * run / steps
-        elements.append(element(1, front_y - 0.01, z1, 15, front_y + i * rise / steps, z1 + run / steps, "#side", cull_south=True))
-    elements.append(element(1, front_y, front_z + run, 15, front_y + rise, 16, "#side", cull_south=True))
-    # The slab itself, turned up the slope about its front edge; it reaches a little past the frame at both ends.
-    slab = element(1, front_y, front_z - 0.4, 15, front_y + 0.6, front_z + 14.6, "#top")
+        elements.append(element(x1, front_y - 0.01, z1, x2, front_y + i * rise / steps, z1 + run / steps, "#side", cull_south=True))
+    elements.append(element(x1, front_y, front_z + run, x2, front_y + rise, 16, "#side", cull_south=True))
+    slab = element(x1, front_y, front_z - 0.4, x2, front_y + 0.6, front_z + 14.6, "#top")
     slab["rotation"] = {"origin": [8, front_y, front_z], "axis": "x", "angle": -22.5, "rescale": False}
     elements.append(slab)
-    for u in HUB_U:
-        x = 16 - u
-        elements.append(element(x - 1, 1.5, 15, x + 1, 3.5, 16, "#knockout"))
-        elements.append(element(x - 1, 0, HUB_Z1, x + 1, 1, HUB_Z2, "#knockout"))
-    for z in (5, 12.5):
-        elements.append(element(14, 1, z, 15, 3, z + 2, "#knockout"))
-        elements.append(element(1, 1, z, 2, 3, z + 2, "#knockout"))
-    elements.append(element(14, 2, 8.5, 15, 4, 10.5, "#jack"))
-    elements.append(element(1, 2, 8.5, 2, 4, 10.5, "#jack"))
-    dump(os.path.join(ASSETS, "models", "block", name + ".json"), {"parent": "block/block", "textures": tex, "elements": elements})
-    dump(os.path.join(ASSETS, "models", "item", name + ".json"), {"parent": "%s:block/%s" % (MOD, name)})
-    variants = {}
-    for sections in (1, 2, 3):
-        for facing, y in (("north", 0), ("east", 90), ("south", 180), ("west", 270)):
-            variant = {"model": "%s:block/%s" % (MOD, name)}
-            if y:
-                variant["y"] = y
-            variants["facing=%s,sections=%d" % (facing, sections)] = variant
-    dump(os.path.join(ASSETS, "blockstates", name + ".json"), {"variants": variants})
-    loot_table(name)
-    recipe(name, ["PPP", "PNP", "P P"], {"P": {"tag": "c:plates/iron"}, "N": {"tag": "c:nuggets/iron"}}, 1, {"items": "%s:%s" % (MOD, NAME)})
+    if hubs:
+        for u in HUB_U:
+            x = 16 - u
+            elements.append(element(x - 1, 1.5, 15, x + 1, 3.5, 16, "#knockout"))
+            elements.append(element(x - 1, 0, HUB_Z1, x + 1, 1, HUB_Z2, "#knockout"))
+        for z in (5, 12.5):
+            elements.append(element(14, 1, z, 15, 3, z + 2, "#knockout"))
+            elements.append(element(1, 1, z, 2, 3, z + 2, "#knockout"))
+        elements.append(element(14, 2, 8.5, 15, 4, 10.5, "#jack"))
+        elements.append(element(1, 2, 8.5, 2, 4, 10.5, "#jack"))
+    return elements
+
+
+def desk_assets():
+    """The desk alone, the desk as the head of a row (run through to the viewer's right, -x), and its extension."""
+    tex = {"side": "%s:block/%s_side" % (MOD, NAME), "top": "%s:block/%s_front" % (MOD, NAME),
+           "knockout": "%s:block/knockout_one" % MOD, "jack": "%s:block/jack_pin" % MOD, "particle": "%s:block/%s_side" % (MOD, NAME)}
+    for name, x1, x2, hubs in (("control_desk", 1, 15, True), ("control_desk_joined", 0, 15, True), ("control_desk_extension", 0, 16, False)):
+        dump(os.path.join(ASSETS, "models", "block", name + ".json"), {"parent": "block/block", "textures": tex, "elements": desk_elements(x1, x2, hubs)})
+    dump(os.path.join(ASSETS, "models", "item", "control_desk.json"), {"parent": "%s:block/control_desk" % MOD})
+    sections_blockstate("control_desk", "control_desk", "control_desk_joined")
+    facing_blockstate("control_desk_extension")
+    loot_table("control_desk")
+    loot_other("control_desk_extension", "control_desk")
+    recipe("control_desk", ["PPP", "PNP", "P P"], {"P": {"tag": "c:plates/iron"}, "N": {"tag": "c:nuggets/iron"}}, 1, {"items": "%s:%s" % (MOD, NAME)})
+
+
+def panel_elements(x1, x2, hubs):
+    """The control panel between two x's: the cabinet's enclosure four pixels deep; the renderer draws the plate."""
+    elements = enclosure(x1, 1, 12, x2, 15, 16)
+    if hubs:
+        for u in HUB_U:
+            x = 16 - u
+            elements.append(element(x - 1, 15, HUB_Z1, x + 1, 16, HUB_Z2, "#knockout"))
+            elements.append(element(x - 1, 0, HUB_Z1, x + 1, 1, HUB_Z2, "#knockout"))
+        for y in (3, 11):
+            elements.append(element(14, y, HUB_Z1, 15, y + 2, HUB_Z2, "#knockout"))
+            elements.append(element(1, y, HUB_Z1, 2, y + 2, HUB_Z2, "#knockout"))
+        elements.append(element(*JACK, "#jack"))
+        elements.append(element(1, 7, 12.5, 2, 9, 14.5, "#jack"))
+    return elements
 
 
 def panel_assets():
-    """The control panel: the cabinet's enclosure four pixels deep, its face fixed; the renderer draws the plate."""
-    name = "control_panel"
     tex = {"front": "%s:block/%s_front" % (MOD, NAME), "side": "%s:block/%s_side" % (MOD, NAME),
            "knockout": "%s:block/knockout_one" % MOD, "jack": "%s:block/jack_pin" % MOD, "particle": "%s:block/%s_side" % (MOD, NAME)}
-    body = (2, 1, 12, 14, 15, 16)
-    closed = [element(*body, "#side", cull_south=True)]
+    closed = [element(2, 1, 12, 14, 15, 16, "#side", cull_south=True)]
     closed[0]["faces"]["north"]["texture"] = "#front"
-    dump(os.path.join(ASSETS, "models", "block", name + "_closed.json"), {"parent": "block/block", "textures": tex, "elements": closed})
-    elements = enclosure(*body)
-    for u in HUB_U:
-        x = 16 - u
-        elements.append(element(x - 1, 15, HUB_Z1, x + 1, 16, HUB_Z2, "#knockout"))
-        elements.append(element(x - 1, 0, HUB_Z1, x + 1, 1, HUB_Z2, "#knockout"))
-    for y in (3, 11):
-        elements.append(element(14, y, HUB_Z1, 15, y + 2, HUB_Z2, "#knockout"))
-        elements.append(element(1, y, HUB_Z1, 2, y + 2, HUB_Z2, "#knockout"))
-    elements.append(element(*JACK, "#jack"))
-    elements.append(element(1, 7, 12.5, 2, 9, 14.5, "#jack"))
-    dump(os.path.join(ASSETS, "models", "block", name + ".json"), {"parent": "block/block", "textures": tex, "elements": elements})
-    dump(os.path.join(ASSETS, "models", "item", name + ".json"), {"parent": "%s:block/%s_closed" % (MOD, name)})
-    variants = {}
-    for sections in (1, 2, 3):
-        for facing, y in (("north", 0), ("east", 90), ("south", 180), ("west", 270)):
-            variant = {"model": "%s:block/%s" % (MOD, name)}
-            if y:
-                variant["y"] = y
-            variants["facing=%s,sections=%d" % (facing, sections)] = variant
-    dump(os.path.join(ASSETS, "blockstates", name + ".json"), {"variants": variants})
-    loot_table(name)
-    recipe(name, ["NPN", "PPP"], {"P": {"tag": "c:plates/iron"}, "N": {"tag": "c:nuggets/iron"}}, 1, {"items": "%s:%s" % (MOD, NAME)})
+    dump(os.path.join(ASSETS, "models", "block", "control_panel_closed.json"), {"parent": "block/block", "textures": tex, "elements": closed})
+    for name, x1, x2, hubs in (("control_panel", 2, 14, True), ("control_panel_joined", 0, 14, True), ("control_panel_extension", 0, 16, False)):
+        dump(os.path.join(ASSETS, "models", "block", name + ".json"), {"parent": "block/block", "textures": tex, "elements": panel_elements(x1, x2, hubs)})
+    dump(os.path.join(ASSETS, "models", "item", "control_panel.json"), {"parent": "%s:block/control_panel_closed" % MOD})
+    sections_blockstate("control_panel", "control_panel", "control_panel_joined")
+    facing_blockstate("control_panel_extension")
+    loot_table("control_panel")
+    loot_other("control_panel_extension", "control_panel")
+    recipe("control_panel", ["NPN", "PPP"], {"P": {"tag": "c:plates/iron"}, "N": {"tag": "c:nuggets/iron"}}, 1, {"items": "%s:%s" % (MOD, NAME)})
 
 
 def item_icon(name, draw):

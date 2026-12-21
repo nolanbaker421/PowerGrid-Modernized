@@ -28,7 +28,7 @@ public class ControlDeskBlock extends ControlsCabinetBlock {
     public static final double RUN = 14 * Math.cos(Math.toRadians(SLOPE_DEG)), RISE = 14 * Math.sin(Math.toRadians(SLOPE_DEG));
     public static final int STEPS = 8;
 
-    private static final VoxelShape SHAPE;
+    public static final VoxelShape BODY_SHAPE;
     private static final AABB[] DESK_HUBS = new AABB[HUB_COUNT];
     private static final AABB JACK_BOX = new AABB(14, 2, 8.5, 15, 4, 10.5);
     private static final AABB PLC_JACK_BOX = new AABB(1, 2, 8.5, 2, 4, 10.5);
@@ -38,7 +38,7 @@ public class ControlDeskBlock extends ControlsCabinetBlock {
         double dz = RUN / STEPS, rise = RISE / STEPS;
         for(int i = 0; i < STEPS; ++i)
             shape = Shapes.or(shape, box(1, 0, FRONT_Z + i * dz, 15, FRONT_Y + i * rise, FRONT_Z + (i + 1) * dz));
-        SHAPE = Shapes.or(shape, box(1, 0, FRONT_Z + RUN, 15, FRONT_Y + RISE, 16));
+        BODY_SHAPE = Shapes.or(shape, box(1, 0, FRONT_Z + RUN, 15, FRONT_Y + RISE, 16));
         double[] u = {3.5, 6.5, 9.5, 12.5};
         for(int i = 0; i < 4; ++i) {
             double x = 16 - u[i];
@@ -52,7 +52,7 @@ public class ControlDeskBlock extends ControlsCabinetBlock {
     }
 
     public ControlDeskBlock(Properties properties) {
-        super(properties, SHAPE, DESK_HUBS, JACK_BOX, PLC_JACK_BOX);
+        super(properties, BODY_SHAPE, DESK_HUBS, JACK_BOX, PLC_JACK_BOX);
     }
 
     @Override
@@ -61,8 +61,13 @@ public class ControlDeskBlock extends ControlsCabinetBlock {
     }
 
     @Override
-    public boolean takesExtensions() {
-        return false;
+    public boolean extendsSideways() {
+        return true;
+    }
+
+    @Override
+    public net.minecraft.world.level.block.Block sideExtension() {
+        return com.nolanbaker.pgmodernized.registry.ModBlocks.CONTROL_DESK_EXTENSION.get();
     }
 
     @Override

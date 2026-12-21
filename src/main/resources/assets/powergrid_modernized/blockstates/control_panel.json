@@ -16,33 +16,33 @@
       "y": 270
     },
     "facing=north,sections=2": {
-      "model": "powergrid_modernized:block/control_panel"
+      "model": "powergrid_modernized:block/control_panel_joined"
     },
     "facing=east,sections=2": {
-      "model": "powergrid_modernized:block/control_panel",
+      "model": "powergrid_modernized:block/control_panel_joined",
       "y": 90
     },
     "facing=south,sections=2": {
-      "model": "powergrid_modernized:block/control_panel",
+      "model": "powergrid_modernized:block/control_panel_joined",
       "y": 180
     },
     "facing=west,sections=2": {
-      "model": "powergrid_modernized:block/control_panel",
+      "model": "powergrid_modernized:block/control_panel_joined",
       "y": 270
     },
     "facing=north,sections=3": {
-      "model": "powergrid_modernized:block/control_panel"
+      "model": "powergrid_modernized:block/control_panel_joined"
     },
     "facing=east,sections=3": {
-      "model": "powergrid_modernized:block/control_panel",
+      "model": "powergrid_modernized:block/control_panel_joined",
       "y": 90
     },
     "facing=south,sections=3": {
-      "model": "powergrid_modernized:block/control_panel",
+      "model": "powergrid_modernized:block/control_panel_joined",
       "y": 180
     },
     "facing=west,sections=3": {
-      "model": "powergrid_modernized:block/control_panel",
+      "model": "powergrid_modernized:block/control_panel_joined",
       "y": 270
     }
   }

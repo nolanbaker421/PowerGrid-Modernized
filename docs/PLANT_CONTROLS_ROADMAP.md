@@ -100,7 +100,8 @@ desk and shows a linked HMI's screen.
   face (a 22.5-degree slope, a plate two pixels further forward). The rail was kept rather than
   disabled, hidden in the pedestal and worked through the screen, because a desk with no power
   supply or I/O module would have nothing to light its lamps or read its switches. The HMI set
-  into a desk is still to come.
+  into a desk is still to come. 0.135 added the row: desks and panels extend sideways through
+  the cabinet's section mechanism, so a row of three is one cabinet with eighteen cells.
 
 ### Phase 5: large breakers and remote actuation (#12 items 5 and 6)
 

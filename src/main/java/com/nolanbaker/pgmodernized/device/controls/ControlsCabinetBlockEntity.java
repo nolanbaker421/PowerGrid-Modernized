@@ -371,8 +371,9 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
     /** The extensions' devices are drawn by this block entity, a block or two below it. */
     @Override
     public AABB getRenderBoundingBox() {
-        return new AABB(worldPosition.getX(), worldPosition.getY() - (sections - 1), worldPosition.getZ(),
-                worldPosition.getX() + 1, worldPosition.getY() + 1, worldPosition.getZ() + 1);
+        var end = getBlockState().getBlock() instanceof ControlsCabinetBlock block ? block.sectionPos(getBlockState(), worldPosition, sections - 1) : worldPosition.below(sections - 1);
+        return new AABB(Math.min(worldPosition.getX(), end.getX()), Math.min(worldPosition.getY(), end.getY()), Math.min(worldPosition.getZ(), end.getZ()),
+                Math.max(worldPosition.getX(), end.getX()) + 1, Math.max(worldPosition.getY(), end.getY()) + 1, Math.max(worldPosition.getZ(), end.getZ()) + 1);
     }
 
     // ---- splice host over the head and its extensions ----
@@ -941,10 +942,16 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
 
     // ---- the door's layout ----
 
+    /** Where a section's frame sits relative to the head's, in 16ths: below for a cabinet, to the viewer's right for a desk. */
+    private Vec3 sectionOffset(int section) {
+        return getBlockState().getBlock() instanceof ControlsCabinetBlock block ? block.sectionOffset(section) : new Vec3(0, -16.0 * section, 0);
+    }
+
     /** The grid spot a cell had before doors were free: three columns by two rows a section. */
-    public static net.minecraft.world.phys.Vec3 defaultCellPos(int cell) {
+    public Vec3 defaultCellPos(int cell) {
         var c = ControlsCabinetBlock.cellCenter(cell % ControlsCabinetBlock.CELLS);
-        return new net.minecraft.world.phys.Vec3(c.x, c.y - 16 * (cell / ControlsCabinetBlock.CELLS), c.z);
+        var off = sectionOffset(cell / ControlsCabinetBlock.CELLS);
+        return new Vec3(c.x + off.x, c.y + off.y, c.z);
     }
 
     /** A device's centre on the door, 16ths of the north frame; the extensions' cells have y below 1. */
@@ -958,12 +965,11 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
 
     /** The door's inner bounds for a device centre: inside the frame, with room for the device. */
     private double clampX(double x) {
-        return Math.max(2 + 1.6, Math.min(14 - 1.6, x));
+        return Math.max(2 + 1.6 + sectionOffset(sections - 1).x, Math.min(14 - 1.6, x));
     }
 
     private double clampY(double y) {
-        double bottom = 1 - 16 * (sections - 1);
-        return Math.max(bottom + 1.8, Math.min(15 - 1.6, y));
+        return Math.max(1 + 1.8 + sectionOffset(sections - 1).y, Math.min(15 - 1.6, y));
     }
 
     private static int half(double v) {
@@ -1084,7 +1090,8 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
             notifyUpdate();
             return;
         }
-        double cx = Math.max(2.2, Math.min(13.8, x)), cy = Math.max(1 - 16 * (sections - 1) + 0.2, Math.min(14.8, y));
+        var lo = sectionOffset(sections - 1);
+        double cx = Math.max(2.2 + lo.x, Math.min(13.8, x)), cy = Math.max(1.2 + lo.y, Math.min(14.8, y));
         if(Double.isNaN(lineX)) {
             lineX = cx;
             lineY = cy;
