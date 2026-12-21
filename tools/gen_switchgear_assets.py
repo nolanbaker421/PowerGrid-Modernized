@@ -130,14 +130,14 @@ def hv_assets():
 
 
 def model():
-    section_models(NAME, False)
+    section_models(NAME, True)
     loot_table(NAME)
 
 
 def recipes():
     bar = {"item": "%s:bus_bar" % MOD}
     recipe("bus_bar", ["CCC"], {"C": {"tag": "c:storage_blocks/copper"}}, 4, {"items": "minecraft:copper_block"})
-    recipe(NAME, ["IBI", "BPB", "III"], {"I": {"tag": "c:plates/iron"}, "B": bar, "P": {"item": "%s:breaker_panel_400_3p" % MOD}}, 1,
+    recipe(NAME, ["IBI", "BPB", "IJI"], {"I": {"tag": "c:plates/iron"}, "B": bar, "P": {"item": "%s:breaker_panel_400_3p" % MOD}, "J": {"item": "%s:network_jack" % MOD}}, 1,
            {"items": "%s:bus_bar" % MOD})
 
 

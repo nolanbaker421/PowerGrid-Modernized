@@ -96,10 +96,15 @@ public class ControlDeskBlock extends ControlsCabinetBlock {
         return new Vec3(p.x, y + 1, z + DOOR_Z);
     }
 
+    /** The slab's thickness above the slope's base line, as the model builds it: the face everything sits on. */
+    public static final double SLAB = 0.6;
+
     @Override
     public void poseToDoor(PoseStack ms) {
         ms.translate(0, FRONT_Y / 16, FRONT_Z / 16);
         ms.mulPose(Axis.XP.rotationDegrees((float) (90 - SLOPE_DEG)));
-        ms.translate(0, -1 / 16.0, -DOOR_Z / 16);
+        // The door frame's outer face (z = DOOR_Z) lands on the slab's top, so lettering, lines and
+        // device labels drawn a fraction in front of it show rather than sitting inside the slab.
+        ms.translate(0, -1 / 16.0, -(DOOR_Z + SLAB) / 16);
     }
 }

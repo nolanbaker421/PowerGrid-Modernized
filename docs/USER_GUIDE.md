@@ -704,6 +704,9 @@ how many sections share it.
   section's load side instead: that breaker then sits between the feed and the bus.
 - Every other section feeds one three-phase load through its breaker: splice the outgoing run to
   Load L1..L3 and the neutral to the neutral bus.
+- A **Cat6 jack** low on the door puts the section on the controls network: a controls cabinet
+  on the same network sees it as a `Q` tag (see the HV section below, which lists the tags), a
+  Protective Relay module can watch and trip it, and an HMI can show it.
 - Any 3-pole frame goes in the door; set its rating with a wrench, flip it, lock it and label it
   exactly like a panel breaker. Blanks fit too. The door takes breakers and blanks only: for
   fuses, switches, contactors, starters, meters and bars, use a **Switchgear Cell** (below), which
@@ -753,13 +756,11 @@ section. What changes:
   and `open()`, or a PLC do. The computer methods gain `isRackedIn()`, `rackIn()` and
   `rackOut()`, `getState()` says `racked_out` while it is drawn out, and `getInfo()` carries
   `hv` and `racked`.
-- A **Cat6 jack** low on the door puts the section on the controls network. A controls cabinet
-  on the same network sees every switchgear section, plain or HV, as PLC tags `Q1`, `Q2`.. in
-  position order (the PLC editor's tag list shows which is which): `Q1` or `Q1.CLOSED`,
-  `Q1.OPEN`, `Q1.TRIPPED`, `Q1.CHARGED`, `Q1.RACKED`, `Q1.LOCKED`, `Q1.A`, `Q1.RATING` to
-  read, and `Q1.CLOSE`, `Q1.OPEN` (a pulse on the coils) and `Q1.RACK` (1 in, 0 out) to write.
-  A plain section reaches the network through an HV section's jack only if a Cat6 runs to it
-  from a network switch; it has no jack of its own.
+- The **Cat6 jack** low on the door, the same as a plain section's. A controls cabinet on the
+  network sees every switchgear section, plain or HV, as PLC tags `Q1`, `Q2`.. in position
+  order (the PLC editor's tag list shows which is which): `Q1` or `Q1.CLOSED`, `Q1.OPEN`,
+  `Q1.TRIPPED`, `Q1.CHARGED`, `Q1.RACKED`, `Q1.LOCKED`, `Q1.A`, `Q1.RATING` to read, and
+  `Q1.CLOSE`, `Q1.OPEN` (a pulse on the coils) and `Q1.RACK` (1 in, 0 out) to write.
 - HV sections join buses with HV sections only; a plain section beside one stays separate.
   Bus duct and the Switchgear Cell join an HV row as they do a plain one.
 - Recipe: a Switchgear Section between bus bars, iron plates and a network jack.
@@ -1816,7 +1817,7 @@ adapter placed next to them:
 | Split-phase / three-phase panels | the single-lug panel of the same rating with heavy wire connectors either side and a copper plate (two for three-phase) below |
 | 2-pole / 3-pole breakers | two or three single-pole breakers of one frame and an iron nugget, shapeless |
 | Copper Bus Bar (4) | three copper blocks in a row |
-| Switchgear Section | bus bars either side of a 400 A three-phase panel, iron plates above and below, a bus bar top centre |
+| Switchgear Section | bus bars either side of a 400 A three-phase panel, iron plates above and a network jack below, a bus bar top centre |
 | Transformers | copper coils either side of a transformer core, bigger housings with more of each; iron plates for cans and cabinets, smooth stone under the tanks |
 | Tap Changer Drive | a shaft between iron plates, a large cogwheel between two cogwheels, iron plates below |
 

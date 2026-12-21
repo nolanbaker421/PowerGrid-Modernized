@@ -4,6 +4,26 @@ Every release of PowerGrid: Modernized, newest first. Versions follow the jar na
 `powergrid-modernized-mc1.21.1-<version>.jar`. The user guide in `docs/USER_GUIDE.md` describes
 each feature in full; this file says what changed and when.
 
+## 0.139.0 — 2026-12-20
+
+### Added
+- **Every switchgear section has the Cat6 jack.** The plain section now carries the jack low on
+  its door that only the HV section had, so a 480 V lineup gets `Q` tags, a Protective Relay and
+  an HMI the same way. Its recipe takes a network jack at the bottom. Racking stays an HV thing.
+
+### Fixed
+- **Lettering, mimic lines and device labels on a desk were inside the slab.** The desk's door
+  plane sat on the underside of its sloped slab, so flat things drawn a fraction in front of the
+  door were buried while raised device caps poked through. The plane is now the slab's top;
+  devices sit on it instead of being sunk into it.
+- A name tag or the label maker used on a desk's slab was ignored (only the pedestal's front
+  counted as the door), as was the door item; the slab is the desk's face for both now.
+  Needs testing: text placed on a desk from the layout screen or with a sneaking name tag shows
+  on the slab; a mimic line on a desk shows; a device label under a desk button shows; buttons
+  still sit at the right height on the slab; a plain switchgear section takes a Cat6 and shows up
+  as `Q1` in a cabinet's tag list; an old world's plain sections still load (the jack terminal
+  existed before, hidden).
+
 ## 0.138.0 — 2026-12-20
 
 ### Added

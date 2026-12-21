@@ -69,7 +69,7 @@ public class SwitchgearBlockEntity extends ElectricBlockEntity implements IHaveG
     private SpliceSupport splices;
     private List<SplicePoint> points;
     private BreakerActuator actuator;
-    /** The HV section's Cat6 jack; a plain section carries one that nothing can reach. */
+    /** The section's Cat6 jack, low on the door: the controls network's way to its tags and coils. */
     private final JackSupport jack = new JackSupport(this, false);
     /** HV: whether the draw-out breaker is racked onto the bus. A plain section's breaker is always in. */
     private boolean racked;
@@ -92,7 +92,7 @@ public class SwitchgearBlockEntity extends ElectricBlockEntity implements IHaveG
         }
     }
 
-    /** Whether this is the high-voltage section: a draw-out breaker worked by its coils, and a Cat6 jack. */
+    /** Whether this is the high-voltage section: a draw-out breaker worked by its coils. */
     public boolean isHv() {
         return getBlockState().getBlock() instanceof SwitchgearBlock block && block.hv();
     }

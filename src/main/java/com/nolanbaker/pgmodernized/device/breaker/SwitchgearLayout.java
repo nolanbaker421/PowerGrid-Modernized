@@ -36,7 +36,7 @@ public final class SwitchgearLayout {
     public static final int PER_HUB = ConductorColors.COUNT;
     public static final int CONDUCTOR_BASE = HUB_BASE + HUB_COUNT;
     public static final int CTRL_BASE = CONDUCTOR_BASE + HUB_COUNT * PER_HUB;
-    /** The HV section's Cat6 jack, in the door's lower right corner; a speck inside a plain section. */
+    /** The section's Cat6 jack, in the door's lower right corner, on plain and HV sections alike. */
     public static final int JACK = CTRL_BASE + BreakerActuator.COUNT;
     /** Couplers on the top and the bottom, for sections stacked as the compartments of one vertical section (added after the jack so saved wiring keeps its numbers). */
     public static final int COUPLER_UP = JACK + 1;
@@ -151,8 +151,7 @@ public final class SwitchgearLayout {
             if(isTopHub(h) ? !above : !below)
                 shape = Shapes.or(shape, box(hub(h)));
         }
-        if(hv)
-            shape = Shapes.or(shape, box(JACK_BOX));
+        shape = Shapes.or(shape, box(JACK_BOX));
         return shape;
     }
 
@@ -172,9 +171,7 @@ public final class SwitchgearLayout {
 
     public static TerminalBoundingBox[] terminals(boolean hv) {
         var terminals = new TerminalBoundingBox[TERMINAL_COUNT];
-        terminals[JACK] = hv
-                ? com.nolanbaker.pgmodernized.network.JackTerminals.jack("switchgear.jack", JACK_BOX.minX, JACK_BOX.minY, JACK_BOX.minZ, JACK_BOX.maxX, JACK_BOX.maxY, JACK_BOX.maxZ)
-                : terminal(Lang.builder().translate("switchgear.jack").component(), HIDDEN);
+        terminals[JACK] = com.nolanbaker.pgmodernized.network.JackTerminals.jack("switchgear.jack", JACK_BOX.minX, JACK_BOX.minY, JACK_BOX.minZ, JACK_BOX.maxX, JACK_BOX.maxY, JACK_BOX.maxZ);
         for(int k = 0; k < 4; ++k)
             terminals[BUS_L1 + k] = terminal(busName(k), HIDDEN).withColor(phaseRgb(k));
         for(int k = 0; k < 3; ++k)

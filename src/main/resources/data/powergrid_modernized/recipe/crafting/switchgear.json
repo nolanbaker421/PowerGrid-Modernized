@@ -10,12 +10,15 @@
     },
     "P": {
       "item": "powergrid_modernized:breaker_panel_400_3p"
+    },
+    "J": {
+      "item": "powergrid_modernized:network_jack"
     }
   },
   "pattern": [
     "IBI",
     "BPB",
-    "III"
+    "IJI"
   ],
   "result": {
     "count": 1,

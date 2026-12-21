@@ -96,7 +96,7 @@ public class SwitchgearBlock extends HorizontalElectricBlock implements IBE<Swit
         return super.updateShape(state, direction, neighborState, level, pos, neighborPos);
     }
 
-    /** Whether this is the high-voltage section: draw-out breaker, no handle, a Cat6 jack. */
+    /** Whether this is the high-voltage section: draw-out breaker, no handle. */
     public boolean hv() {
         return false;
     }
@@ -141,12 +141,10 @@ public class SwitchgearBlock extends HorizontalElectricBlock implements IBE<Swit
         return WireAcceptance.electrical(wireStack);
     }
 
-    /** Only conduit lands on a section, and only on a knockout; Cat6 on the HV section's jack. */
+    /** Only conduit lands on a section, and only on a knockout; Cat6 on the jack low on the door. */
     @Override
     public InteractionResult onWire(BlockState state, UseOnContext context) {
-        if(hv())
-            return com.nolanbaker.pgmodernized.network.JackTerminals.onWire(this, SwitchgearLayout.JACK, state, context, this::onConduit);
-        return onConduit(state, context);
+        return com.nolanbaker.pgmodernized.network.JackTerminals.onWire(this, SwitchgearLayout.JACK, state, context, this::onConduit);
     }
 
     private InteractionResult onConduit(BlockState state, UseOnContext context) {

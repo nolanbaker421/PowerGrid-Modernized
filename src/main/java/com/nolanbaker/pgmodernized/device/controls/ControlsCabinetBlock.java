@@ -501,7 +501,7 @@ public class ControlsCabinetBlock extends HorizontalElectricBlock implements IBE
             return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
         if(!(level.getBlockEntity(pos) instanceof ControlsCabinetBlockEntity cabinet))
             return ItemInteractionResult.SKIP_DEFAULT_BLOCK_INTERACTION;
-        boolean front = hit.getDirection() == facing(state);
+        boolean front = frontHit(state, hit);   // the door; a desk's slab counts too
         boolean inside = !cabinet.coverClosed();   // no door, or the door swung open: the rails are in reach
         if(stack.is(ModItems.CONTROLS_CABINET_DOOR.get())) {
             if(!front)
