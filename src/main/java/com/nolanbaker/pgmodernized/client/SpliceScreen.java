@@ -702,10 +702,18 @@ public class SpliceScreen extends Screen {
         int doorRaceway = rows;
         c.texts.add(new Text(0, y, Component.translatable("powergrid.gui.splice.door").getString(), DIM));
         y += 10;
-        for(int section = 0; section < sections; ++section) {
+        // Six to a row, as many rows as the devices need and at least one a section.
+        int highest = -1;
+        for(int cell = 0; cell < cabinet.cells(); ++cell)
+            if(cabinet.device(cell) != null)
+                highest = cell;
+        int cellRows = Math.max(sections, (highest + ControlsCabinetBlock.CELLS) / ControlsCabinetBlock.CELLS);
+        for(int section = 0; section < cellRows; ++section) {
             for(int row = 0; row < 1; ++row) {
                 for(int column = 0; column < ControlsCabinetBlock.CELLS; ++column) {
                     int cell = section * ControlsCabinetBlock.CELLS + column;
+                    if(cell >= cabinet.cells())
+                        break;
                     var device = cabinet.device(cell);
                     int x = column * (CELL_W + CELL_GAP);
                     int tx = x + 3;

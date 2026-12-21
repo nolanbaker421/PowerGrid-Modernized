@@ -147,10 +147,9 @@ public class ControlsCabinetScreen extends Screen {
         return Component.translatable("item.powergrid_modernized." + module.id());
     }
 
-    /** "Top left" on the head; "Ext 1: top left" on an extension. */
+    /** A device by its number, the name its tags use: devices sit anywhere on the face, so a place name would say nothing. */
     private static net.minecraft.network.chat.MutableComponent cellName(int cell) {
-        var name = Component.translatable("powergrid.gui.controls." + CELL_KEYS[cell % CELLS]);
-        return cell < CELLS ? name : Component.translatable("powergrid.gui.controls.ext_cell", cell / CELLS, name);
+        return Component.literal("D" + (cell + 1));
     }
 
     /** Devices with a cap that can be lit from an output. */

@@ -30,39 +30,55 @@ public final class CabinetLayout {
     public static final int EXT_BASE = LAYOUT.terminalCount();
     /** Where the extensions' terminals end. */
     public static final int EXT_END = EXT_BASE + MAX_EXT * EXT_SIZE;
-    /** A door cell's own terminals, for a device wired by hand: numbered after everything else, so older splices keep their numbers. */
+    /**
+     * A door cell's own terminals, for a device wired by hand: numbered after everything else, so
+     * older splices keep their numbers. The first LEGACY_CELLS cells have their three contact terminals
+     * in one run and their two lamp terminals in the next, as they were numbered before the cap rose;
+     * every cell after that has its five together, appended after those.
+     */
     public static final int CELL_TERMINALS = 3;
     public static final int CELL_BASE = EXT_END;
-    public static final int CELL_END = CELL_BASE + MAX_CELLS * CELL_TERMINALS;
+    public static final int CELL_END = CELL_BASE + LEGACY_CELLS * CELL_TERMINALS;
     /** A lit button's lamp, X1 and X2, when its backlight is wired by hand. */
     public static final int LAMP_TERMINALS = 2;
     public static final int LAMP_BASE = CELL_END;
-    public static final int TERMINAL_COUNT = LAMP_BASE + MAX_CELLS * LAMP_TERMINALS;
+    public static final int LAMP_END = LAMP_BASE + LEGACY_CELLS * LAMP_TERMINALS;
+    private static final int EXTRA_PER_CELL = CELL_TERMINALS + LAMP_TERMINALS;
+    public static final int EXTRA_BASE = LAMP_END;
+    public static final int TERMINAL_COUNT = EXTRA_BASE + (MAX_CELLS - LEGACY_CELLS) * EXTRA_PER_CELL;
 
     public static int lampTerminal(int cell, int pin) {
-        return LAMP_BASE + cell * LAMP_TERMINALS + pin;
+        return cell < LEGACY_CELLS ? LAMP_BASE + cell * LAMP_TERMINALS + pin : EXTRA_BASE + (cell - LEGACY_CELLS) * EXTRA_PER_CELL + CELL_TERMINALS + pin;
     }
 
     /** The door cell whose lamp a terminal belongs to, or -1. */
     public static int cellOfLamp(int terminal) {
-        return terminal >= LAMP_BASE && terminal < TERMINAL_COUNT ? (terminal - LAMP_BASE) / LAMP_TERMINALS : -1;
+        if(terminal >= LAMP_BASE && terminal < LAMP_END)
+            return (terminal - LAMP_BASE) / LAMP_TERMINALS;
+        if(terminal >= EXTRA_BASE && terminal < TERMINAL_COUNT && (terminal - EXTRA_BASE) % EXTRA_PER_CELL >= CELL_TERMINALS)
+            return LEGACY_CELLS + (terminal - EXTRA_BASE) / EXTRA_PER_CELL;
+        return -1;
     }
 
     public static int lampPin(int terminal) {
-        return (terminal - LAMP_BASE) % LAMP_TERMINALS;
+        return terminal < LAMP_END ? (terminal - LAMP_BASE) % LAMP_TERMINALS : (terminal - EXTRA_BASE) % EXTRA_PER_CELL - CELL_TERMINALS;
     }
 
     public static int cellTerminal(int cell, int pin) {
-        return CELL_BASE + cell * CELL_TERMINALS + pin;
+        return cell < LEGACY_CELLS ? CELL_BASE + cell * CELL_TERMINALS + pin : EXTRA_BASE + (cell - LEGACY_CELLS) * EXTRA_PER_CELL + pin;
     }
 
     /** The door cell a terminal belongs to, or -1. */
     public static int cellOfTerminal(int terminal) {
-        return terminal >= CELL_BASE && terminal < CELL_END ? (terminal - CELL_BASE) / CELL_TERMINALS : -1;
+        if(terminal >= CELL_BASE && terminal < CELL_END)
+            return (terminal - CELL_BASE) / CELL_TERMINALS;
+        if(terminal >= EXTRA_BASE && terminal < TERMINAL_COUNT && (terminal - EXTRA_BASE) % EXTRA_PER_CELL < CELL_TERMINALS)
+            return LEGACY_CELLS + (terminal - EXTRA_BASE) / EXTRA_PER_CELL;
+        return -1;
     }
 
     public static int cellPin(int terminal) {
-        return (terminal - CELL_BASE) % CELL_TERMINALS;
+        return terminal < CELL_END ? (terminal - CELL_BASE) % CELL_TERMINALS : (terminal - EXTRA_BASE) % EXTRA_PER_CELL;
     }
 
     private CabinetLayout() {}
@@ -73,12 +89,10 @@ public final class CabinetLayout {
         return EXT_BASE + (section - 1) * EXT_SIZE;
     }
 
-    /** Section a terminal belongs to: 0 the head, 1.. the extensions below. */
+    /** Section a terminal belongs to: 0 the head, 1.. the extensions below. A device's terminals are the head's wherever it sits. */
     public static int sectionOf(int terminal) {
-        if(terminal >= LAMP_BASE)
-            return Math.min(MAX_EXT, cellOfLamp(terminal) / CELLS);
         if(terminal >= CELL_BASE)
-            return Math.min(MAX_EXT, cellOfTerminal(terminal) / CELLS);
+            return 0;
         return terminal < EXT_BASE ? 0 : Math.min(MAX_EXT, 1 + (terminal - EXT_BASE) / EXT_SIZE);
     }
 
@@ -191,15 +205,15 @@ public final class CabinetLayout {
     /** Every splice point a cabinet with that many sections has: the head's, then each extension's. */
     public static int[] points(int sections) {
         var head = LAYOUT.points();
-        var out = Arrays.copyOf(head, head.length + (sections - 1) * EXT_HUB_OFF + sections * CELLS * (CELL_TERMINALS + LAMP_TERMINALS));
+        var out = Arrays.copyOf(head, head.length + (sections - 1) * EXT_HUB_OFF + MAX_CELLS * (CELL_TERMINALS + LAMP_TERMINALS));
         int at = head.length;
         for(int section = 1; section < sections; ++section)
             for(int local = 0; local < EXT_HUB_OFF; ++local)
                 out[at++] = extStart(section) + local;
-        for(int cell = 0; cell < sections * CELLS; ++cell)
+        for(int cell = 0; cell < MAX_CELLS; ++cell)
             for(int pin = 0; pin < CELL_TERMINALS; ++pin)
                 out[at++] = cellTerminal(cell, pin);
-        for(int cell = 0; cell < sections * CELLS; ++cell)
+        for(int cell = 0; cell < MAX_CELLS; ++cell)
             for(int pin = 0; pin < LAMP_TERMINALS; ++pin)
                 out[at++] = lampTerminal(cell, pin);
         return out;

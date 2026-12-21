@@ -2175,7 +2175,7 @@ several remotes may be paired to the same base.
 
 ## 20. Controls Cabinet
 
-A wall cabinet with two DIN rails inside and a door of six cells outside, for the operator side of
+A wall cabinet with two DIN rails inside and a door that takes devices anywhere on it, for the operator side of
 a machine. It mounts on a wall like the CT cabinet, has twelve conduit knockouts (four top, four
 bottom, two each side) and one Cat6 jack on the left side, as you face the door, that puts the whole cabinet on the
 computer network as `powergrid_controls`. The door is an item, a **Controls Cabinet Door**, hung
@@ -2239,7 +2239,7 @@ the door off again once its cells are empty.
   editor, Relay n.k COM and NO, that the computer closes; wire a motor starter or a light circuit
   through one. Modules come off with the Remove buttons in the cabinet's screen, or with wire
   cutters while sneaking.
-- **The door** takes six devices, fitted by right-clicking a cell with one: **E-Stop** (press to
+- **The door** takes up to 64 devices a console, fitted by right-clicking where one should go: **E-Stop** (press to
   latch, press again to twist out; it stays pressed with the power off), **Toggle Button**,
   **Momentary Button** (half a second), **Up Button** and **Down Button** (momentary, with an arrow
   on the cap), **Selector Switch** (three positions, left, centre, right), **Pilot Light** (five
@@ -2258,11 +2258,16 @@ the door off again once its cells are empty.
   button can be **backlit**: pick an output channel on its second row and its cap glows while that
   output is on, dims while it is off, so a start button can show the machine running.
 - **Laying out the door.** A device goes in wherever you click on the door, not into a fixed
-  cell; it keeps the lowest free cell number (`D1`..) for its tags. The **Mimic Marker** moves
+  cell; it keeps the lowest free device number (`D1`.. `D64`) for its tags, and a console holds
+  64 devices however many sections it has. The **Mimic Marker** moves
   devices and draws mimic diagrams: click a device to pick it up (it gets an amber frame) and
   click where it should go; click two empty spots to draw a **line** between them in the
   marker's colour (right-click in the air to cycle white, black, red, green, blue, yellow, orange
-  and grey); sneak-click a line to rub it out, or to put down whatever you picked up. Lines go
+  and grey); sneak-click a line to rub it out, or to put down whatever you picked up. **Lettering**
+  goes on the face with a renamed name tag (or the label maker) while **sneaking**: the words
+  sit where you click, white, or in the colour of a marker held in the other hand; the marker
+  then picks lettering up and moves it like a device, and a sneak-click on it rubs it out. Up to
+  64 texts of 32 characters a console; the layout screen to come edits their size and colour. Lines go
   anywhere on the door, across extension sections too, so a single-line diagram of the plant can
   run between the switches and lights that stand for its parts.
 - **Working the devices.** Buttons click. The dial, slider, knob, selector and rotary switch are
@@ -2364,10 +2369,10 @@ the door off again once its cells are empty.
   drive a coil by writing it (`K3`, `CR2`, `TR1`), which is OR'd with the rung; `readTag` and
   `writeTag` on the peripheral do the same.
 - **Controls Cabinet Extension.** Placed directly under a cabinet, or under its first extension,
-  on the same wall, it adds eight rail slots and six door cells on the same control bus, with four
+  on the same wall, it adds eight rail slots and another block of door on the same control bus, with four
   knockouts along its bottom and two down each side; up to two extensions per cabinet. The slots
-  and cells number on from the head's: an extension's rails are slots 9 to 16, its door cells 7 to
-  12, so a tag there reads `X9.1` or `D8`. Everything stays in the head cabinet, which draws
+  number on from the head's: an extension's rails are slots 9 to 16, so a tag there reads `X9.1`;
+  devices keep their `D` numbers wherever they sit. Everything stays in the head cabinet, which draws
   the extension's devices and answers every click on it; the extension's own knockouts take
   conduit and their wires appear in the head's splice screen. The head's bottom knockouts must
   be free before an extension goes on, as it covers them. Breaking an extension drops whatever
@@ -2542,7 +2547,7 @@ the same. What differs:
   the right, both near the floor. The panel keeps the cabinet's places.
 - **A row is one console.** A desk placed beside a desk, on its right as you face it and
   facing the same way, joins it: the pedestal runs through, and the new block is the next
-  section of the same console, with its six device numbers (`D7`.. then `D13`..) and six more
+  section of the same console, with room for more of its 64 devices and six more
   hidden rail slots, up to three blocks wide. Mimic lines run across the whole row, the Mimic
   Marker moves devices between sections, and the head's knockouts and jacks serve all of it.
   A desk placed on the left, or facing another way, starts a new console. Breaking a section

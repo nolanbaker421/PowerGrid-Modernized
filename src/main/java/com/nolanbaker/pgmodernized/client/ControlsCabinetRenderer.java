@@ -130,6 +130,9 @@ public class ControlsCabinetRenderer extends SafeBlockEntityRenderer<ControlsCab
 
     private static final int DOOR_FACE = 0x6A6E76, DOOR_EDGE = 0x4A4D52, HANDLE = 0xC8CCD0;
 
+    /** Lettering sizes on the face: small, the device-label size; normal; large. */
+    private static final float[] TEXT_SCALES = {1 / 192f, 1 / 128f, 1 / 88f};
+
     /** The door over the head and its extensions: flat on the front, or swung open on a hinge at the viewer's left, its devices with it. */
     private static void door(ControlsCabinetBlockEntity be, ControlsCabinetBlock block, PoseStack ms, MultiBufferSource buffer, int light) {
         var lo = block.sectionOffset(be.sections() - 1);
@@ -158,6 +161,13 @@ public class ControlsCabinetRenderer extends SafeBlockEntityRenderer<ControlsCab
         var start = be.lineStart();
         if(start != null)
             DeviceDraw.box(ms, buffer, light, start[0] - 0.3, start[1] - 0.3, DOOR - 0.2, start[0] + 0.3, start[1] + 0.3, DOOR, 0xF0B020);
+        for(int i = 0; i < be.textCount(); ++i) {
+            var t = be.text(i);
+            double x = be.textX(i), y = be.textY(i);
+            if(i == be.movingText())
+                DeviceDraw.frame(ms, buffer, light, x - 2.0, y - 0.9, x + 2.0, y + 0.9, DOOR - 0.15, 0.15, 0xF0B020);
+            DeviceDraw.text(ms, buffer, light, t.text(), x, y, DOOR - 0.1, TEXT_SCALES[t.size()], be.textRgb(i), false, 0.5);
+        }
         for(int cell = 0; cell < be.cells(); ++cell) {
             var device = be.device(cell);
             if(device == null)

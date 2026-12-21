@@ -4,6 +4,28 @@ Every release of PowerGrid: Modernized, newest first. Versions follow the jar na
 `powergrid-modernized-mc1.21.1-<version>.jar`. The user guide in `docs/USER_GUIDE.md` describes
 each feature in full; this file says what changed and when.
 
+## 0.137.0 — 2026-12-20
+
+### Added
+- **64 devices a console.** A controls cabinet, desk or panel now holds up to 64 devices wherever
+  they sit on its face, instead of six a section; device numbers run `D1` to `D64`. The first
+  18 keep the terminal numbers they had, so hand-wired devices in existing worlds stay wired.
+  Devices on a section that is broken off come off with it, as before.
+- **Lettering on the face.** Sneak with a renamed name tag (or the label maker) on a cabinet
+  door, desk or panel and its words go on where you clicked: white, or the colour of a Mimic
+  Marker held in the other hand. The marker picks lettering up and moves it like a device, and
+  a sneak-click on it rubs it out. Up to 64 texts of 32 characters a console. This is the first
+  part of the layout screen (roadmap phase 7); the screen that edits size and colour comes next.
+
+### Changed
+- The cabinet screen names devices by their number (`D7`) rather than by the old grid place
+  ("Ext 1: top left"), which meant nothing once devices moved freely.
+  Needs testing: an old world's cabinet still shows its devices where they were and a hand-wired
+  device still works; a seventh device goes on a one-section cabinet; a sneaking name tag letters
+  the face and the marker moves and removes it; a desk row of three takes more than eighteen
+  devices; breaking an extension removes the devices and text that sat on it; the splice editor's
+  door row grows to show a device numbered past the sections' six.
+
 ## 0.136.0 — 2026-12-20
 
 ### Added

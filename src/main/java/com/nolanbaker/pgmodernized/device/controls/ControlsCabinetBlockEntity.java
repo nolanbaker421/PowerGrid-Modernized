@@ -330,8 +330,9 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
     }
 
     /** Door cells the cabinet has with its present extensions. */
+    /** Devices the console holds, wherever they sit on it. */
     public int cells() {
-        return CELLS * sections;
+        return MAX_CELLS;
     }
 
     /** Whether any of the head's bottom knockouts carries a run, which an extension would cover. */
@@ -354,9 +355,13 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
             for(int slot = MAX_RAIL - 1; slot >= slots(); --slot)
                 if(rail[slot] != null)
                     removeModule(slot, null);
-            for(int cell = MAX_CELLS - 1; cell >= cells(); --cell)
-                if(panel[cell] != null)
+            // Whatever sat on a section that is gone comes off: a device or text now outside the face.
+            for(int cell = MAX_CELLS - 1; cell >= 0; --cell)
+                if(panel[cell] != null && (clampX(cellX(cell)) != cellX(cell) || clampY(cellY(cell)) != cellY(cell)))
                     removeDevice(cell, null);
+            texts.removeIf(t -> clampX(t.x / 2.0) != t.x / 2.0 || clampY(t.y / 2.0) != t.y / 2.0);
+            if(movingText >= texts.size())
+                movingText = -1;
             var behaviour = getBehaviour(ElectricBehaviour.TYPE);
             if(behaviour != null)
                 behaviour.rebuildCircuit(false);
@@ -950,8 +955,136 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
     /** The grid spot a cell had before doors were free: three columns by two rows a section. */
     public Vec3 defaultCellPos(int cell) {
         var c = ControlsCabinetBlock.cellCenter(cell % ControlsCabinetBlock.CELLS);
-        var off = sectionOffset(cell / ControlsCabinetBlock.CELLS);
+        var off = sectionOffset(Math.min(sections - 1, cell / ControlsCabinetBlock.CELLS));
         return new Vec3(c.x + off.x, c.y + off.y, c.z);
+    }
+
+    // ---- free text on the face ----
+
+    /** A line of lettering on the face: its centre in half-16ths of the north frame, a marker colour index, a size 0..2 and the words. */
+    public record PlateText(int x, int y, int color, int size, String text) {
+        public static final int MAX_LENGTH = 32;
+
+        CompoundTag write() {
+            var tag = new CompoundTag();
+            tag.putInt("X", x);
+            tag.putInt("Y", y);
+            tag.putInt("C", color);
+            tag.putInt("S", size);
+            tag.putString("T", text);
+            return tag;
+        }
+
+        static PlateText read(CompoundTag tag) {
+            var text = tag.getString("T");
+            return new PlateText(tag.getInt("X"), tag.getInt("Y"), tag.getInt("C"), Math.max(0, Math.min(2, tag.getInt("S"))),
+                    text.length() > MAX_LENGTH ? text.substring(0, MAX_LENGTH) : text);
+        }
+    }
+
+    public static final int MAX_TEXTS = 64;
+    private final List<PlateText> texts = new ArrayList<>();
+    /** The marker's other work in progress: a text picked up. */
+    private int movingText = -1;
+
+    public int textCount() {
+        return texts.size();
+    }
+
+    public PlateText text(int i) {
+        return texts.get(i);
+    }
+
+    public double textX(int i) {
+        return texts.get(i).x / 2.0;
+    }
+
+    public double textY(int i) {
+        return texts.get(i).y / 2.0;
+    }
+
+    public int textRgb(int i) {
+        return MimicMarkerItem.COLORS[Math.floorMod(texts.get(i).color, MimicMarkerItem.COLORS.length)];
+    }
+
+    public int movingText() {
+        return movingText;
+    }
+
+    /** Server side: lettering goes on the face at a point, from a name tag; a marker in the other hand gives it its colour. */
+    public boolean addText(double x, double y, String text, int color, int size, Player player) {
+        if(level == null || text == null || text.isBlank())
+            return false;
+        if(texts.size() >= MAX_TEXTS) {
+            player.displayClientMessage(Lang.builder().translate("message.controls.texts_full", MAX_TEXTS).style(ChatFormatting.RED).component(), true);
+            return false;
+        }
+        var words = text.strip();
+        if(words.length() > PlateText.MAX_LENGTH)
+            words = words.substring(0, PlateText.MAX_LENGTH);
+        texts.add(new PlateText(half(clampTextX(x)), half(clampTextY(y)), color, size, words));
+        level.playSound(null, worldPosition, SoundEvents.ITEM_FRAME_ADD_ITEM, SoundSource.BLOCKS, 0.6f, 1.4f);
+        player.displayClientMessage(Lang.builder().translate("message.controls.text_added", words).style(ChatFormatting.GRAY).component(), true);
+        notifyUpdate();
+        return true;
+    }
+
+    /** Server side, from the layout screen: a text's words, colour and size; a blank takes it off. */
+    public void setText(int i, String words, int color, int size) {
+        if(i < 0 || i >= texts.size())
+            return;
+        if(words == null || words.isBlank()) {
+            texts.remove(i);
+            if(movingText == i)
+                movingText = -1;
+        } else {
+            var old = texts.get(i);
+            texts.set(i, new PlateText(old.x, old.y, color, Math.max(0, Math.min(2, size)), words.length() > PlateText.MAX_LENGTH ? words.substring(0, PlateText.MAX_LENGTH) : words));
+        }
+        notifyUpdate();
+    }
+
+    /** Server side, from the layout screen: a text moves. */
+    public void moveText(int i, double x, double y) {
+        if(i < 0 || i >= texts.size())
+            return;
+        var old = texts.get(i);
+        texts.set(i, new PlateText(half(clampTextX(x)), half(clampTextY(y)), old.color, old.size, old.text));
+        notifyUpdate();
+    }
+
+    /** Server side, from the layout screen: a device moves. */
+    public void moveDevice(int cell, double x, double y) {
+        if(cell < 0 || cell >= MAX_CELLS || panel[cell] == null)
+            return;
+        cellX[cell] = half(clampX(x));
+        cellY[cell] = half(clampY(y));
+        if(movingCell == cell)
+            movingCell = -1;
+        notifyUpdate();
+    }
+
+    private double clampTextX(double x) {
+        return Math.max(2.2 + sectionOffset(sections - 1).x, Math.min(13.8, x));
+    }
+
+    private double clampTextY(double y) {
+        return Math.max(1.2 + sectionOffset(sections - 1).y, Math.min(14.8, y));
+    }
+
+    /** The text whose centre is nearest a point, within {@code reach} 16ths, or -1. */
+    private int nearestText(double x, double y, double reach) {
+        int best = -1;
+        double bestD = reach * reach;
+        for(int i = 0; i < texts.size(); ++i) {
+            double dx = textX(i) - x, dy = textY(i) - y;
+            double d = dx * dx + dy * dy;
+            if(d < bestD) {
+                bestD = d;
+                best = i;
+            }
+        }
+        return best;
     }
 
     /** A device's centre on the door, 16ths of the north frame; the extensions' cells have y below 1. */
@@ -1051,22 +1184,39 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         if(level == null)
             return;
         if(sneaking) {
-            if(movingCell >= 0 || !Double.isNaN(lineX)) {
+            if(movingCell >= 0 || movingText >= 0 || !Double.isNaN(lineX)) {
                 movingCell = -1;
+                movingText = -1;
                 lineX = lineY = Double.NaN;
                 player.displayClientMessage(Lang.builder().translate("message.mimic.cancelled").style(ChatFormatting.GRAY).component(), true);
             } else {
+                int text = nearestText(x, y, 1.5);
                 int line = nearestLine(x, y, 1.0);
-                if(line < 0) {
+                if(text >= 0) {
+                    texts.remove(text);
+                    level.playSound(null, worldPosition, SoundEvents.ITEM_FRAME_REMOVE_ITEM, SoundSource.BLOCKS, 0.5f, 1.4f);
+                } else if(line < 0) {
                     player.displayClientMessage(Lang.builder().translate("message.mimic.nothing_here").style(ChatFormatting.RED).component(), true);
                     return;
+                } else {
+                    var next = new int[mimic.length - 5];
+                    System.arraycopy(mimic, 0, next, 0, line * 5);
+                    System.arraycopy(mimic, line * 5 + 5, next, line * 5, mimic.length - line * 5 - 5);
+                    mimic = next;
+                    level.playSound(null, worldPosition, SoundEvents.ITEM_FRAME_REMOVE_ITEM, SoundSource.BLOCKS, 0.5f, 1.4f);
                 }
-                var next = new int[mimic.length - 5];
-                System.arraycopy(mimic, 0, next, 0, line * 5);
-                System.arraycopy(mimic, line * 5 + 5, next, line * 5, mimic.length - line * 5 - 5);
-                mimic = next;
-                level.playSound(null, worldPosition, SoundEvents.ITEM_FRAME_REMOVE_ITEM, SoundSource.BLOCKS, 0.5f, 1.4f);
             }
+            notifyUpdate();
+            return;
+        }
+        if(movingText >= 0) {
+            if(movingText < texts.size()) {
+                var old = texts.get(movingText);
+                texts.set(movingText, new PlateText(half(clampTextX(x)), half(clampTextY(y)), old.color, old.size, old.text));
+                level.playSound(null, worldPosition, SoundEvents.ITEM_FRAME_PLACE, SoundSource.BLOCKS, 0.6f, 1.2f);
+                player.displayClientMessage(Lang.builder().translate("message.mimic.text_placed").style(ChatFormatting.GRAY).component(), true);
+            }
+            movingText = -1;
             notifyUpdate();
             return;
         }
@@ -1087,6 +1237,15 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
             lineX = lineY = Double.NaN;
             level.playSound(null, worldPosition, SoundEvents.ITEM_FRAME_ROTATE_ITEM, SoundSource.BLOCKS, 0.6f, 1.0f);
             player.displayClientMessage(Lang.builder().translate("message.mimic.picked", cell + 1).style(ChatFormatting.GRAY).component(), true);
+            notifyUpdate();
+            return;
+        }
+        int text = nearestText(x, y, 1.5);
+        if(text >= 0) {
+            movingText = text;
+            lineX = lineY = Double.NaN;
+            level.playSound(null, worldPosition, SoundEvents.ITEM_FRAME_ROTATE_ITEM, SoundSource.BLOCKS, 0.6f, 1.0f);
+            player.displayClientMessage(Lang.builder().translate("message.mimic.text_picked").style(ChatFormatting.GRAY).component(), true);
             notifyUpdate();
             return;
         }
@@ -3982,8 +4141,13 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         tag.putIntArray("PosX", cellX);
         tag.putIntArray("PosY", cellY);
         tag.putIntArray("Mimic", mimic);
+        var textList = new net.minecraft.nbt.ListTag();
+        for(var text : texts)
+            textList.add(text.write());
+        tag.put("Texts", textList);
         if(clientPacket) {
             tag.putInt("Moving", movingCell);
+            tag.putInt("MovingText", movingText);
             if(!Double.isNaN(lineX)) {
                 tag.putDouble("LineX", lineX);
                 tag.putDouble("LineY", lineY);
@@ -4087,8 +4251,13 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         }
         var mimicTag = tag.getIntArray("Mimic");
         mimic = java.util.Arrays.copyOf(mimicTag, mimicTag.length - mimicTag.length % 5);
+        texts.clear();
+        var textList = tag.getList("Texts", net.minecraft.nbt.Tag.TAG_COMPOUND);
+        for(int i = 0; i < Math.min(textList.size(), MAX_TEXTS); ++i)
+            texts.add(PlateText.read(textList.getCompound(i)));
         if(clientPacket) {
             movingCell = tag.contains("Moving") ? tag.getInt("Moving") : -1;
+            movingText = tag.contains("MovingText") ? tag.getInt("MovingText") : -1;
             if(tag.contains("LineX")) {
                 lineX = tag.getDouble("LineX");
                 lineY = tag.getDouble("LineY");

@@ -175,6 +175,23 @@ as the AC-fork-only blocks do now.
 
 - Size: medium for the ship adapter, unknown for the reactor until the API is read.
 
+### Phase 7: the layout screen
+
+A screen for laying out a console with the mouse instead of the marker: the face drawn to scale
+with every section, devices dragged where they go, lines drawn by click and drag, lettering typed
+in and given a size and a colour, snap to a pixel grid, undo. New devices come from a **palette**
+of the device items in the player's inventory, one consumed per drop and handed back when a
+device is dragged off; the marker stays for quick nudges in the world. The cap rises from six a
+section to 64 a console.
+
+- Depends on phases 3 and 4.
+- Touches: `CabinetLayout` (terminal numbering for the extra cells), the cabinet entity (texts,
+  cap, layout edits), a `ControlsLayoutScreen`, `ControlsPayload` (layout actions), renderer, guide.
+- Size: three releases. 7a the data model (done in 0.137: 64 devices a console with the first 18
+  keeping their terminal numbers, free lettering placed by a sneaking name tag and moved by the
+  marker, server-side move and text edits for the screen to call). 7b the screen itself. 7c
+  polish: copying a layout between consoles, rotation, device sizes.
+
 ## What changes for players
 
 - Nothing existing is removed. Phase 1 keeps redstone on unwired cells; phase 3 keeps cell
@@ -198,7 +215,8 @@ as the AC-fork-only blocks do now.
 2. Phase 2 and the first half of phase 3 (drag input, rotary switches, gauges, hooter, clock).
 3. Phase 3 second half (free-layout door, mimic lines) and phase 4 (desks and consoles).
 4. Phase 5b and 5c (HV sections, protective relays).
-5. Phase 6 (ship instruments, then Split the Atom once its API is read).
+5. Phase 7 (the layout screen), 7a first since it only changes data.
+6. Phase 6 (ship instruments, then Split the Atom once its API is read).
 
 Each step is a release on its own with its own test list in the changelog; the tester who filed
 #12 is the obvious first user of each.

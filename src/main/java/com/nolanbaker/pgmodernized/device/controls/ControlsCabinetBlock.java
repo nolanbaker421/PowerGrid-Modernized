@@ -60,7 +60,9 @@ public class ControlsCabinetBlock extends HorizontalElectricBlock implements IBE
     public static final double RAIL_X1 = 2.5, RAIL_X2 = 13.5, RAIL_PITCH = (RAIL_X2 - RAIL_X1) / RAIL_COLS, UPPER_RAIL_Y = 9.5, LOWER_RAIL_Y = 3.5, MODULE_H = 4.5;
     /** Extension sections a cabinet can carry below its head, and the rail and door it has with all of them. */
     public static final int MAX_EXT = 2, MAX_SECTIONS = 1 + MAX_EXT;
-    public static final int MAX_RAIL = RAIL * MAX_SECTIONS, MAX_CELLS = CELLS * MAX_SECTIONS;
+    public static final int MAX_RAIL = RAIL * MAX_SECTIONS;
+    /** Devices a console holds, wherever they sit on its face; the first LEGACY_CELLS were the six-a-section grid and keep their terminal numbers. */
+    public static final int MAX_CELLS = 64, LEGACY_CELLS = CELLS * MAX_SECTIONS;
     /** The head plus its extensions below. */
     public static final IntegerProperty SECTIONS = IntegerProperty.create("sections", 1, MAX_SECTIONS);
     public static final int TERMINAL_LINE = 0, TERMINAL_NEUTRAL = 1, RELAY_BASE = 2;
@@ -511,6 +513,19 @@ public class ControlsCabinetBlock extends HorizontalElectricBlock implements IBE
         if(com.nolanbaker.pgmodernized.util.Labels.isTag(stack)) {
             if(!front || !cabinet.coverClosed())
                 return ItemInteractionResult.SKIP_DEFAULT_BLOCK_INTERACTION;
+            if(player.isShiftKeyDown()) {
+                // Sneaking, the tag's words go on the face where it was clicked, in the colour of a marker in the other hand.
+                var p = doorPoint(state, pos, hit);
+                if(p == null)
+                    return ItemInteractionResult.SKIP_DEFAULT_BLOCK_INTERACTION;
+                if(!level.isClientSide) {
+                    var other = player.getOffhandItem();
+                    int color = other.getItem() instanceof MimicMarkerItem ? MimicMarkerItem.colorIndex(other) : 0;
+                    if(cabinet.addText(p.x, p.y, com.nolanbaker.pgmodernized.util.Labels.text(stack), color, 1, player))
+                        com.nolanbaker.pgmodernized.util.Labels.consume(player, stack);
+                }
+                return ItemInteractionResult.sidedSuccess(level.isClientSide);
+            }
             cabinet.labelCabinet(player, stack);
             return ItemInteractionResult.sidedSuccess(level.isClientSide);
         }
