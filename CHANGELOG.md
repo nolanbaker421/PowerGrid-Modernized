@@ -4,6 +4,15 @@ Every release of PowerGrid: Modernized, newest first. Versions follow the jar na
 `powergrid-modernized-mc1.21.1-<version>.jar`. The user guide in `docs/USER_GUIDE.md` describes
 each feature in full; this file says what changed and when.
 
+## 0.134.1 — 2026-12-20
+
+### Fixed
+- **Crash placing an HV Switchgear Section** ("suffix 'pole' not found in any resistance
+  providers"): the new block had no entry in the resistance tables. The Control Desk and
+  Control Panel had the same gap for their contact and thermal entries and would have crashed
+  once a module with contacts went on; all three are registered now.
+  Needs testing: place an HV section; put a contactor on a desk.
+
 ## 0.134.0 — 2026-12-20
 
 ### Added

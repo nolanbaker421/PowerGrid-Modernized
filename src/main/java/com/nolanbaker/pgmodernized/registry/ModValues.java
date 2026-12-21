@@ -42,6 +42,7 @@ public final class ModValues implements ResistanceValues.Provider, ThermalValues
         for(var spec : PanelSpec.values())
             resistance(spec.id(), "main", 0.002, "branch", 0.005, "bond", 0.001, "gfci_neutral", 0.002);
         resistance("switchgear", "pole", 0.0005, "contact", 0.001);
+        resistance("hv_switchgear", "pole", 0.0005, "contact", 0.001);
         // Switchgear cells: contact resistance of each pole of a breaker, fuse, switch or contactor in a slot.
         resistance("gear_cell", "pole", 0.0005);
         resistance("gear_cell", "contact", 0.001);
@@ -93,6 +94,11 @@ public final class ModValues implements ResistanceValues.Provider, ThermalValues
         // Controls cabinet: its relay contacts, and a small thermal body for the power supply.
         resistance("controls_cabinet", "contact", 0.001);
         thermal("controls_cabinet", 200, 3.0);
+        // A desk and a wall panel are the cabinet in another shape: the same tables under their own ids.
+        resistance("control_desk", "contact", 0.001);
+        thermal("control_desk", 200, 3.0);
+        resistance("control_panel", "contact", 0.001);
+        thermal("control_panel", 200, 3.0);
         // RF connector: the least resistance its loads go down to per phase, so a sagging line cannot be shorted.
         resistance("rf_connector", "load", 0.1);
         // Transformers: winding resistance in series with each secondary leg.
