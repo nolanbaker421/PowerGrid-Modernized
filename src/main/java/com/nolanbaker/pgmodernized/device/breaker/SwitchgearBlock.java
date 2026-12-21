@@ -18,8 +18,15 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.LevelAccessor;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.StateDefinition;
+import net.minecraft.world.level.block.state.properties.BooleanProperty;
+import com.nolanbaker.pgmodernized.util.StateTerminals;
+import org.patryk3211.powergrid.electricity.base.ITerminalPlacement;
+import org.patryk3211.powergrid.electricity.base.TerminalBoundingBox;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
@@ -36,13 +43,57 @@ import org.patryk3211.powergrid.utility.Lang;
  * section's bus, or on a section's load side to use its breaker as the main.
  */
 public class SwitchgearBlock extends HorizontalElectricBlock implements IBE<SwitchgearBlockEntity> {
+    /** Another compartment of the same vertical section stands on this one / under it: the knockouts between them are gone and the bus runs through. */
+    public static final BooleanProperty ABOVE = BooleanProperty.create("above");
+    public static final BooleanProperty BELOW = BooleanProperty.create("below");
+
     public SwitchgearBlock(Properties properties) {
         this(properties, false);
     }
 
     protected SwitchgearBlock(Properties properties, boolean hv) {
         super(properties);
-        setTerminalCollection(horizontalNorthTerminals(this, SwitchgearLayout.terminals(hv), SwitchgearLayout.shape(hv)));
+        registerDefaultState(defaultBlockState().setValue(ABOVE, false).setValue(BELOW, false));
+        var all = SwitchgearLayout.terminals(hv);
+        var byNeighbours = new TerminalBoundingBox[4][];
+        setTerminalCollection(StateTerminals.horizontalNorth(this,
+                state -> SwitchgearLayout.shape(hv, state.getValue(ABOVE), state.getValue(BELOW)),
+                state -> {
+                    boolean above = state.getValue(ABOVE), below = state.getValue(BELOW);
+                    int i = (above ? 1 : 0) + (below ? 2 : 0);
+                    if(byNeighbours[i] == null)
+                        byNeighbours[i] = StateTerminals.present(all, index -> SwitchgearLayout.present(index, above, below));
+                    return byNeighbours[i];
+                }));
+    }
+
+    @Override
+    protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
+        super.createBlockStateDefinition(builder);
+        builder.add(ABOVE, BELOW);
+    }
+
+    /** Whether two states are compartments of one vertical section: the same class, facing the same way. */
+    public static boolean stacks(BlockState a, BlockState b) {
+        return a.getBlock() instanceof SwitchgearBlock blockA && b.getBlock() instanceof SwitchgearBlock blockB
+                && blockA.hv() == blockB.hv() && facing(a) == facing(b);
+    }
+
+    /** A covered knockout cannot exist: a compartment above or below takes its terminals away. */
+    @Override
+    public ITerminalPlacement terminal(BlockState state, int index) {
+        if(!SwitchgearLayout.present(index, state.getValue(ABOVE), state.getValue(BELOW)))
+            return null;
+        return super.terminal(state, index);
+    }
+
+    @Override
+    protected BlockState updateShape(BlockState state, Direction direction, BlockState neighborState, LevelAccessor level, BlockPos pos, BlockPos neighborPos) {
+        if(direction == Direction.UP)
+            return state.setValue(ABOVE, stacks(state, neighborState));
+        if(direction == Direction.DOWN)
+            return state.setValue(BELOW, stacks(state, neighborState));
+        return super.updateShape(state, direction, neighborState, level, pos, neighborPos);
     }
 
     /** Whether this is the high-voltage section: draw-out breaker, no handle, a Cat6 jack. */
@@ -57,7 +108,27 @@ public class SwitchgearBlock extends HorizontalElectricBlock implements IBE<Swit
         var facing = face.getAxis().isHorizontal() ? face : ctx.getHorizontalDirection().getOpposite();
         if(ctx.getPlayer() != null && ctx.getPlayer().isShiftKeyDown())
             facing = facing.getOpposite();
-        return defaultBlockState().setValue(HORIZONTAL_FACING, facing);
+        var state = defaultBlockState().setValue(HORIZONTAL_FACING, facing);
+        var level = ctx.getLevel();
+        var pos = ctx.getClickedPos();
+        // Compartments stack: a section on a section facing the same way shares its bus, up to MAX_STACK high.
+        int height = 1;
+        for(var dir : new Direction[] {Direction.UP, Direction.DOWN}) {
+            var at = pos;
+            while(height <= SwitchgearLayout.MAX_STACK) {
+                at = at.relative(dir);
+                if(!stacks(state, level.getBlockState(at)))
+                    break;
+                ++height;
+            }
+        }
+        if(height > SwitchgearLayout.MAX_STACK) {
+            var player = ctx.getPlayer();
+            if(player != null && !level.isClientSide)
+                player.displayClientMessage(Lang.builder().translate("message.switchgear.stack_limit", SwitchgearLayout.MAX_STACK).style(ChatFormatting.RED).component(), true);
+            return null;
+        }
+        return state.setValue(ABOVE, stacks(state, level.getBlockState(pos.above()))).setValue(BELOW, stacks(state, level.getBlockState(pos.below())));
     }
 
     /** Direction the door faces. */

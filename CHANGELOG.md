@@ -4,6 +4,32 @@ Every release of PowerGrid: Modernized, newest first. Versions follow the jar na
 `powergrid-modernized-mc1.21.1-<version>.jar`. The user guide in `docs/USER_GUIDE.md` describes
 each feature in full; this file says what changed and when.
 
+## 0.136.0 — 2026-12-20
+
+### Added
+- **Switchgear sections stack.** A Switchgear Section (plain or HV) placed on top of one facing
+  the same way is the next compartment of that vertical section, up to three high: the cabinets
+  run together with the knockouts between them gone, hidden bus bars join the compartment's bus
+  to the one below, and each compartment keeps its own breaker, load terminals and door, like
+  the two-high and four-high cubicles of real gear. Goggles count every compartment in the
+  lineup, `getInfo()` reports `compartment` (1 at the top), and a controls cabinet numbers `Q`
+  tags along the row and then top to bottom within a vertical section.
+
+### Fixed
+- **Sneak-click steps a device back.** A sneak-click on a dial, slider or knob turns it down a
+  step, and on a selector or rotary switch goes to the previous position; a quick click still
+  steps it up, drag and the scroll wheel still work both ways. Before, sneaking anywhere on the
+  face opened the cabinet screen, so a slider could only be turned down by dragging or
+  scrolling.
+- The HV section's Cat6 jack no longer shows up as a splice point in the splice editor while a
+  breaker is in the door.
+  Needs testing: two stacked sections read as one lineup in goggles and the upper one's breaker
+  carries current from a feed on the lower one's bus; the joint has no knockouts and no edge line;
+  a fourth compartment is refused with a message; breaking the middle of three leaves the other
+  two as separate lineups and their knockouts reappear; a plain section on an HV section stays
+  separate; the PLC tag list numbers a two-high pair top first; the old row-only lineups look
+  and work as before.
+
 ## 0.135.0 — 2026-12-20
 
 ### Added

@@ -586,6 +586,13 @@ public class ControlsCabinetBlock extends HorizontalElectricBlock implements IBE
             return InteractionResult.PASS;
         var cabinet = level.getBlockEntity(pos) instanceof ControlsCabinetBlockEntity be ? be : null;
         if(player.isShiftKeyDown()) {
+            // Sneaking on a dial, slider, knob, selector or rotary switch steps it the other way; the screen is a sneak anywhere else.
+            int back = cabinet != null && cabinet.coverClosed() ? cellOf(cabinet, state, pos, hit) : -1;
+            if(back >= 0 && cabinet.device(back) != null && cabinet.device(back).isDraggable()) {
+                if(!level.isClientSide)
+                    cabinet.stepBack(back, player);
+                return InteractionResult.sidedSuccess(level.isClientSide);
+            }
             if(cabinet != null && cabinet.hasCover() && !fixedPanel() && hit.getDirection() == facing(state)) {
                 if(!level.isClientSide)
                     cabinet.setCoverOpen(!cabinet.coverOpen());

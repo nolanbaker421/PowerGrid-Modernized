@@ -38,7 +38,12 @@ public final class SwitchgearLayout {
     public static final int CTRL_BASE = CONDUCTOR_BASE + HUB_COUNT * PER_HUB;
     /** The HV section's Cat6 jack, in the door's lower right corner; a speck inside a plain section. */
     public static final int JACK = CTRL_BASE + BreakerActuator.COUNT;
-    public static final int TERMINAL_COUNT = JACK + 1;
+    /** Couplers on the top and the bottom, for sections stacked as the compartments of one vertical section (added after the jack so saved wiring keeps its numbers). */
+    public static final int COUPLER_UP = JACK + 1;
+    public static final int COUPLER_DOWN = COUPLER_UP + COUPLERS;
+    public static final int TERMINAL_COUNT = COUPLER_DOWN + COUPLERS;
+    /** Compartments one vertical section holds at most. */
+    public static final int MAX_STACK = 3;
 
     /** Bus current the couplers carry before they burn. */
     public static final int BUS_AMPS = 2000;
@@ -61,11 +66,16 @@ public final class SwitchgearLayout {
     }
 
     public static boolean isCoupler(int terminal) {
-        return terminal >= COUPLER_LEFT && terminal < HUB_BASE;
+        return (terminal >= COUPLER_LEFT && terminal < HUB_BASE) || (terminal >= COUPLER_UP && terminal < TERMINAL_COUNT);
     }
 
     public static boolean isCtrl(int terminal) {
-        return terminal >= CTRL_BASE && terminal < TERMINAL_COUNT;
+        return terminal >= CTRL_BASE && terminal < JACK;
+    }
+
+    /** Whether a hub is one of the four on top (covered by a compartment above) or the four underneath (covered by one below). */
+    public static boolean isTopHub(int hub) {
+        return hub >= 0 && hub < 4;
     }
 
     public static int hubTerminal(int hub) {
@@ -123,13 +133,37 @@ public final class SwitchgearLayout {
         return left ? new AABB(15.75, y, 12, 16, y + 1, 13) : new AABB(0, y, 12, 0.25, y + 1, 13);
     }
 
+    /** Coupler k on the top or the bottom, behind the knockouts. */
+    private static AABB verticalCoupler(boolean up, int k) {
+        double x = COUPLER_Y[k];
+        return up ? new AABB(x, 15.75, 12, x + 1, 16, 13) : new AABB(x, 0, 12, x + 1, 0.25, 13);
+    }
+
     public static VoxelShape shape(boolean hv) {
-        var shape = Shapes.or(box(BODY), box(BREAKER));
-        for(int h = 0; h < HUB_COUNT; ++h)
-            shape = Shapes.or(shape, box(hub(h)));
+        return shape(hv, false, false);
+    }
+
+    /** The section's shape; a compartment above or below it fills the body out to that face, where the knockouts are gone. */
+    public static VoxelShape shape(boolean hv, boolean above, boolean below) {
+        var body = new AABB(BODY.minX, below ? 0 : BODY.minY, BODY.minZ, BODY.maxX, above ? 16 : BODY.maxY, BODY.maxZ);
+        var shape = Shapes.or(box(body), box(BREAKER));
+        for(int h = 0; h < HUB_COUNT; ++h) {
+            if(isTopHub(h) ? !above : !below)
+                shape = Shapes.or(shape, box(hub(h)));
+        }
         if(hv)
             shape = Shapes.or(shape, box(JACK_BOX));
         return shape;
+    }
+
+    /** Whether a section with those neighbours has the terminal: a covered knockout and its conductors do not exist. */
+    public static boolean present(int terminal, boolean above, boolean below) {
+        int hub = hubAt(terminal);
+        if(hub < 0)
+            hub = conductorHub(terminal);
+        if(hub < 0)
+            return true;
+        return isTopHub(hub) ? !above : !below;
     }
 
     private static VoxelShape box(AABB px) {
@@ -148,6 +182,8 @@ public final class SwitchgearLayout {
         for(int k = 0; k < COUPLERS; ++k) {
             terminals[COUPLER_LEFT + k] = terminal(busName(k), coupler(true, k)).withColor(phaseRgb(k));
             terminals[COUPLER_RIGHT + k] = terminal(busName(k), coupler(false, k)).withColor(phaseRgb(k));
+            terminals[COUPLER_UP + k] = terminal(busName(k), verticalCoupler(true, k)).withColor(phaseRgb(k));
+            terminals[COUPLER_DOWN + k] = terminal(busName(k), verticalCoupler(false, k)).withColor(phaseRgb(k));
         }
         for(int h = 0; h < HUB_COUNT; ++h) {
             terminals[hubTerminal(h)] = terminal(hubName(h), hub(h)).withColor(com.nolanbaker.pgmodernized.conduit.ConduitSize.FOUR.bandColor());

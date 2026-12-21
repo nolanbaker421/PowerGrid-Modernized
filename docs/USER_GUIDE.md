@@ -710,6 +710,15 @@ how many sections share it.
   takes every module and joins a section's row through a bus duct.
 - The bus bars between sections carry 2000 A and burn out like any wire past that.
 - A **Bus Duct** standing on a section joins its bus (see below).
+- **Compartments stack.** A section placed on top of a section facing the same way is the next
+  compartment of the same vertical section, up to three high, as real gear carries two or more
+  breakers in one cubicle: the cabinets run together with no knockouts between them, a vertical
+  bus riser joins the compartment to the bus below, and each compartment keeps its own breaker,
+  load terminals and door. The knockouts left are on the top of the top compartment and under
+  the bottom one. Goggles count every compartment in the lineup; `getInfo()` adds `compartment`
+  (1 at the top). PLC `Q` numbers run along the row and, within a vertical section, from the top
+  compartment down. The riser carries the same 2000 A as the bars between sections, so a
+  heavily loaded stack can burn a bar a single row would not.
 
 **Remote operation.** With a breaker in the door, the section's splice editor has twelve
 **Control** terminals for 120 V control wiring from a controls cabinet:
@@ -2259,7 +2268,8 @@ the door off again once its cells are empty.
 - **Working the devices.** Buttons click. The dial, slider, knob, selector and rotary switch are
   **held and dragged**: hold the use key on one and move the crosshair across the door (up and
   down for the slider) and it follows, half a block of travel for the whole range; let go and it
-  stays. A quick click still steps it as before, and the **scroll wheel** over one with an empty
+  stays. A quick click still steps it as before, a **sneak-click steps it back** (a dial, slider
+  or knob down a step, a selector or rotary switch to its previous position), and the **scroll wheel** over one with an empty
   hand steps it too. The same goes for devices on a control station.
 - **The cabinet view** (empty hand on the door off a device, or sneaking) is the one screen: the
   DIN rail drawn as it is built, every module side by side with its terminals along its top and

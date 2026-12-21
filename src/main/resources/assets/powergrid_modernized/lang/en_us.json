@@ -299,6 +299,7 @@
   "powergrid.gui.switchgear.title_hv": "HV switchgear lineup, %1$s section(s), 2000 A bus",
   "powergrid.gui.switchgear.racked_in": "racked in",
   "powergrid.gui.switchgear.racked_out": "racked out",
+  "powergrid.message.switchgear.stack_limit": "A switchgear section holds %1$s compartments at most",
   "powergrid.message.switchgear.racked_in": "%1$s racked in: the spring is charged, close it from the controls",
   "powergrid.message.switchgear.racked_out": "%1$s racked out",
   "powergrid.message.switchgear.rack_open_first": "%1$s is closed: open it before racking",

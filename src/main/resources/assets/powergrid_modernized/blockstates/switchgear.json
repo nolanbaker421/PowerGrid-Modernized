@@ -1,18 +1,63 @@
 {
   "variants": {
-    "facing=north": {
+    "above=false,below=false,facing=north": {
       "model": "powergrid_modernized:block/switchgear"
     },
-    "facing=east": {
+    "above=false,below=false,facing=east": {
       "model": "powergrid_modernized:block/switchgear",
       "y": 90
     },
-    "facing=south": {
+    "above=false,below=false,facing=south": {
       "model": "powergrid_modernized:block/switchgear",
       "y": 180
     },
-    "facing=west": {
+    "above=false,below=false,facing=west": {
       "model": "powergrid_modernized:block/switchgear",
+      "y": 270
+    },
+    "above=false,below=true,facing=north": {
+      "model": "powergrid_modernized:block/switchgear_below"
+    },
+    "above=false,below=true,facing=east": {
+      "model": "powergrid_modernized:block/switchgear_below",
+      "y": 90
+    },
+    "above=false,below=true,facing=south": {
+      "model": "powergrid_modernized:block/switchgear_below",
+      "y": 180
+    },
+    "above=false,below=true,facing=west": {
+      "model": "powergrid_modernized:block/switchgear_below",
+      "y": 270
+    },
+    "above=true,below=false,facing=north": {
+      "model": "powergrid_modernized:block/switchgear_above"
+    },
+    "above=true,below=false,facing=east": {
+      "model": "powergrid_modernized:block/switchgear_above",
+      "y": 90
+    },
+    "above=true,below=false,facing=south": {
+      "model": "powergrid_modernized:block/switchgear_above",
+      "y": 180
+    },
+    "above=true,below=false,facing=west": {
+      "model": "powergrid_modernized:block/switchgear_above",
+      "y": 270
+    },
+    "above=true,below=true,facing=north": {
+      "model": "powergrid_modernized:block/switchgear_stacked"
+    },
+    "above=true,below=true,facing=east": {
+      "model": "powergrid_modernized:block/switchgear_stacked",
+      "y": 90
+    },
+    "above=true,below=true,facing=south": {
+      "model": "powergrid_modernized:block/switchgear_stacked",
+      "y": 180
+    },
+    "above=true,below=true,facing=west": {
+      "model": "powergrid_modernized:block/switchgear_stacked",
       "y": 270
     }
   }

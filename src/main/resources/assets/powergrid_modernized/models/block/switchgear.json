@@ -6,6 +6,7 @@
     "top": "powergrid_modernized:block/switchgear_top",
     "terminal": "powergrid_modernized:block/panel_terminal",
     "knockout": "powergrid_modernized:block/knockout_four",
+    "jack": "powergrid_modernized:block/jack_pin",
     "particle": "powergrid_modernized:block/switchgear_side"
   },
   "elements": [

@@ -51,7 +51,9 @@ public class BusLinkEntity extends BlockWireEntity {
     }
 
     private static List<Point> segment(Vec3 from, Vec3 to) {
-        float dx = (float) (to.x - from.x), dz = (float) (to.z - from.z);
+        float dx = (float) (to.x - from.x), dy = (float) (to.y - from.y), dz = (float) (to.z - from.z);
+        if(Math.abs(dy) > Math.abs(dx) && Math.abs(dy) > Math.abs(dz))
+            return List.of(Point.y(dy));
         return Math.abs(dx) > Math.abs(dz) ? List.of(Point.x(dx)) : List.of(Point.z(dz));
     }
 

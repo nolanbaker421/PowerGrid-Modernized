@@ -3186,6 +3186,37 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         return true;
     }
 
+    /** Server side: a sneaking player steps a dial, slider or knob down, or a selector or rotary switch back a position. */
+    public void stepBack(int cell, Player player) {
+        var device = panel[cell];
+        if(device == null || level == null)
+            return;
+        switch(device) {
+            case SELECTOR -> {
+                selector[cell] = (selector[cell] + 2) % 3;
+                level.playSound(null, worldPosition, SoundEvents.LEVER_CLICK, SoundSource.BLOCKS, 0.4f, 0.9f);
+            }
+            case ROTARY -> {
+                int n = rotaryPositions(config[cell]);
+                selector[cell] = (selector[cell] + n - 1) % n;
+                if(rotaryMomentary(config[cell]))
+                    pulse[cell] = PULSE_TICKS;
+                level.playSound(null, worldPosition, SoundEvents.LEVER_CLICK, SoundSource.BLOCKS, 0.4f, 0.9f);
+            }
+            case DIAL, SLIDER, KNOB -> {
+                dial[cell] = Math.max(0, dial[cell] - device.step());
+                level.playSound(null, worldPosition, SoundEvents.LEVER_CLICK, SoundSource.BLOCKS, 0.25f, 1.2f + dial[cell] / 200f);
+            }
+            default -> {
+                return;
+            }
+        }
+        dirty = true;
+        syncTimer = 2;
+        for(var listener : listeners)
+            listener.device(cell, device, deviceState(cell));
+    }
+
     /** Server side: a player works the device in a cell. */
     public void operate(int cell, Player player) {
         var device = panel[cell];
@@ -3831,6 +3862,8 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         if(!foundPorts.equals(ports))
             ports = foundPorts;
         var foundBreakers = DriveLink.discoverAll(level, jack, com.nolanbaker.pgmodernized.device.breaker.SwitchgearBlockEntity.class);
+        // Q numbers run along the lineup and, within a vertical section, from the top compartment down, as on a real nameplate.
+        foundBreakers.sort(java.util.Comparator.<BlockPos>comparingInt(BlockPos::getX).thenComparingInt(BlockPos::getZ).thenComparingInt(pos -> -pos.getY()));
         if(!foundBreakers.equals(breakers))
             breakers = foundBreakers;
         var foundPanels = DriveLink.discoverAll(level, jack, com.nolanbaker.pgmodernized.conduit.fire.FireAlarmPanelBlockEntity.class);

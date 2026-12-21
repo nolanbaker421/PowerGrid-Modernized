@@ -290,6 +290,7 @@ public class SwitchgearBlockEntity extends ElectricBlockEntity implements IHaveG
         table.put("rating", (double) (breaker.isBreaker() ? breaker.rating() : 0));
         table.put("label", breaker.label());
         table.put("lineup", lineupSize());
+        table.put("compartment", compartment());
         table.put("hv", isHv());
         table.put("racked", rackedIn());
         table.put("volts", busVolts());
@@ -358,16 +359,32 @@ public class SwitchgearBlockEntity extends ElectricBlockEntity implements IHaveG
 
     // ---- lineup ----
 
-    /** Two positions hold sections of the same class facing the same way, side by side across their fronts. */
+    /** Which compartment of its vertical section this is, 1 at the top. */
+    public int compartment() {
+        if(level == null)
+            return 1;
+        int n = 1;
+        var pos = worldPosition;
+        while(n <= MAX_STACK && linked(level, pos, pos.above())) {
+            pos = pos.above();
+            ++n;
+        }
+        return n;
+    }
+
+    /**
+     * Two positions hold sections of the same class facing the same way, side by side across their
+     * fronts or one on the other: the next section of the row, or the next compartment of the
+     * vertical section.
+     */
     public static boolean linked(Level level, BlockPos a, BlockPos b) {
         var stateA = level.getBlockState(a);
         var stateB = level.getBlockState(b);
-        if(!(stateA.getBlock() instanceof SwitchgearBlock blockA) || !(stateB.getBlock() instanceof SwitchgearBlock blockB) || blockA.hv() != blockB.hv())
+        if(!SwitchgearBlock.stacks(stateA, stateB))
             return false;
         var facing = SwitchgearBlock.facing(stateA);
-        if(facing != SwitchgearBlock.facing(stateB))
-            return false;
-        return a.relative(facing.getClockWise()).equals(b) || a.relative(facing.getCounterClockWise()).equals(b);
+        return a.relative(facing.getClockWise()).equals(b) || a.relative(facing.getCounterClockWise()).equals(b)
+                || a.above().equals(b) || a.below().equals(b);
     }
 
     /** The section on the viewer's right, if any: the one this section links towards. */
@@ -380,19 +397,34 @@ public class SwitchgearBlockEntity extends ElectricBlockEntity implements IHaveG
         return level.getBlockEntity(pos) instanceof SwitchgearBlockEntity other && linked(level, worldPosition, pos) ? other : null;
     }
 
+    /** The compartment on top of this one, if any: the one this section links up to (the one below does the same towards this). */
+    @Nullable
+    private SwitchgearBlockEntity upNeighbour() {
+        if(level == null)
+            return null;
+        var pos = worldPosition.above();
+        return level.getBlockEntity(pos) instanceof SwitchgearBlockEntity other && linked(level, worldPosition, pos) ? other : null;
+    }
+
     private void linkNeighbour() {
-        if(!(level instanceof ServerLevel server))
+        if(!(level instanceof ServerLevel server) || electricBehaviour == null)
             return;
-        var other = rightNeighbour();
-        if(other == null || electricBehaviour == null)
-            return;
+        var right = rightNeighbour();
+        if(right != null)
+            link(server, right, COUPLER_RIGHT, COUPLER_LEFT);
+        var up = upNeighbour();
+        if(up != null)
+            link(server, up, COUPLER_UP, COUPLER_DOWN);
+    }
+
+    private void link(ServerLevel server, SwitchgearBlockEntity other, int mineBase, int theirsBase) {
         var connections = electricBehaviour.getConnections();
         for(int k = 0; k < COUPLERS; ++k) {
-            var mine = new BlockWireEndpoint(worldPosition, COUPLER_RIGHT + k);
+            var mine = new BlockWireEndpoint(worldPosition, mineBase + k);
             var existing = connections.get(mine);
             if(existing != null && existing.stream().anyMatch(wire -> wire.isAlive() && wire instanceof BusLinkEntity))
                 continue;
-            var theirs = new BlockWireEndpoint(other.worldPosition, COUPLER_LEFT + k);
+            var theirs = new BlockWireEndpoint(other.worldPosition, theirsBase + k);
             server.addFreshEntity(BusLinkEntity.create(level, mine, theirs));
         }
     }
@@ -412,25 +444,27 @@ public class SwitchgearBlockEntity extends ElectricBlockEntity implements IHaveG
         return BusLinks.joinValid(level, worldPosition, terminal, other, otherTerminal);
     }
 
-    /** Sections in this lineup, counted along the row. */
+    /** Sections in this lineup: every compartment reached along the row and up and down the stacks. */
     public int lineupSize() {
         if(level == null)
             return 1;
         var facing = SwitchgearBlock.facing(getBlockState());
-        int count = 1;
-        for(var dir : new net.minecraft.core.Direction[] {facing.getClockWise(), facing.getCounterClockWise()}) {
-            var pos = worldPosition;
-            while(true) {
+        var dirs = new net.minecraft.core.Direction[] {facing.getClockWise(), facing.getCounterClockWise(), net.minecraft.core.Direction.UP, net.minecraft.core.Direction.DOWN};
+        var seen = new java.util.HashSet<BlockPos>();
+        var queue = new java.util.ArrayDeque<BlockPos>();
+        seen.add(worldPosition);
+        queue.add(worldPosition);
+        while(!queue.isEmpty() && seen.size() <= 64) {
+            var pos = queue.poll();
+            for(var dir : dirs) {
                 var next = pos.relative(dir);
-                if(!linked(level, pos, next))
-                    break;
-                ++count;
-                pos = next;
-                if(count > 64)
-                    break;
+                if(!seen.contains(next) && linked(level, pos, next)) {
+                    seen.add(next);
+                    queue.add(next);
+                }
             }
         }
-        return count;
+        return seen.size();
     }
 
     @Override
