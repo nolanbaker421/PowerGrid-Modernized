@@ -16,7 +16,7 @@ import net.minecraft.world.phys.shapes.VoxelShape;
  * {@link #DOOR_Z}) is turned onto the slope, so every device, line and click on a door works on
  * the desk unchanged. The rail lives in the pedestal and is worked through the screen: a module
  * right-clicked onto the desk takes the first free slot, sneaking wire cutters take the last off.
- * No extensions, no door to swing.
+ * No door to swing; it extends along the floor into a row.
  */
 public class ControlDeskBlock extends ControlsCabinetBlock {
     /** The pedestal's top edge at the front, where the slope starts, and the slope's angle from level. */
@@ -28,17 +28,25 @@ public class ControlDeskBlock extends ControlsCabinetBlock {
     public static final double RUN = 14 * Math.cos(Math.toRadians(SLOPE_DEG)), RISE = 14 * Math.sin(Math.toRadians(SLOPE_DEG));
     public static final int STEPS = 8;
 
-    public static final VoxelShape BODY_SHAPE;
-    private static final AABB[] DESK_HUBS = new AABB[HUB_COUNT];
+    /** A desk alone, the head of a row run through to its right-hand neighbour, and a section of the row. */
+    public static final VoxelShape BODY_SHAPE, JOINED_SHAPE, EXTENSION_SHAPE;
+    public static final AABB[] DESK_HUBS = new AABB[HUB_COUNT];
     private static final AABB JACK_BOX = new AABB(14, 2, 8.5, 15, 4, 10.5);
-    private static final AABB PLC_JACK_BOX = new AABB(1, 2, 8.5, 2, 4, 10.5);
+    public static final AABB PLC_JACK_BOX = new AABB(1, 2, 8.5, 2, 4, 10.5);
 
-    static {
-        var shape = box(1, 0, FRONT_Z, 15, FRONT_Y, 16);
+    /** The pedestal and the slope between two x's. */
+    private static VoxelShape deskShape(double x1, double x2) {
+        var shape = box(x1, 0, FRONT_Z, x2, FRONT_Y, 16);
         double dz = RUN / STEPS, rise = RISE / STEPS;
         for(int i = 0; i < STEPS; ++i)
-            shape = Shapes.or(shape, box(1, 0, FRONT_Z + i * dz, 15, FRONT_Y + i * rise, FRONT_Z + (i + 1) * dz));
-        BODY_SHAPE = Shapes.or(shape, box(1, 0, FRONT_Z + RUN, 15, FRONT_Y + RISE, 16));
+            shape = Shapes.or(shape, box(x1, 0, FRONT_Z + i * dz, x2, FRONT_Y + i * rise, FRONT_Z + (i + 1) * dz));
+        return Shapes.or(shape, box(x1, 0, FRONT_Z + RUN, x2, FRONT_Y + RISE, 16));
+    }
+
+    static {
+        BODY_SHAPE = deskShape(1, 15);
+        JOINED_SHAPE = deskShape(0, 15);
+        EXTENSION_SHAPE = deskShape(0, 16);
         double[] u = {3.5, 6.5, 9.5, 12.5};
         for(int i = 0; i < 4; ++i) {
             double x = 16 - u[i];
@@ -73,6 +81,11 @@ public class ControlDeskBlock extends ControlsCabinetBlock {
     @Override
     public boolean drawsPlate() {
         return false;
+    }
+
+    @Override
+    protected VoxelShape joinedBody() {
+        return JOINED_SHAPE;
     }
 
     @Override

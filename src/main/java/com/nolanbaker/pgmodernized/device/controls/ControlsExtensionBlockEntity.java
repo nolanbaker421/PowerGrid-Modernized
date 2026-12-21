@@ -75,21 +75,33 @@ public class ControlsExtensionBlockEntity extends SmartBlockEntity implements IE
         return head() == null ? 0 : CabinetLayout.TERMINAL_COUNT;
     }
 
-    /** Only this section's terminals, moved from the head's frame up into this block. */
+    /**
+     * Only this section's terminals, moved from the head's frame into this block: up a block per
+     * section under a cabinet, or along the row for a desk or panel, where the section that ends
+     * the row also carries the head's right-hand knockouts and PLC port.
+     */
     @Override
     public @Nullable ITerminalPlacement terminal(BlockState state, int index) {
         var head = head();
         if(head == null || level == null)
             return null;
         int section = section();
+        var headPos = headPos();
+        var headState = level.getBlockState(headPos);
+        if(!(headState.getBlock() instanceof ControlsCabinetBlock block))
+            return null;
+        if(block.extendsSideways()) {
+            int hub = CabinetLayout.hubAt(index);
+            boolean rightPort = index == ControlsCabinetBlock.PLC_JACK || hub == 10 || hub == 11;
+            if(CabinetLayout.sectionOf(index) != section && !(rightPort && section == ControlsCabinetBlock.sectionsOf(headState) - 1))
+                return null;
+            var along = ControlsCabinetBlock.facing(headState).getCounterClockWise();
+            var placement = block.terminal(headState, index);
+            return placement instanceof TerminalBoundingBox box ? box.offset(-along.getStepX() * section, 0, -along.getStepZ() * section) : placement;
+        }
         if(CabinetLayout.sectionOf(index) != section)
             return null;
-        var headPos = headPos();
-        if(!(level.getBlockState(headPos).getBlock() instanceof ControlsCabinetBlock block))
-            return null;
-        if(block.extendsSideways())
-            return null;   // a desk's extensions carry no knockouts; the head's own are the console's
-        var placement = block.terminal(level.getBlockState(headPos), index);
+        var placement = block.terminal(headState, index);
         return placement instanceof TerminalBoundingBox box ? box.offset(0, section, 0) : placement;
     }
 
@@ -106,7 +118,10 @@ public class ControlsExtensionBlockEntity extends SmartBlockEntity implements IE
         return head != null && head.getBlockState().getBlock() instanceof ControlsCabinetBlock block && block.accepts(wireStack);
     }
 
-    /** Power Grid's wire items land here through the item; conduit comes through the block. Only conduit on a knockout lands. */
+    /**
+     * Power Grid's wire items land here through the item; conduit comes through the block. Only
+     * conduit on a knockout lands, and only a Cat6 on the row's PLC port, which is the head's.
+     */
     @Override
     public InteractionResult onWire(BlockState state, UseOnContext context) {
         if(head() == null)
@@ -114,6 +129,14 @@ public class ControlsExtensionBlockEntity extends SmartBlockEntity implements IE
         var pos = context.getClickedPos();
         int terminal = terminalIndexAt(state, context.getClickLocation().subtract(pos.getX(), pos.getY(), pos.getZ()));
         boolean conduit = ConduitItem.isConduit(context.getItemInHand());
+        boolean cat6 = com.nolanbaker.pgmodernized.network.Cat6CableItem.isCat6(context.getItemInHand());
+        if(terminal == ControlsCabinetBlock.PLC_JACK) {
+            if(!cat6) {
+                IElectric.sendMessage(context, Lang.translate("message.cat6_only").style(ChatFormatting.RED).component());
+                return InteractionResult.FAIL;
+            }
+            return com.nolanbaker.pgmodernized.network.Cat6Placement.click(context, new com.nolanbaker.pgmodernized.network.JackEndpoint(headPos(), 1));
+        }
         if(CabinetLayout.hubAt(terminal) >= 0) {
             if(!conduit) {
                 IElectric.sendMessage(context, Lang.builder().translate("message.conduit.hub_only").style(ChatFormatting.RED).component());
@@ -124,6 +147,13 @@ public class ControlsExtensionBlockEntity extends SmartBlockEntity implements IE
         if(conduit) {
             if(terminal >= 0) {
                 IElectric.sendMessage(context, Lang.builder().translate("message.conduit.needs_hub").style(ChatFormatting.RED).component());
+                return InteractionResult.FAIL;
+            }
+            return InteractionResult.PASS;
+        }
+        if(cat6) {
+            if(terminal >= 0) {
+                IElectric.sendMessage(context, Lang.translate("message.cat6_needs_jack").style(ChatFormatting.RED).component());
                 return InteractionResult.FAIL;
             }
             return InteractionResult.PASS;

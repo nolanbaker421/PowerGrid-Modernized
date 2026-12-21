@@ -4,6 +4,28 @@ Every release of PowerGrid: Modernized, newest first. Versions follow the jar na
 `powergrid-modernized-mc1.21.1-<version>.jar`. The user guide in `docs/USER_GUIDE.md` describes
 each feature in full; this file says what changed and when.
 
+## 0.140.0 — 2026-12-20
+
+### Added
+- **Knockouts on every section of a row.** A desk or panel placed as the next section of a row
+  now carries its own four knockouts on the back (top, on a panel) and four underneath, like a
+  cabinet extension does, so conduit can come into the console anywhere along it. The section
+  that ends the row carries the PLC port and the two knockouts beside it, which on a joined
+  head sat buried inside the joint; the PC jack and its two knockouts stay on the head's left
+  side. All of it belongs to the head, as before: one cabinet, one splice editor, one PLC.
+
+### Fixed
+- A Control Panel's plate stopped two pixels short of the far end of a row, leaving the last
+  section's enclosure edge bare.
+- A row's sections had the head's narrow outline (two pixels in from each side) rather than
+  their own full-width body.
+  Needs testing: the plate runs to the end of a panel row with no bare strip; conduit lands on
+  a second section's top or bottom knockout and its pull shows in the head's editor; the PLC
+  port on the last section takes a Cat6 and CONTROLS is lettered beside it; a Cat6 already on
+  a joined head's PLC port moves to the end section when the world loads; breaking the end
+  section moves the port back to the one before it; a desk row the same; a cabinet with
+  extensions below is unchanged; old worlds load.
+
 ## 0.139.0 — 2026-12-20
 
 ### Added

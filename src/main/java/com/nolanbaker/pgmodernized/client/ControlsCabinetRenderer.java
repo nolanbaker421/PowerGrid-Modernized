@@ -46,7 +46,7 @@ public class ControlsCabinetRenderer extends SafeBlockEntityRenderer<ControlsCab
             door(be, block, ms, buffer, light);
             ms.popPose();
         }
-        jackLabels(ms, buffer, light, block.jackLabelY());
+        jackLabels(ms, buffer, light, block.jackLabelY(), block.extendsSideways() ? block.sectionOffset(be.sections() - 1).x : 0);
         ms.popPose();
     }
 
@@ -55,17 +55,18 @@ public class ControlsCabinetRenderer extends SafeBlockEntityRenderer<ControlsCab
 
     /**
      * The two jacks' names, lettered on the side faces just above them: PC on the viewer's left
-     * (+x), the cabinet's own network, and CONTROLS on the right, the PLC's external port. The
-     * faces look along x, so the north-frame text is turned a quarter to face out of each.
+     * (+x), the cabinet's own network, and CONTROLS on the right, the PLC's external port, which
+     * a row carries on its last section ({@code controlsDx} along). The faces look along x, so
+     * the north-frame text is turned a quarter to face out of each.
      */
-    private static void jackLabels(PoseStack ms, MultiBufferSource buffer, int light, double y) {
+    private static void jackLabels(PoseStack ms, MultiBufferSource buffer, int light, double y, double controlsDx) {
         ms.pushPose();
         ms.translate(14.05 / 16, y / 16, 13.4 / 16);
         ms.mulPose(Axis.YP.rotationDegrees(-90));
         DeviceDraw.text(ms, buffer, light, "PC", 0, 0, 0, JACK_TEXT, JACK_TEXT_COLOR, false, 0.5);
         ms.popPose();
         ms.pushPose();
-        ms.translate(1.95 / 16, y / 16, 13.4 / 16);
+        ms.translate((1.95 + controlsDx) / 16, y / 16, 13.4 / 16);
         ms.mulPose(Axis.YP.rotationDegrees(90));
         DeviceDraw.text(ms, buffer, light, "CONTROLS", 0, 0, 0, JACK_TEXT, JACK_TEXT_COLOR, false, 0.5);
         ms.popPose();
@@ -136,7 +137,8 @@ public class ControlsCabinetRenderer extends SafeBlockEntityRenderer<ControlsCab
     /** The door over the head and its extensions: flat on the front, or swung open on a hinge at the viewer's left, its devices with it. */
     private static void door(ControlsCabinetBlockEntity be, ControlsCabinetBlock block, PoseStack ms, MultiBufferSource buffer, int light) {
         var lo = block.sectionOffset(be.sections() - 1);
-        double bottom = 1 + lo.y, edge = 2 + lo.x;   // the console's far corner: down the extensions, or along them to the viewer's right
+        // The console's far corner: down the extensions, or along them to the viewer's right, where a row's last section runs to the block's edge.
+        double bottom = 1 + lo.y, edge = (block.extendsSideways() && be.sections() > 1 ? 0 : 2) + lo.x;
         ms.pushPose();
         if(be.coverOpen()) {
             ms.translate(14 / 16.0, 0, DOOR / 16);

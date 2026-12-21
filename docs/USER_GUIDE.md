@@ -2556,12 +2556,16 @@ the same. What differs:
   wire cutters take the last module off. Splice it in the screen's editor as in a cabinet.
 - **Knockouts and jacks** are low down: on the desk, four knockouts on the back and four
   underneath, two on each side, with the PC jack on the viewer's left side and the PLC port on
-  the right, both near the floor. The panel keeps the cabinet's places.
+  the right, both near the floor. The panel keeps the cabinet's places. In a row every section
+  has its own four on the back and four underneath (top and bottom on a panel); the PC jack and
+  the two knockouts beside it stay on the head's left side, and the PLC port and its two
+  knockouts move to the right side of the last section, where the row ends.
 - **A row is one console.** A desk placed beside a desk, on its right as you face it and
   facing the same way, joins it: the pedestal runs through, and the new block is the next
   section of the same console, with room for more of its 64 devices and six more
   hidden rail slots, up to three blocks wide. Mimic lines run across the whole row, the Mimic
-  Marker moves devices between sections, and the head's knockouts and jacks serve all of it.
+  Marker moves devices between sections, and every knockout and both jacks on the row belong
+  to the one cabinet.
   A desk placed on the left, or facing another way, starts a new console. Breaking a section
   drops a desk and takes the sections beyond it with it; breaking the head takes the row.
   Panels join the same way along a wall.

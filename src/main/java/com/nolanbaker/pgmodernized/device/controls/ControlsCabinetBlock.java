@@ -83,7 +83,7 @@ public class ControlsCabinetBlock extends HorizontalElectricBlock implements IBE
     public static final int AI_BASE = IO_BASE + IO_COUNT;
     static final AABB HIDDEN = new AABB(7.5, 7.5, 11, 8.5, 8.5, 12);
     static final AABB CABINET_JACK_BOX = new AABB(14, 7, 12.5, 15, 9, 14.5);
-    static final AABB CABINET_PLC_JACK_BOX = new AABB(1, 7, 12.5, 2, 9, 14.5);
+    public static final AABB CABINET_PLC_JACK_BOX = new AABB(1, 7, 12.5, 2, 9, 14.5);
     static final VoxelShape BODY = box(2, 1, 10, 14, 15, 16);
     private static final double[] HUB_U = {3.5, 6.5, 9.5, 12.5};
     /** Door cells: three columns across (viewer's left first) by two rows, in 16ths. */
@@ -132,30 +132,65 @@ public class ControlsCabinetBlock extends HorizontalElectricBlock implements IBE
         this(properties, BODY, HUBS, CABINET_JACK_BOX, CABINET_PLC_JACK_BOX);
     }
 
-    /** A cabinet of another shape: a desk or a wall panel puts its knockouts and jacks where its body is. */
+    /**
+     * A cabinet of another shape: a desk or a wall panel puts its knockouts and jacks where its
+     * body is. {@code hubs} is the kind's twelve in the cabinet's order: four top, four bottom,
+     * two on the viewer's left (+x), two on the right. A kind that extends sideways gives each
+     * section the four top and four bottom ones, and moves the two right-hand knockouts and the
+     * PLC port to the last section's outer side, where the row ends.
+     */
     protected ControlsCabinetBlock(Properties properties, VoxelShape body, AABB[] hubs, AABB jackBox, AABB plcJackBox) {
         super(properties);
         registerDefaultState(defaultBlockState().setValue(SECTIONS, 1));
-        var shape = DeviceHubs.withHubs(body, hubs);
-        shape = DeviceHubs.withHubs(shape, jackBox, plcJackBox);
+        boolean sideways = extendsSideways();
+        var shape = DeviceHubs.withHubs(DeviceHubs.withHubs(body, hubs), jackBox, plcJackBox);
         var head = DeviceHubs.withExtras(DeviceHubs.withHubs(terminals(jackBox, plcJackBox), HIDDEN, hubs), ioTerminals());
         // Per section count: the terminals of extensions the cabinet does not have are specks, so the wiring overlay never draws them.
-        var all = CabinetLayout.terminals(head);
+        var all = CabinetLayout.terminals(head, sideways ? hubs : null);
         var bySections = new TerminalBoundingBox[2 + MAX_EXT][];
-        boolean sideways = extendsSideways();
-        setTerminalCollection(StateTerminals.horizontalNorth(this, shape, state -> {
+        if(!sideways) {
+            setTerminalCollection(StateTerminals.horizontalNorth(this, shape, state -> {
+                int sections = sectionsOf(state);
+                if(bySections[sections] == null)
+                    bySections[sections] = StateTerminals.present(all, index -> hasTerminal(false, sections, index));
+                return bySections[sections];
+            }));
+            return;
+        }
+        // A row: the head runs through to its right-hand neighbour, so its own right-side ports go to the end of the row.
+        var joined = DeviceHubs.withHubs(DeviceHubs.withHubs(joinedBody(), java.util.Arrays.copyOf(hubs, 10)), jackBox);
+        setTerminalCollection(StateTerminals.horizontalNorth(this, state -> sectionsOf(state) == 1 ? shape : joined, state -> {
             int sections = sectionsOf(state);
-            if(bySections[sections] == null)
-                bySections[sections] = StateTerminals.present(all, index -> hasTerminal(sections, index) && !(sideways && isExtensionHub(index)));
+            if(bySections[sections] == null) {
+                var array = StateTerminals.present(all, index -> hasTerminal(true, sections, index));
+                double dx = -16.0 * (sections - 1);
+                for(int hub = 10; hub < HUB_COUNT; ++hub)
+                    array[LAYOUT.hubTerminal(hub)] = moved(array[LAYOUT.hubTerminal(hub)], hubs[hub], dx);
+                array[PLC_JACK] = moved(array[PLC_JACK], plcJackBox, dx);
+                bySections[sections] = array;
+            }
             return bySections[sections];
         }));
     }
 
-    /** Whether a cabinet of that many sections has the terminal: not one of a missing extension, nor a bottom knockout an extension covers. */
-    private static boolean hasTerminal(int sections, int index) {
+    /** The terminal with the same name and colour at a box moved along x. */
+    private static TerminalBoundingBox moved(TerminalBoundingBox like, AABB px, double dx) {
+        return new TerminalBoundingBox(like.getName(), px.minX + dx, px.minY, px.minZ, px.maxX + dx, px.maxY, px.maxZ).withColor(like.getColor());
+    }
+
+    /**
+     * Whether a cabinet of that many sections has the terminal: not one of a missing extension,
+     * nor, when the sections hang below, a bottom knockout an extension covers.
+     */
+    private static boolean hasTerminal(boolean sideways, int sections, int index) {
         if(CabinetLayout.sectionOf(index) >= sections)
             return false;
-        return !(sections > 1 && CabinetLayout.isHeadBottomHub(CabinetLayout.hubAt(index)));
+        return sideways || !(sections > 1 && CabinetLayout.isHeadBottomHub(CabinetLayout.hubAt(index)));
+    }
+
+    /** The body of a head that runs on into the section to its right, for a kind that extends sideways. */
+    protected VoxelShape joinedBody() {
+        return BODY;
     }
 
     @Override
@@ -174,8 +209,6 @@ public class ControlsCabinetBlock extends HorizontalElectricBlock implements IBE
         int sections = sectionsOf(state);
         if(CabinetLayout.sectionOf(index) >= sections)
             return null;
-        if(extendsSideways() && isExtensionHub(index))
-            return null;
         if(!extendsSideways() && sections > 1 && CabinetLayout.isHeadBottomHub(CabinetLayout.hubAt(index)))
             return null;
         return super.terminal(state, index);
@@ -191,13 +224,6 @@ public class ControlsCabinetBlock extends HorizontalElectricBlock implements IBE
                 level.destroyBlock(next, true);
         }
         super.onRemove(state, level, pos, newState, moved);
-    }
-
-    /** Whether a terminal is one of an extension's knockouts or landings, which a sideways extension does not have. */
-    static boolean isExtensionHub(int index) {
-        if(index < CabinetLayout.EXT_BASE || index >= CabinetLayout.EXT_END)
-            return false;
-        return (index - CabinetLayout.EXT_BASE) % CabinetLayout.EXT_SIZE >= CabinetLayout.EXT_HUB_OFF;
     }
 
     private static TerminalBoundingBox[] terminals(AABB jackBox, AABB plcJackBox) {

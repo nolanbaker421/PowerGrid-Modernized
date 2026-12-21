@@ -328,7 +328,7 @@ public class ModBlocks {
 
     /** The desk's next sections, made when a desk is placed beside one; no item of its own. */
     public static final BlockEntry<com.nolanbaker.pgmodernized.device.controls.ControlsSideExtensionBlock> CONTROL_DESK_EXTENSION =
-            REGISTRATE.block("control_desk_extension", p -> new com.nolanbaker.pgmodernized.device.controls.ControlsSideExtensionBlock(p, ControlDeskBlock.BODY_SHAPE))
+            REGISTRATE.block("control_desk_extension", p -> new com.nolanbaker.pgmodernized.device.controls.ControlsSideExtensionBlock(p, ControlDeskBlock.EXTENSION_SHAPE, ControlDeskBlock.DESK_HUBS, ControlDeskBlock.PLC_JACK_BOX))
             .blockstate(NonNullBiConsumer.noop())
             .initialProperties(SharedProperties::softMetal)
             .properties(p -> p.noOcclusion())
@@ -349,7 +349,7 @@ public class ModBlocks {
             .register();
 
     public static final BlockEntry<com.nolanbaker.pgmodernized.device.controls.ControlsSideExtensionBlock> CONTROL_PANEL_EXTENSION =
-            REGISTRATE.block("control_panel_extension", p -> new com.nolanbaker.pgmodernized.device.controls.ControlsSideExtensionBlock(p, ControlPanelBlock.BODY_SHAPE))
+            REGISTRATE.block("control_panel_extension", p -> new com.nolanbaker.pgmodernized.device.controls.ControlsSideExtensionBlock(p, ControlPanelBlock.EXTENSION_SHAPE, com.nolanbaker.pgmodernized.device.controls.ControlsCabinetBlock.HUBS, com.nolanbaker.pgmodernized.device.controls.ControlsCabinetBlock.CABINET_PLC_JACK_BOX))
             .blockstate(NonNullBiConsumer.noop())
             .initialProperties(SharedProperties::softMetal)
             .properties(p -> p.noOcclusion())

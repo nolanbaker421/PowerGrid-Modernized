@@ -235,6 +235,16 @@ public final class CabinetLayout {
         return hubs;
     }
 
+    /** A sideways section's knockouts in the head's frame: the kind's four top and four bottom ones, moved along the row. */
+    public static AABB[] sideExtHubs(AABB[] kindHubs, double xOffset) {
+        var hubs = new AABB[EXT_HUBS];
+        for(int i = 0; i < EXT_HUBS; ++i) {
+            var head = kindHubs[i];
+            hubs[i] = new AABB(head.minX + xOffset, head.minY, head.minZ, head.maxX + xOffset, head.maxY, head.maxZ);
+        }
+        return hubs;
+    }
+
     public static VoxelShape extensionShape() {
         return DeviceHubs.withHubs(BODY, extHubs(0));
     }
@@ -245,6 +255,15 @@ public final class CabinetLayout {
 
     /** The head's terminal array with every extension section's group appended, in the head's frame. */
     public static TerminalBoundingBox[] terminals(TerminalBoundingBox[] head) {
+        return terminals(head, null);
+    }
+
+    /**
+     * The same for a kind whose sections run sideways: each section's knockouts are {@code sideHubs}'
+     * first eight (its top and bottom ones) a block to the viewer's right per section, instead of the
+     * cabinet's bottom and side ones a block down.
+     */
+    public static TerminalBoundingBox[] terminals(TerminalBoundingBox[] head, AABB @org.jetbrains.annotations.Nullable [] sideHubs) {
         if(head.length != EXT_BASE)
             throw new IllegalStateException("cabinet head terminals: " + head.length + ", layout expects " + EXT_BASE);
         var terminals = Arrays.copyOf(head, TERMINAL_COUNT);
@@ -261,7 +280,7 @@ public final class CabinetLayout {
                 for(int ch = 0; ch < ANALOG_CHANNELS; ++ch)
                     terminals[aiTerminal(slot, ch)] = terminal(Lang.builder().translate("controls.ai", slot + 1, ch + 1).style(ChatFormatting.GREEN).component(), HIDDEN).withColor(0x90E0A0);
             }
-            var hubs = extHubs(-16 * section);
+            var hubs = sideHubs != null ? sideExtHubs(sideHubs, -16 * section) : extHubs(-16 * section);
             for(int h = 0; h < EXT_HUBS; ++h) {
                 int hub = HUB_COUNT + (section - 1) * EXT_HUBS + h;
                 terminals[start + EXT_HUB_OFF + h] = terminal(DeviceHubs.hubName(hub), hubs[h]).withColor(com.nolanbaker.pgmodernized.conduit.ConduitSize.ONE.bandColor());

@@ -1,17 +1,32 @@
 {
   "variants": {
-    "facing=north": {
+    "end=true,facing=north": {
+      "model": "powergrid_modernized:block/control_desk_extension_end"
+    },
+    "end=true,facing=east": {
+      "model": "powergrid_modernized:block/control_desk_extension_end",
+      "y": 90
+    },
+    "end=true,facing=south": {
+      "model": "powergrid_modernized:block/control_desk_extension_end",
+      "y": 180
+    },
+    "end=true,facing=west": {
+      "model": "powergrid_modernized:block/control_desk_extension_end",
+      "y": 270
+    },
+    "end=false,facing=north": {
       "model": "powergrid_modernized:block/control_desk_extension"
     },
-    "facing=east": {
+    "end=false,facing=east": {
       "model": "powergrid_modernized:block/control_desk_extension",
       "y": 90
     },
-    "facing=south": {
+    "end=false,facing=south": {
       "model": "powergrid_modernized:block/control_desk_extension",
       "y": 180
     },
-    "facing=west": {
+    "end=false,facing=west": {
       "model": "powergrid_modernized:block/control_desk_extension",
       "y": 270
     }

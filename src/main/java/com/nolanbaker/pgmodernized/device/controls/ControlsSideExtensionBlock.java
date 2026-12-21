@@ -1,5 +1,6 @@
 package com.nolanbaker.pgmodernized.device.controls;
 
+import com.nolanbaker.pgmodernized.conduit.splice.DeviceHubs;
 import com.nolanbaker.pgmodernized.registry.ModBlockEntities;
 import com.simibubi.create.foundation.block.IBE;
 import net.createmod.catnip.math.VoxelShaper;
@@ -14,12 +15,15 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.level.block.state.properties.DirectionProperty;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
@@ -29,22 +33,42 @@ import org.jetbrains.annotations.Nullable;
  * More console beside a control desk or a control panel: a desk placed to the viewer's right
  * of a desk (or of its last extension), facing the same way, becomes one of these instead and
  * adds six device cells and six hidden rail slots to the head, up to three blocks wide. The
- * head keeps every module, device, line and splice; this block forwards clicks to it. It has
- * no knockouts or jacks of its own and no item: breaking it drops the head's item.
+ * head keeps every module, device, line and splice; this block forwards clicks to it. It
+ * carries the kind's top and bottom knockouts, which are the head's terminals moved along the
+ * row, and the section that ends the row carries the head's right-hand knockouts and PLC port.
+ * It has no item: breaking it drops the head's item.
  */
 public class ControlsSideExtensionBlock extends Block implements IBE<ControlsExtensionBlockEntity> {
     public static final DirectionProperty FACING = BlockStateProperties.HORIZONTAL_FACING;
-    private final VoxelShaper shapes;
+    /** The last section of the row: nothing of the row beyond it, so the right-hand ports are here. */
+    public static final BooleanProperty END = BooleanProperty.create("end");
+    private final VoxelShaper shapes, endShapes;
 
-    public ControlsSideExtensionBlock(Properties properties, VoxelShape northShape) {
+    /**
+     * {@code hubs} is the kind's twelve knockouts in the cabinet's order and {@code plcJackBox}
+     * its PLC port, both in the head's frame; a section carries the first eight, the end section
+     * the last two and the port as well.
+     */
+    public ControlsSideExtensionBlock(Properties properties, VoxelShape northShape, AABB[] hubs, AABB plcJackBox) {
         super(properties);
-        shapes = VoxelShaper.forHorizontal(northShape, Direction.NORTH);
-        registerDefaultState(defaultBlockState().setValue(FACING, Direction.NORTH));
+        var mid = DeviceHubs.withHubs(northShape, java.util.Arrays.copyOf(hubs, 8));
+        var end = DeviceHubs.withHubs(mid, hubs[10], hubs[11], plcJackBox);
+        shapes = VoxelShaper.forHorizontal(mid, Direction.NORTH);
+        endShapes = VoxelShaper.forHorizontal(end, Direction.NORTH);
+        registerDefaultState(defaultBlockState().setValue(FACING, Direction.NORTH).setValue(END, true));
     }
 
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
-        builder.add(FACING);
+        builder.add(FACING, END);
+    }
+
+    /** The end of the row until a section is placed beyond it, and again when that one goes. */
+    @Override
+    protected BlockState updateShape(BlockState state, Direction direction, BlockState neighborState, LevelAccessor level, BlockPos pos, BlockPos neighborPos) {
+        if(direction == facing(state).getCounterClockWise())
+            return state.setValue(END, !(neighborState.getBlock() == this && facing(neighborState) == facing(state)));
+        return super.updateShape(state, direction, neighborState, level, pos, neighborPos);
     }
 
     public static Direction facing(BlockState state) {
@@ -72,7 +96,7 @@ public class ControlsSideExtensionBlock extends Block implements IBE<ControlsExt
 
     @Override
     public VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
-        return shapes.get(facing(state));
+        return (state.getValue(END) ? endShapes : shapes).get(facing(state));
     }
 
     /** Never placed by its own hand: the head's item turns into this beside a head. */
