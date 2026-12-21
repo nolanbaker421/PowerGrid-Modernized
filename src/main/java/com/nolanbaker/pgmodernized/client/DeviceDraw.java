@@ -274,8 +274,21 @@ public final class DeviceDraw {
     /** Lettering is unreadable past a dozen blocks and font draws are the dearest thing a renderer does. */
     private static final double TEXT_RANGE = 12;
 
+    /** Set while a screen draws with these routines: a GUI pose is in pixels, not blocks from the camera. */
+    private static int guiDepth;
+
+    public static void beginGui() {
+        ++guiDepth;
+    }
+
+    public static void endGui() {
+        guiDepth = Math.max(0, guiDepth - 1);
+    }
+
     /** The pose of a block or entity renderer is camera-relative, so the origin's distance is the viewer's. */
     static boolean tooFarForText(PoseStack ms) {
+        if(guiDepth > 0)
+            return false;
         var p = ms.last().pose().transformPosition(new org.joml.Vector3f());
         return p.lengthSquared() > TEXT_RANGE * TEXT_RANGE;
     }

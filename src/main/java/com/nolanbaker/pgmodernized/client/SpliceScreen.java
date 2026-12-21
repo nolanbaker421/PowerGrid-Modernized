@@ -159,7 +159,7 @@ public class SpliceScreen extends Screen {
     private int[] racewayY = new int[0];
     /** The "List view" link of a cabinet, or null. */
     @Nullable
-    private Header listLink;
+    private Header listLink, layoutLink;
     private int selected = -1;
     private int scroll, scrollMax;
     /** The scrolling part of the panel, between the title block and the hint: the gutters, the hub columns and the centre. */
@@ -234,6 +234,7 @@ public class SpliceScreen extends Screen {
         texts.clear();
         targets.clear();
         listLink = null;
+        layoutLink = null;
         layoutKey = layoutKey(host);
         splicesKey = -1;
 
@@ -300,6 +301,8 @@ public class SpliceScreen extends Screen {
         if(host instanceof ControlsCabinetBlockEntity) {
             var label = Component.translatable("powergrid.gui.splice.list_view");
             listLink = new Header(-1, panelX + panelW - PADDING - font.width(label), panelY + PADDING, font.width(label), 10, label);
+            var layout = Component.translatable("powergrid.gui.splice.layout_view");
+            layoutLink = new Header(-1, listLink.x - 12 - font.width(layout), panelY + PADDING, font.width(layout), 10, layout);
         }
         placeHubs(host, left, Side.LEFT, panelX + PADDING, contentTop);
         placeHubs(host, right, Side.RIGHT, ductRX + DUCT_W, contentTop);
@@ -1044,6 +1047,8 @@ public class SpliceScreen extends Screen {
         }
         if(listLink != null)
             graphics.drawString(font, listLink.label, listLink.x, listLink.y, listLink.contains(mouseX, mouseY) ? LINE : 0xFF6FD3E8, false);
+        if(layoutLink != null)
+            graphics.drawString(font, layoutLink.label, layoutLink.x, layoutLink.y, layoutLink.contains(mouseX, mouseY) ? LINE : 0xFF6FD3E8, false);
         var hint = Component.translatable(selected < 0 ? "powergrid.gui.splice.hint_pick" : "powergrid.gui.splice.hint_second");
         graphics.drawString(font, hint, panelX + PADDING, panelY + panelH - PADDING - 8, DIM);
         if(scrollMax > 0) {
@@ -1260,6 +1265,10 @@ public class SpliceScreen extends Screen {
             if(listLink != null && listLink.contains(mouseX, mouseY)) {
                 ControlsCabinetScreen.forgetFocus();
                 Minecraft.getInstance().setScreen(new ControlsCabinetScreen(pos));
+                return true;
+            }
+            if(layoutLink != null && layoutLink.contains(mouseX, mouseY)) {
+                Minecraft.getInstance().setScreen(new ControlsLayoutScreen(pos));
                 return true;
             }
             for(var target : targets) {

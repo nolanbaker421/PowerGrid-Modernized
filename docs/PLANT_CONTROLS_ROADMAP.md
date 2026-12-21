@@ -189,8 +189,10 @@ section to 64 a console.
   cap, layout edits), a `ControlsLayoutScreen`, `ControlsPayload` (layout actions), renderer, guide.
 - Size: three releases. 7a the data model (done in 0.137: 64 devices a console with the first 18
   keeping their terminal numbers, free lettering placed by a sneaking name tag and moved by the
-  marker, server-side move and text edits for the screen to call). 7b the screen itself. 7c
-  polish: copying a layout between consoles, rotation, device sizes.
+  marker, server-side move and text edits for the screen to call). 7b the screen itself (done
+  in 0.138: `ControlsLayoutScreen` off the cabinet view's Layout link, with select, line and
+  text tools, a palette fed from the inventory, snap and undo). 7c polish: copying a layout
+  between consoles, rotation, device sizes.
 
 ## What changes for players
 

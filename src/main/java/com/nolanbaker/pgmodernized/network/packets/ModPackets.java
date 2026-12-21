@@ -13,6 +13,7 @@ public final class ModPackets {
         registrar.playToServer(HelmKeyPayload.TYPE, HelmKeyPayload.STREAM_CODEC, HelmKeyPayload::handle);
         registrar.playToServer(ConductorLabelPayload.TYPE, ConductorLabelPayload.STREAM_CODEC, ConductorLabelPayload::handle);
         registrar.playToServer(ControlsPayload.TYPE, ControlsPayload.STREAM_CODEC, ControlsPayload::handle);
+        registrar.playToServer(ControlsLayoutPayload.TYPE, ControlsLayoutPayload.STREAM_CODEC, ControlsLayoutPayload::handle);
         registrar.playToServer(ControlsVfdPayload.TYPE, ControlsVfdPayload.STREAM_CODEC, ControlsVfdPayload::handle);
         registrar.playToServer(ControlsGraphPayload.TYPE, ControlsGraphPayload.STREAM_CODEC, ControlsGraphPayload::handle);
         registrar.playToServer(ControlsRungPayload.TYPE, ControlsRungPayload.STREAM_CODEC, ControlsRungPayload::handle);

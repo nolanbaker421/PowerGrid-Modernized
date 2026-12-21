@@ -1053,6 +1053,56 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         notifyUpdate();
     }
 
+    /** Server side, from the layout screen: a mimic line between two points in half-16ths, in a marker colour. */
+    public void addLine(int x1, int y1, int x2, int y2, int color) {
+        if(mimicCount() >= MAX_MIMIC || (x1 == x2 && y1 == y2))
+            return;
+        var next = java.util.Arrays.copyOf(mimic, mimic.length + 5);
+        next[mimic.length] = half(clampTextX(x1 / 2.0));
+        next[mimic.length + 1] = half(clampTextY(y1 / 2.0));
+        next[mimic.length + 2] = half(clampTextX(x2 / 2.0));
+        next[mimic.length + 3] = half(clampTextY(y2 / 2.0));
+        next[mimic.length + 4] = Math.floorMod(color, MimicMarkerItem.COLORS.length);
+        mimic = next;
+        notifyUpdate();
+    }
+
+    /** Server side, from the layout screen: the line with exactly these ends (either way round) comes off. */
+    public void removeLineAt(int x1, int y1, int x2, int y2) {
+        for(int i = mimicCount() - 1; i >= 0; --i) {
+            int ax = mimic[i * 5], ay = mimic[i * 5 + 1], bx = mimic[i * 5 + 2], by = mimic[i * 5 + 3];
+            if((ax == x1 && ay == y1 && bx == x2 && by == y2) || (ax == x2 && ay == y2 && bx == x1 && by == y1)) {
+                var next = new int[mimic.length - 5];
+                System.arraycopy(mimic, 0, next, 0, i * 5);
+                System.arraycopy(mimic, i * 5 + 5, next, i * 5, mimic.length - i * 5 - 5);
+                mimic = next;
+                notifyUpdate();
+                return;
+            }
+        }
+    }
+
+    public int mimicColorIndex(int i) {
+        return Math.floorMod(mimic[i * 5 + 4], MimicMarkerItem.COLORS.length);
+    }
+
+    /** Server side, from the layout screen: a device item of that kind leaves the player's inventory and goes on the face. */
+    public boolean placeFromInventory(PanelDevice device, double x, double y, Player player) {
+        var inventory = player.getInventory();
+        for(int i = 0; i < inventory.getContainerSize(); ++i) {
+            var stack = inventory.getItem(i);
+            if(PanelDevice.DeviceItem.of(stack) != device)
+                continue;
+            if(!installDeviceAt(device, x, y, player))
+                return false;
+            if(!player.isCreative())
+                stack.shrink(1);
+            return true;
+        }
+        player.displayClientMessage(Lang.builder().translate("message.controls.no_device_item", Lang.builder().translate("item.powergrid_modernized." + device.id()).component()).style(ChatFormatting.RED).component(), true);
+        return false;
+    }
+
     /** Server side, from the layout screen: a device moves. */
     public void moveDevice(int cell, double x, double y) {
         if(cell < 0 || cell >= MAX_CELLS || panel[cell] == null)
@@ -3695,9 +3745,18 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
 
     /** Server side. */
     public void removeDevice(int cell, @Nullable Player player) {
+        removeDevice(cell, player, false);
+    }
+
+    /** The device comes out of its cell, dropped in front of the door or, {@code toPlayer}, into the player's inventory. */
+    public void removeDevice(int cell, @Nullable Player player, boolean toPlayer) {
         if(cell < 0 || cell >= MAX_CELLS || panel[cell] == null || level == null)
             return;
-        drop(ModItems.PANEL_DEVICES.get(panel[cell]).asStack());
+        var stack = ModItems.PANEL_DEVICES.get(panel[cell]).asStack();
+        if(toPlayer && player != null)
+            player.getInventory().placeItemBackInInventory(stack);
+        else
+            drop(stack);
         boolean manual = wire[cell] == MANUAL || backlight[cell] == MANUAL;
         panel[cell] = null;
         cellX[cell] = 0;

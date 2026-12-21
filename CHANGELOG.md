@@ -4,6 +4,26 @@ Every release of PowerGrid: Modernized, newest first. Versions follow the jar na
 `powergrid-modernized-mc1.21.1-<version>.jar`. The user guide in `docs/USER_GUIDE.md` describes
 each feature in full; this file says what changed and when.
 
+## 0.138.0 — 2026-12-20
+
+### Added
+- **The console layout screen** (roadmap phase 7b). The cabinet view of a controls cabinet,
+  desk or panel has a **Layout** link beside "List view": the face drawn to scale with every
+  section, laid out with the mouse. Select drags devices and lettering where they go, with
+  arrow-key nudging, Delete and Ctrl+Z undo; drag a device well off the face to take it back
+  into your inventory. Line draws mimic lines by press and drag in the toolbar colour, and a
+  right-click rubs one out. Text letters the face in three sizes and eight colours, and a
+  right-click on lettering edits it. Snap holds positions to half or whole pixels. The palette
+  on the right lists the device items in your inventory; drag one onto the face to fit it there,
+  one item used per drop, exactly as if it had been clicked on. The marker still works in the
+  world for quick nudges.
+  Needs testing: the screen opens from the Layout link on a cabinet, a desk and a three-wide
+  desk row; devices, lines and lettering appear where the world shows them and the right way up
+  and round (viewer's left is left); dragging a device moves it in the world on release; a
+  palette drop fits a device and takes one item; dragging off the face returns the item; the
+  line tool draws, right-click removes; text tool, edit and sizes; snap; undo of each kind;
+  that text is visible in the screen (it is drawn with the world routines under a GUI pose).
+
 ## 0.137.0 — 2026-12-20
 
 ### Added

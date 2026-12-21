@@ -2267,9 +2267,20 @@ the door off again once its cells are empty.
   goes on the face with a renamed name tag (or the label maker) while **sneaking**: the words
   sit where you click, white, or in the colour of a marker held in the other hand; the marker
   then picks lettering up and moves it like a device, and a sneak-click on it rubs it out. Up to
-  64 texts of 32 characters a console; the layout screen to come edits their size and colour. Lines go
+  64 texts of 32 characters a console. Lines go
   anywhere on the door, across extension sections too, so a single-line diagram of the plant can
   run between the switches and lights that stand for its parts.
+- **The layout screen.** The cabinet view (empty hand on the face) has a **Layout** link at the
+  top: the face drawn to scale, every section of it, laid out with the mouse. **Select** drags a
+  device or a text where it goes (the arrow keys nudge the selected one, Delete takes it off,
+  Ctrl+Z undoes); drag a device **well off the face** and it goes back into your inventory.
+  **Line** draws a mimic line by press and drag in the toolbar colour; right-click a line to rub
+  it out. **Text** letters the face: click where the words go, type them, pick a colour and a
+  size (small, normal, large), OK; right-click a text to change it. **Snap** holds positions to
+  whole or half pixels. The **palette** on the right lists the device items in your inventory:
+  drag one onto the face and it is fitted there, one item used per drop, with the lowest free
+  `D` number, wiring and labels as if you had clicked it on. Taking a device off and undoing that
+  refits it fresh, so its wiring and label are lost; everything else undoes exactly.
 - **Working the devices.** Buttons click. The dial, slider, knob, selector and rotary switch are
   **held and dragged**: hold the use key on one and move the crosshair across the door (up and
   down for the slider) and it follows, half a block of travel for the whole range; let go and it
