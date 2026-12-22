@@ -4,6 +4,34 @@ Every release of PowerGrid: Modernized, newest first. Versions follow the jar na
 `powergrid-modernized-mc1.21.1-<version>.jar`. The user guide in `docs/USER_GUIDE.md` describes
 each feature in full; this file says what changed and when.
 
+## 0.142.0 — 2026-12-21
+
+### Added
+- **Ship Instrument Module** (plan phase 6, GitHub #12). A rail module that reads the Create
+  Aeronautics or Sable body the console rides: `SHIP` 1 on a body, `SHIP.HDG` heading (0 north,
+  90 east), `SHIP.PITCH` and `SHIP.ROLL` in degrees, `SHIP.HDGRATE`, `SHIP.PITCHRATE` and
+  `SHIP.ROLLRATE` in degrees a second, `SHIP.X`, `SHIP.Y` (`SHIP.ALT`), `SHIP.Z`, `SHIP.SPD` over
+  the ground and `SHIP.VS`, metres a second. The console's back points to the bow. Readable from
+  rungs, Lua blocks, the HMI and the computers' `readTag`. Off a body it reads level and still.
+- **Reactor Instrument Module**, for **Create: Split the Atom** (optional; the module says so
+  without it). Sneak-click the item on a reactor vessel, steam generator, turbine, pressuriser,
+  pump, condenser, cooling tower, generator, accumulator, reinforced pipe, fuel rod, control rod
+  guide or a System Link to link it, then fit it. `RX<slot>` is 1 while the link answers; every
+  channel and alarm of that system is a tag by its name (`RX1.CORE_TEMPERATURE`,
+  `RX1.ROD_INSERTION`, `RX1.HIGH_PRESSURE`, ...), with `TEMP`, `PRESS`, `RODS`, `FLOW`, `POWER`,
+  `LEVEL` and `RPM` as short names for whichever the system has; `RX1.FAULT`, `RX1.KIND`,
+  `RX1.ALARM`, `RX1.RAD` (dose rate in grays an hour at the link, or at the cabinet when
+  unlinked) and `RX1.SCRAM`, which drops every control rod of a linked reactor when written 1.
+  The cabinet's Scan lists what the link has right now. The module keeps its link when taken off
+  the rail.
+  Needs testing: on an Aeronautics airship, `SHIP.HDG` follows the compass and `SHIP.ROLL` tips
+  the right way in a bank; off a body `SHIP` reads 0 and the rest 0 or the block's position; an
+  HMI gauge on `SHIP.ALT`; with Split the Atom installed, link to a vessel and read
+  `RX1.CORE_TEMPERATURE` in the Scan, write `RX1.SCRAM` from a rung and watch the rods drop;
+  link to a turbine and a pump; the item's tooltip shows the link and the module dropped by
+  cutters keeps it; without Split the Atom the item says the mod is missing when sneak-clicked
+  and reads NaN; old worlds load.
+
 ## 0.141.0 — 2026-12-21
 
 ### Added

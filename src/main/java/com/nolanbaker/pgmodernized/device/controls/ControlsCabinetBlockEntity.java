@@ -17,6 +17,7 @@ import net.minecraft.world.phys.AABB;
 import com.nolanbaker.pgmodernized.device.controls.plc.DeviceScan;
 import com.nolanbaker.pgmodernized.network.INetworkJack;
 import com.nolanbaker.pgmodernized.network.JackSupport;
+import com.nolanbaker.pgmodernized.compat.sta.StaCompat;
 import com.nolanbaker.pgmodernized.registry.ModItems;
 import com.nolanbaker.pgmodernized.util.AcReadings;
 import com.simibubi.create.api.equipment.goggles.IHaveGoggleInformation;
@@ -238,6 +239,9 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
     private final float[] analogOut = new float[MAX_RAIL * ANALOG_CHANNELS];
     // VFD modules: the drive each commands, its range, and its run latch.
     private final BlockPos[] vfdTarget = new BlockPos[MAX_RAIL];
+    /** The plant block a Reactor Instrument Module reads, per slot, and the probe memory {@link StaCompat} keeps for it. */
+    private final BlockPos[] linkTarget = new BlockPos[MAX_RAIL];
+    private final Object[] plantProbe = new Object[MAX_RAIL];
     private final float[] vfdMin = new float[MAX_RAIL];
     private final float[] vfdMax = new float[MAX_RAIL];
     private final boolean[] vfdRun = new boolean[MAX_RAIL];
@@ -2239,6 +2243,8 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
      */
     private double readRelayTag(int slot, String name) {
         var what = tagPart(name);
+        if(rail[slot] == ControlModule.REACTOR_INSTRUMENT)
+            return level == null ? Double.NaN : StaCompat.read(level, linkTarget[slot], plantProbe(slot), what, worldPosition);
         if(rail[slot] == ControlModule.PROTECTIVE_RELAY) {
             var p = protections[slot];
             return switch(what) {
@@ -2292,11 +2298,46 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         };
     }
 
+    /** The probe memory for a Reactor Instrument Module's slot, made when first asked for. */
+    @Nullable
+    private Object plantProbe(int slot) {
+        if(plantProbe[slot] == null && linkTarget[slot] != null)
+            plantProbe[slot] = StaCompat.newProbe();
+        return plantProbe[slot];
+    }
+
+    /** The plant block a slot's Reactor Instrument Module reads, or null. */
+    @Nullable
+    public BlockPos linkTarget(int slot) {
+        return slot >= 0 && slot < MAX_RAIL ? linkTarget[slot] : null;
+    }
+
+    /** SHIP and SHIP.<part>: what a Ship Instrument Module on the rail reads off the body the console rides; see {@link ShipInstrument}. */
+    private double readShipTag(String name) {
+        if(level == null || !hasModule(ControlModule.SHIP_INSTRUMENT))
+            return Double.NaN;
+        String what;
+        if(name.equals("SHIP"))
+            what = "";
+        else if(name.startsWith("SHIP."))
+            what = name.substring(5);
+        else
+            return Double.NaN;
+        return ShipInstrument.read(level, worldPosition, ControlsCabinetBlock.facing(getBlockState()).getOpposite(), what);
+    }
+
     /** K3, K3.COIL, CR2, TR1 drive the coil from the PLC or a computer; K3.RESET resets its overload. A NaN only asks. */
     private boolean writeRelayTag(int slot, String name, double value) {
         boolean probe = Double.isNaN(value);
         var what = tagPart(name);
         var module = rail[slot];
+        if(module == ControlModule.REACTOR_INSTRUMENT) {
+            if(!what.equals("SCRAM") || level == null)
+                return false;
+            if(probe)
+                return StaCompat.isReactor(level, linkTarget[slot]);
+            return value == 0 || StaCompat.scram(level, linkTarget[slot]);
+        }
         if(module == ControlModule.PROTECTIVE_RELAY) {
             if(!what.equals("RESET"))
                 return false;
@@ -2956,6 +2997,8 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         public double read(String name) {
             if(name.equals("E"))
                 return isEStopped() ? 1 : 0;
+            if(name.startsWith("SHIP"))
+                return readShipTag(name);
             int relay = relaySlot(name);
             if(relay >= 0)
                 return readRelayTag(relay, name);
@@ -3323,6 +3366,40 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
                     DeviceScan.tag(g, plcIo, tag + ".V12", "L1 to L2, volts");
                     DeviceScan.tag(g, plcIo, tag + ".V23", "L2 to L3, volts");
                     DeviceScan.tag(g, plcIo, tag + ".V31", "L3 to L1, volts");
+                }
+                case SHIP_INSTRUMENT -> {
+                    DeviceScan.tag(g, plcIo, "SHIP", "1 while the console rides a physics body");
+                    DeviceScan.tag(g, plcIo, "SHIP.HDG", "heading of the bow (the console's back) in degrees, 0 north, 90 east");
+                    DeviceScan.tag(g, plcIo, "SHIP.PITCH", "pitch in degrees, bow up positive");
+                    DeviceScan.tag(g, plcIo, "SHIP.ROLL", "roll in degrees, right side down positive");
+                    DeviceScan.tag(g, plcIo, "SHIP.HDGRATE", "turn rate, degrees a second");
+                    DeviceScan.tag(g, plcIo, "SHIP.PITCHRATE", "pitch rate, degrees a second");
+                    DeviceScan.tag(g, plcIo, "SHIP.ROLLRATE", "roll rate, degrees a second");
+                    DeviceScan.tag(g, plcIo, "SHIP.ALT", "the console's height in the world; also .Y");
+                    DeviceScan.tag(g, plcIo, "SHIP.X", "the console's x in the world");
+                    DeviceScan.tag(g, plcIo, "SHIP.Z", "the console's z in the world");
+                    DeviceScan.tag(g, plcIo, "SHIP.SPD", "speed over the ground, metres a second");
+                    DeviceScan.tag(g, plcIo, "SHIP.VS", "climb rate, metres a second");
+                }
+                case REACTOR_INSTRUMENT -> {
+                    DeviceScan.tag(g, plcIo, tag, "1 while the linked plant block answers");
+                    DeviceScan.tag(g, plcIo, tag + ".RAD", "dose rate in grays an hour at the linked block, or here when unlinked");
+                    if(linkTarget[slot] == null)
+                        DeviceScan.note(g, StaCompat.LOADED ? "not linked: sneak-click the module item on a reactor, turbine, pump or other plant block before fitting it"
+                                : "needs Create: Split the Atom");
+                    else {
+                        DeviceScan.note(g, "linked to " + linkTarget[slot].toShortString());
+                        for(var t : StaCompat.tags(level, linkTarget[slot], plantProbe(slot)))
+                            DeviceScan.tag(g, plcIo, tag + "." + t[0], t[1]);
+                        DeviceScan.tag(g, plcIo, tag + ".TEMP", "the system's temperature: its core, steam, inlet or basin, whichever it has");
+                        DeviceScan.tag(g, plcIo, tag + ".PRESS", "the system's pressure, kPa");
+                        DeviceScan.tag(g, plcIo, tag + ".FLOW", "the system's flow, mB a tick");
+                        DeviceScan.tag(g, plcIo, tag + ".LEVEL", "the system's level, percent");
+                        DeviceScan.tag(g, plcIo, tag + ".POWER", "fission power, turbine output or generator output, whichever it has");
+                        DeviceScan.tag(g, plcIo, tag + ".RODS", "control rod insertion, percent");
+                        if(StaCompat.isReactor(level, linkTarget[slot]))
+                            DeviceScan.tag(g, plcIo, tag + ".SCRAM", "write 1 to drop every control rod of the reactor");
+                    }
                 }
                 default -> DeviceScan.note(g, "no tags of its own");
             }
@@ -3749,6 +3826,8 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
                 recompileRungs();
                 rebuildCircuit();
                 vfdTarget[slot] = null;
+                linkTarget[slot] = null;
+                plantProbe[slot] = null;
                 vfdMin[slot] = 5;
                 vfdMax[slot] = 30;
                 vfdRun[slot] = false;
@@ -3764,6 +3843,21 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         }
         player.displayClientMessage(Lang.builder().translate("message.controls.rail_full").style(ChatFormatting.RED).component(), true);
         return false;
+    }
+
+    /** As {@link #installModule(ControlModule, Player, int)}, from the item in hand: a Reactor Instrument Module brings the plant block it was linked to. */
+    public boolean installModule(ControlModule module, Player player, int wanted, net.minecraft.world.item.ItemStack stack) {
+        var before = rail.clone();
+        if(!installModule(module, player, wanted))
+            return false;
+        for(int slot = 0; slot < MAX_RAIL; ++slot) {
+            if(before[slot] == null && rail[slot] == module) {
+                linkTarget[slot] = module == ControlModule.REACTOR_INSTRUMENT ? ControlModule.ModuleItem.linkOf(stack) : null;
+                plantProbe[slot] = null;
+                break;
+            }
+        }
+        return true;
     }
 
     private boolean freeTarget(int target, int cell) {
@@ -3941,9 +4035,14 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
             if(DriveLink.isDrive(be))
                 DriveLink.command(be, false, false, 0);
         }
-        drop(ModItems.CONTROL_MODULES.get(rail[slot]).asStack());
+        var moduleStack = ModItems.CONTROL_MODULES.get(rail[slot]).asStack();
+        if(linkTarget[slot] != null)
+            ControlModule.ModuleItem.setLink(moduleStack, linkTarget[slot]);
+        drop(moduleStack);
         dropAccessories(slot);
         rail[slot] = null;
+        linkTarget[slot] = null;
+        plantProbe[slot] = null;
         clearRelaySlot(slot);
         recompileRungs();
         rebuildCircuit();
@@ -4364,6 +4463,10 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         tag.putByteArray("Outputs", bytes(outputs));
         tag.putByteArray("Relays", bytes(relays));
         tag.putLongArray("VfdTarget", targets);
+        var links = new long[MAX_RAIL];
+        for(int i = 0; i < MAX_RAIL; ++i)
+            links[i] = linkTarget[i] == null ? Long.MIN_VALUE : linkTarget[i].asLong();
+        tag.putLongArray("LinkTarget", links);
         tag.putIntArray("VfdMin", tenths(vfdMin));
         tag.putIntArray("VfdMax", tenths(vfdMax));
         tag.putByteArray("VfdRun", bytes(vfdRun));
@@ -4480,6 +4583,9 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         var targets = tag.getLongArray("VfdTarget");
         for(int i = 0; i < MAX_RAIL; ++i)
             vfdTarget[i] = i < targets.length && targets[i] != Long.MIN_VALUE ? BlockPos.of(targets[i]) : null;
+        var links = tag.getLongArray("LinkTarget");
+        for(int i = 0; i < MAX_RAIL; ++i)
+            linkTarget[i] = i < links.length && links[i] != Long.MIN_VALUE ? BlockPos.of(links[i]) : null;
         fillTenths(vfdMin, tag.getIntArray("VfdMin"), 5);
         fillTenths(vfdMax, tag.getIntArray("VfdMax"), 30);
         fill(vfdRun, tag.getByteArray("VfdRun"));

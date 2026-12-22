@@ -18,6 +18,12 @@ public class ModDataComponents {
                     .persistent(CompoundTag.CODEC)
                     .networkSynchronized(ByteBufCodecs.COMPOUND_TAG));
 
+    /** The plant block a Reactor Instrument Module item was linked to. */
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<CompoundTag>> MODULE_LINK =
+            REGISTER.registerComponentType("module_link", builder -> builder
+                    .persistent(CompoundTag.CODEC)
+                    .networkSynchronized(ByteBufCodecs.COMPOUND_TAG));
+
     /** The mimic marker's colour. */
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<CompoundTag>> MIMIC_MARKER =
             REGISTER.registerComponentType("mimic_marker", builder -> builder

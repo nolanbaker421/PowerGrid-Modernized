@@ -68,3 +68,11 @@ type = "optional"
 versionRange = "[1.9.4,)"
 ordering = "AFTER"
 side = "BOTH"
+
+[[dependencies.powergrid_modernized]]
+modId = "sta"
+type = "optional"
+versionRange = "[0.7.1,)"
+ordering = "AFTER"
+side = "BOTH"
+

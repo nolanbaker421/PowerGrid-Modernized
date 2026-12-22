@@ -2160,6 +2160,9 @@ helm; the goggles say who.
   down is released first, so a drive program never sees a key stuck.
 - A helm on a physics body measures its five blocks from wherever the body holds it, so you can
   stand at the wheel of a moving crane or ship.
+- A **Ship Instrument Module** in a controls cabinet on the same body gives the PLC and an HMI
+  the heading, attitude, speed and climb (section 20), so a rung can fly the helm's keys through
+  the computer that reads them.
 - A ten-line OpenComputers driver for a crane: wait on `helm_key`, and on `w`/`s` set the drive
   forward or reverse, on their release stop it; `space` as a brake. The whole bridge is then one
   block, one cable and one computer, with no screen anywhere.
@@ -2374,6 +2377,28 @@ the door off again once its cells are empty.
   **Reset** there or `PR5.RESET` from the PLC; `PR5` or `PR5.TRIP`, `PR5.PICKUP`, `PR5.VALUE`
   (what it reads), `PR5.SET`, `PR5.UNIT` and `PR5.FUNCTION` are its tags. It needs the control
   bus live, as a real relay needs its DC supply.
+- **Instrument modules.** Two rail modules read the world outside the cabinet and have no
+  terminals. The **Ship Instrument Module** reads the Create Aeronautics or Sable body the console
+  rides: `SHIP` is 1 on a body, `SHIP.HDG` the heading in degrees (0 north, 90 east), `SHIP.PITCH`
+  and `SHIP.ROLL` in degrees (bow up and right side down positive), `SHIP.HDGRATE`,
+  `SHIP.PITCHRATE` and `SHIP.ROLLRATE` in degrees a second, `SHIP.X`, `SHIP.Y` (or `SHIP.ALT`) and
+  `SHIP.Z` the console's place in the world, `SHIP.SPD` the speed over the ground and `SHIP.VS`
+  the climb, both in metres a second. The console's back points to the bow, so a desk whose
+  operator looks forward past it reads straight. Off a body it reads level and still at its own
+  block. With a rung driving the helm's keys through a computer, or an Analog Output module,
+  that is what an autopilot needs. The **Reactor Instrument Module** needs **Create: Split the
+  Atom**: sneak-click the module item on a reactor vessel, steam generator, turbine, pressuriser,
+  pump, condenser, cooling tower, generator, accumulator, reinforced pipe, fuel rod, control rod
+  guide or one of that mod's System Links to link it, then fit it. `RX3` (slot 3) is 1 while the
+  linked block answers, and every channel and alarm of that system is a tag under it by its own
+  name, `RX3.CORE_TEMPERATURE`, `RX3.PRESSURE`, `RX3.ROD_INSERTION`, `RX3.HIGH_PRESSURE` and so
+  on, with the short names `TEMP`, `PRESS`, `RODS`, `FLOW`, `POWER`, `LEVEL` and `RPM` standing
+  for the nearest channel the system has; `RX3.FAULT` is 1 while any red alarm is up, `RX3.KIND`
+  says what it is linked to, `RX3.RAD` is the dose rate at the linked block in grays an hour (at
+  the cabinet when unlinked), and writing 1 to `RX3.SCRAM` drops every control rod of a linked
+  reactor. The cabinet's **Scan** lists the tags the link has right now. Rod position is set by
+  Create's pistons and pulleys, as that mod has it, so a rung drives them through a Redstone
+  Port. The module remembers its link when it is taken off the rail.
   Every coil has `A1` and `A2` terminals on its device and must be fed: splice them to the
   supply's `+` and `-` for a **24 V** coil, or to a line and neutral for a **120 V** or
   **208/240 V** one, straight or through whatever contacts you like, since the coil pulls in only

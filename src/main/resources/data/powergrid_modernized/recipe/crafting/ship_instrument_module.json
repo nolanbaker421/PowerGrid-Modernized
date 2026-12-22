@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "N": {
+      "tag": "c:nuggets/iron"
+    },
+    "C": {
+      "item": "powergrid:copper_coil"
+    },
+    "K": {
+      "item": "minecraft:compass"
+    },
+    "J": {
+      "item": "powergrid_modernized:network_jack"
+    }
+  },
+  "pattern": [
+    "NCN",
+    "NKN",
+    " J "
+  ],
+  "result": {
+    "count": 1,
+    "id": "powergrid_modernized:ship_instrument_module"
+  }
+}

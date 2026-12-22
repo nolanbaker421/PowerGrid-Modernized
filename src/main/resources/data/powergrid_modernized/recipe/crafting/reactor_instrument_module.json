@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "N": {
+      "tag": "c:nuggets/iron"
+    },
+    "C": {
+      "item": "powergrid:copper_coil"
+    },
+    "G": {
+      "item": "minecraft:glowstone_dust"
+    },
+    "J": {
+      "item": "powergrid_modernized:network_jack"
+    }
+  },
+  "pattern": [
+    "NCN",
+    "NGN",
+    " J "
+  ],
+  "result": {
+    "count": 1,
+    "id": "powergrid_modernized:reactor_instrument_module"
+  }
+}

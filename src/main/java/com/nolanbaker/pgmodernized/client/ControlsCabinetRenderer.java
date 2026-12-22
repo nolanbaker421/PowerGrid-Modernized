@@ -126,6 +126,8 @@ public class ControlsCabinetRenderer extends SafeBlockEntityRenderer<ControlsCab
             case VOLTAGE_MONITOR -> 0x80E0E0;
             case DRIVE -> 0x9040F0;
             case PROTECTIVE_RELAY -> 0xE040A0;
+            case SHIP_INSTRUMENT -> 0x3090E0;
+            case REACTOR_INSTRUMENT -> 0xC0E030;
         };
     }
 

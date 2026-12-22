@@ -17,7 +17,8 @@ MODULES = {"power_supply_module": (0x40, 0xC0, 0x50), "digital_in_module": (0x40
            "digital_out_module": (0xE0, 0x90, 0x30), "relay_module": (0xE0, 0xD0, 0x40), "vfd_control_module": (0xA0, 0x50, 0xE0),
            "plc_module": (0x30, 0xC0, 0xC0), "analog_in_module": (0x60, 0xB0, 0x70), "analog_out_module": (0xC0, 0x80, 0x40),
            "contactor": (0xE0, 0x50, 0x40), "control_relay": (0xF0, 0xC0, 0x50), "timer_relay": (0x50, 0xA0, 0xF0), "voltage_monitor": (0x80, 0xE0, 0xE0),
-           "drive_module": (0x90, 0x40, 0xF0), "protective_relay": (0xE0, 0x40, 0xA0)}
+           "drive_module": (0x90, 0x40, 0xF0), "protective_relay": (0xE0, 0x40, 0xA0),
+           "ship_instrument_module": (0x30, 0x90, 0xE0), "reactor_instrument_module": (0xC0, 0xE0, 0x30)}
 DEVICES = ["estop_button", "toggle_button", "momentary_button", "selector_switch", "pilot_light", "number_display", "speed_dial",
            "up_button", "down_button", "buzzer",
            "slider", "rotary_knob", "rotary_switch", "key_switch", "round_gauge", "linear_gauge", "hooter", "panel_clock"]
@@ -463,6 +464,8 @@ def data():
     recipe("drive_module", ["CNC", "III"], {"N": nugget, "C": coil, "I": plate}, 1, {"items": "powergrid:copper_coil"})
     recipe("voltage_monitor", ["NCN", "NGN"], {"N": nugget, "C": coil, "G": {"item": "powergrid:voltage_gauge"}}, 1, {"items": "powergrid:voltage_gauge"})
     recipe("protective_relay", ["NCN", "NQN", " J "], {"N": nugget, "C": coil, "Q": {"item": "minecraft:comparator"}, "J": {"item": "%s:network_jack" % MOD}}, 1, {"items": "%s:hv_switchgear" % MOD})
+    recipe("ship_instrument_module", ["NCN", "NKN", " J "], {"N": nugget, "C": coil, "K": {"item": "minecraft:compass"}, "J": {"item": "%s:network_jack" % MOD}}, 1, {"items": "%s:plc_module" % MOD})
+    recipe("reactor_instrument_module", ["NCN", "NGN", " J "], {"N": nugget, "C": coil, "G": {"item": "minecraft:glowstone_dust"}, "J": {"item": "%s:network_jack" % MOD}}, 1, {"items": "%s:plc_module" % MOD})
     recipe("speed_dial", [" R ", "NNN"], {"R": {"item": "minecraft:repeater"}, "N": nugget}, 2, {"items": "%s:network_jack" % MOD})
     recipe("estop_button", [" R ", "YNY"], {"R": {"item": "minecraft:red_dye"}, "Y": {"item": "minecraft:yellow_dye"}, "N": nugget}, 1, {"items": "%s:network_jack" % MOD})
     recipe("toggle_button", [" L ", "NNN"], {"L": {"item": "minecraft:lever"}, "N": nugget}, 2, {"items": "%s:network_jack" % MOD})

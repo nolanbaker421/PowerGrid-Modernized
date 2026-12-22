@@ -103,6 +103,9 @@ dependencies {
     // OpenComputers: Rebooted (optional at runtime)
     modCompileOnly("curse.maven:opencomputers-rebooted-1634364:${project.opencomputers_cursemaven_fileid}")
 
+    // Create: Split the Atom (optional at runtime): the Reactor Instrument Module reads its plant
+    modCompileOnly("curse.maven:create-split-the-atom-1858816:${project.sta_cursemaven_fileid}")
+
     // Unit tests run against Power Grid's pure-Java circuit simulator
     testImplementation(platform("org.junit:junit-bom:5.10.2"))
     testImplementation("org.junit.jupiter:junit-jupiter")

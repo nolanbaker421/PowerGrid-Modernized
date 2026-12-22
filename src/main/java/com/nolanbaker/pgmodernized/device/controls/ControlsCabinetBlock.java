@@ -578,7 +578,7 @@ public class ControlsCabinetBlock extends HorizontalElectricBlock implements IBE
         var module = ControlModule.ModuleItem.of(stack);
         if(module != null) {
             int slot = inside ? slotOf(state, pos, hit) : -1;
-            if(!level.isClientSide && cabinet.installModule(module, player, slot) && !player.isCreative())
+            if(!level.isClientSide && cabinet.installModule(module, player, slot, stack) && !player.isCreative())
                 stack.shrink(1);
             return ItemInteractionResult.sidedSuccess(level.isClientSide);
         }

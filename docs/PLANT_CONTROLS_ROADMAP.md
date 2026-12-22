@@ -144,6 +144,14 @@ reverse power 32 for generators) as cabinet modules that drive the trip coil.
 
 ### Phase 6: ships and reactors (#12 item 4, and Create: Split the Atom)
 
+**Status (0.142.0):** the Ship Instrument Module reads the body (roll, pitch, heading, rates,
+place, speed, climb) as the `SHIP` tags. The Reactor Instrument Module links to any plant block
+Split the Atom's own instruments read, or to one of its System Links, and exposes every channel
+and alarm of that system as `RX<n>` tags, plus `RX<n>.RAD` for the dose rate and `RX<n>.SCRAM`,
+which drops a reactor's rods. Rod position is not written: Split the Atom moves rods with
+Create's pistons and pulleys, so a rung drives those through a Redstone Port. Still open: a
+radiation detector door device, and synchronising a turbine generator to the bus.
+
 **Sable instrument adapter**: a **Ship Instrument Module** for the cabinet rail (or a block on
 the hull) that reads the body it rides: attitude (roll, pitch, yaw), heading, altitude, speed,
 vertical speed, angular rates, and exposes them as `SHIP.ROLL`, `SHIP.PITCH`, `SHIP.HDG`,

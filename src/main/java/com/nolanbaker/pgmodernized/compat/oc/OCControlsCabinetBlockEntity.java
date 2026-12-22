@@ -443,7 +443,7 @@ public class OCControlsCabinetBlockEntity extends ControlsCabinetBlockEntity imp
         return result(plcWrite(args.checkString(0), value));
     }
 
-    @Callback(direct = true, doc = "function():table -- Module in each rail slot, 1 to 6: power_supply, digital_in, digital_out, relay, vfd, plc, analog_in, analog_out, contactor, control_relay, timer_relay, voltage_monitor, or nil.")
+    @Callback(direct = true, doc = "function():table -- Module in each rail slot, 1 to 6: power_supply, digital_in, digital_out, relay, vfd, plc, analog_in, analog_out, contactor, control_relay, timer_relay, voltage_monitor, drive, protective_relay, ship_instrument, reactor_instrument, or nil.")
     public Object[] getModules(Context context, Arguments args) {
         Map<Integer, String> map = new HashMap<>();
         for(int slot = 0; slot < slots(); ++slot)

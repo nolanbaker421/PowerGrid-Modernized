@@ -1,7 +1,20 @@
 package com.nolanbaker.pgmodernized.device.controls;
 
+import com.nolanbaker.pgmodernized.compat.sta.StaCompat;
+import com.nolanbaker.pgmodernized.registry.ModDataComponents;
+import net.minecraft.ChatFormatting;
+import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.world.item.context.UseOnContext;
+import org.jetbrains.annotations.Nullable;
+import org.patryk3211.powergrid.utility.Lang;
+
+import java.util.List;
 
 /** What clips onto the cabinet's DIN rail. */
 public enum ControlModule {
@@ -32,7 +45,11 @@ public enum ControlModule {
     /** A drive on the rail, two slots wide: lines in on its first slot's top terminals, the motor out on the bottom ones, run from Start, Stop, Reverse and a speed dial like the VFD module. */
     DRIVE("drive_module", 4),
     /** Watches one switchgear breaker over the network for overcurrent, undervoltage or reverse power and fires its trip coil. */
-    PROTECTIVE_RELAY("protective_relay", 0);
+    PROTECTIVE_RELAY("protective_relay", 0),
+    /** Reads the physics body the cabinet rides, attitude, heading, place and speeds, as the SHIP tags. */
+    SHIP_INSTRUMENT("ship_instrument_module", 0),
+    /** Reads the Create: Split the Atom plant block it was linked to as the RX tags, and drops a reactor's rods on command. */
+    REACTOR_INSTRUMENT("reactor_instrument_module", 0);
 
     /** The VFD module's channels. */
     public static final int VFD_START = 0, VFD_STOP = 1, VFD_REVERSE = 2, VFD_SPEED = 3;
@@ -86,6 +103,7 @@ public enum ControlModule {
             case TIMER_RELAY -> "TR";
             case VOLTAGE_MONITOR -> "VM";
             case PROTECTIVE_RELAY -> "PR";
+            case REACTOR_INSTRUMENT -> "RX";
             default -> "";
         };
     }
@@ -95,7 +113,11 @@ public enum ControlModule {
         return ordinal >= 0 && ordinal < values.length ? values[ordinal] : null;
     }
 
-    /** The item for a module. */
+    /**
+     * The item for a module. A Reactor Instrument Module item is linked by a sneak-click on a
+     * Split the Atom plant block, and carries that block's position into the cabinet and back
+     * out when the module is removed.
+     */
     public static class ModuleItem extends Item {
         private final ControlModule module;
 
@@ -110,6 +132,60 @@ public enum ControlModule {
 
         public static ControlModule of(ItemStack stack) {
             return stack.getItem() instanceof ModuleItem item ? item.module : null;
+        }
+
+        /** The plant block a Reactor Instrument Module item was linked to, or null. */
+        @Nullable
+        public static BlockPos linkOf(ItemStack stack) {
+            var tag = stack.get(ModDataComponents.MODULE_LINK.get());
+            return tag == null || !tag.contains("X") ? null : new BlockPos(tag.getInt("X"), tag.getInt("Y"), tag.getInt("Z"));
+        }
+
+        public static void setLink(ItemStack stack, @Nullable BlockPos pos) {
+            if(pos == null) {
+                stack.remove(ModDataComponents.MODULE_LINK.get());
+                return;
+            }
+            var tag = new CompoundTag();
+            tag.putInt("X", pos.getX());
+            tag.putInt("Y", pos.getY());
+            tag.putInt("Z", pos.getZ());
+            stack.set(ModDataComponents.MODULE_LINK.get(), tag);
+        }
+
+        /** Sneaking with a Reactor Instrument Module on a plant block links the item to it. */
+        @Override
+        public InteractionResult useOn(UseOnContext context) {
+            var player = context.getPlayer();
+            if(module != REACTOR_INSTRUMENT || player == null || !player.isShiftKeyDown())
+                return super.useOn(context);
+            var level = context.getLevel();
+            var pos = context.getClickedPos();
+            if(!StaCompat.LOADED) {
+                if(!level.isClientSide)
+                    player.displayClientMessage(Lang.builder().translate("message.controls.needs_sta").style(ChatFormatting.RED).component(), true);
+                return InteractionResult.sidedSuccess(level.isClientSide);
+            }
+            if(!StaCompat.measurable(level, pos))
+                return super.useOn(context);
+            if(!level.isClientSide) {
+                setLink(context.getItemInHand(), pos);
+                player.displayClientMessage(Lang.builder().translate("message.controls.module_linked", level.getBlockState(pos).getBlock().getName(), pos.toShortString())
+                        .style(ChatFormatting.GRAY).component(), true);
+            }
+            return InteractionResult.sidedSuccess(level.isClientSide);
+        }
+
+        @Override
+        public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
+            super.appendHoverText(stack, context, tooltip, flag);
+            if(module != REACTOR_INSTRUMENT)
+                return;
+            var link = linkOf(stack);
+            if(link == null)
+                tooltip.add(Lang.builder().translate("controls.module.unlinked").style(ChatFormatting.DARK_GRAY).component());
+            else
+                tooltip.add(Lang.builder().translate("controls.module.linked", link.toShortString()).style(ChatFormatting.GRAY).component());
         }
     }
 }

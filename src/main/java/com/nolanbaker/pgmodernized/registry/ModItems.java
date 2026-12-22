@@ -491,7 +491,7 @@ public class ModItems {
 
         var modules = new EnumMap<ControlModule, ItemEntry<ControlModule.ModuleItem>>(ControlModule.class);
         String[] moduleNames = {"24 V Power Supply Module", "8-Channel Input Module", "8-Channel Output Module", "2-Channel Relay Module", "VFD Control Module", "PLC Module", "4-Channel Analog Input Module", "4-Channel Analog Output Module",
-                "Contactor", "Control Relay", "Timer Relay", "Voltage Monitor", "Drive Module", "Protective Relay"};
+                "Contactor", "Control Relay", "Timer Relay", "Voltage Monitor", "Drive Module", "Protective Relay", "Ship Instrument Module", "Reactor Instrument Module"};
         for(var module : ControlModule.values()) {
             modules.put(module, REGISTRATE.item(module.id(), p -> new ControlModule.ModuleItem(p, module))
                     .model(NonNullBiConsumer.noop())
