@@ -1,7 +1,8 @@
 """Cable tray: a block of ladder tray on any of the six faces that joins its neighbours like a
 pipe. Models are built from the same boxes as CableTrayBlock.box: a plate with rails round it on
 the mount face, an arm of rails and plate out to each joined edge, an end rail across each edge
-that is not joined, and a riser up an adjoining surface. One multipart blockstate names them all;
+that is not joined, a riser up an adjoining surface, and a bend past the block's edge round an
+outer corner. One multipart blockstate names them all;
 the item model is a straight piece; plus two textures, the recipe and the loot table.
 
 Run from the repository root:  python tools/gen_cable_tray_assets.py
@@ -64,6 +65,18 @@ def arm(facing, d):
     ]
 
 
+def bend(facing, d):
+    """Round an outer corner: the arm carried DEPTH past the block's edge on d's side, its rails at
+    full depth (they are the diagonal tray's rails too), the plate with it, and the diagonal tray's
+    plate across the end as the bend's inner wall."""
+    return [
+        element(*box(facing, d, 0, DEPTH, 16, 16 + DEPTH, EDGE, EDGE + RAIL), "#rail"),
+        element(*box(facing, d, 0, DEPTH, 16, 16 + DEPTH, 16 - EDGE - RAIL, 16 - EDGE), "#rail"),
+        plate_element(box(facing, d, 0, PLATE, 16, 16 + DEPTH, EDGE + RAIL, 16 - EDGE - RAIL), facing),
+        plate_element(box(facing, d, PLATE, DEPTH, 16, 16 + PLATE, EDGE + RAIL, 16 - EDGE - RAIL), d),
+    ]
+
+
 def riser(facing, g):
     """A ladder up the face g, from the mount to the outer side, meeting the tray there."""
     return [
@@ -120,6 +133,7 @@ def main():
             multipart.append({"when": {"facing": facing, d: "true"}, "apply": {"model": model("%s_%s" % (facing, d), arm(facing, d))}})
             multipart.append({"when": {"facing": facing, d: "false"}, "apply": {"model": model("%s_end_%s" % (facing, d), end_rail(facing, d))}})
             multipart.append({"when": {"facing": facing, "riser": d}, "apply": {"model": model("%s_riser_%s" % (facing, d), riser(facing, d))}})
+            multipart.append({"when": {"facing": facing, "bend": d}, "apply": {"model": model("%s_bend_%s" % (facing, d), bend(facing, d))}})
     dump(os.path.join(ASSETS, "blockstates", "cable_tray.json"), {"multipart": multipart})
     # The item: a straight piece on the floor, running north to south.
     item = centre("down") + arm("down", "north") + arm("down", "south") + end_rail("down", "east") + end_rail("down", "west")

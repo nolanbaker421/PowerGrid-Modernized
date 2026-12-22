@@ -16,8 +16,9 @@ import java.util.Map;
 /**
  * A path for Cat6 through joined tray blocks: the shortest chain of trays from the one it enters
  * to the one it leaves, then the cable's corners along their surfaces. On one surface the cable
- * runs from block centre to block centre; where the run turns onto another surface it follows the
- * first surface to the corner and the second from there. A lane then sets it beside the
+ * runs from block centre to block centre; where the run turns onto another surface, inside a
+ * corner or round an outer one, it follows the first surface to the edge where the two meet and
+ * the second from there. A lane then sets it beside the
  * centreline and up off the rungs, and the result becomes the axis-aligned legs a run is made of.
  */
 public final class TrayRoute {
@@ -41,10 +42,8 @@ public final class TrayRoute {
             if(!(state.getBlock() instanceof CableTrayBlock))
                 continue;
             for(var d : Direction.values()) {
-                if(!CableTrayBlock.joined(state, d))
-                    continue;
-                var next = pos.relative(d);
-                if(cameFrom.containsKey(next) || !(level.getBlockState(next).getBlock() instanceof CableTrayBlock))
+                var next = CableTrayBlock.joinedAt(level, pos, state, d);
+                if(next == null || cameFrom.containsKey(next))
                     continue;
                 cameFrom.put(next, pos);
                 if(next.equals(to)) {

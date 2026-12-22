@@ -174,11 +174,11 @@ public class ControlsCabinetRenderer extends SafeBlockEntityRenderer<ControlsCab
             var device = be.device(cell);
             if(device == null)
                 continue;
-            double x = be.cellX(cell), y = be.cellY(cell);
+            double x = be.cellX(cell), y = be.cellY(cell), s = be.scaleOf(cell);
             if(cell == be.movingCell())
-                DeviceDraw.frame(ms, buffer, light, x - 1.7, y - 1.7, x + 1.7, y + 1.7, DOOR - 0.15, 0.2, 0xF0B020);
+                DeviceDraw.frame(ms, buffer, light, x - 1.7 * s, y - 1.7 * s, x + 1.7 * s, y + 1.7 * s, DOOR - 0.15, 0.2, 0xF0B020);
             DeviceDraw.device(ms, buffer, light, device, be.deviceState(cell), be.configOf(cell), be.colorOf(cell), be.isPowered(), be.backlitState(cell), be.labelOf(cell),
-                    ControlsCabinetBlock.CELL_W, x, y, DOOR);
+                    ControlsCabinetBlock.CELL_W, x, y, DOOR, be.rotationOf(cell), s);
         }
         ms.popPose();
     }

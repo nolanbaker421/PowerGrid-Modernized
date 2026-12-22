@@ -4,6 +4,38 @@ Every release of PowerGrid: Modernized, newest first. Versions follow the jar na
 `powergrid-modernized-mc1.21.1-<version>.jar`. The user guide in `docs/USER_GUIDE.md` describes
 each feature in full; this file says what changed and when.
 
+## 0.141.0 — 2026-12-21
+
+### Added
+- **Devices turn and change size on a console** (layout phase 7c). The layout screen has a
+  second row of buttons: **Rotate** (or R) turns the selected device a quarter clockwise, **Size**
+  (or + and -) steps it through 0.6, 1, 1.5 and 2 times its usual size, and a device that no
+  longer fits at the edge moves in. Clicks, the marker and the splice editor follow the new
+  footprint. Both are saved with the console and shown on the face.
+- **Copy a layout between consoles.** **Copy** in the layout screen takes the whole face, devices
+  with their places, turns, sizes, labels and colours, lettering and lines, to a clipboard kept
+  for the session; **Paste** on another console's layout screen lays it over that console:
+  lettering and lines replace what was there, each copied device moves the one of its kind the
+  console already has (the same `D` number first) or is fitted from your inventory, and one you
+  have none of is left out. The message after the paste counts each.
+  Needs testing: a turned toggle, gauge and E-stop draw turned on the door and in the screen and
+  still click; a size-2 device at the edge moves in and a size-0.6 one is hit where it is drawn;
+  Ctrl+Z undoes a turn and a size step; copy a desk layout and paste it onto an empty desk with
+  the devices in your inventory, then onto one that already has some of them; an old world's
+  consoles load unchanged.
+
+### Fixed
+- **Cable tray joins round an outer corner** (reported on Discord). A run along a ledge and a tray
+  on the ledge's face below and beyond the edge are diagonal to each other and never joined; now
+  they do, one of them drawing the bend across the edge, and Cat6 pulls through the corner along
+  both surfaces. The block beyond the edge has to be open for the bend to pass. Inside corners and
+  trays hung off a floor tray's side are as before.
+  Needs testing: a floor tray at a ledge's edge and a tray placed on the ledge's face below join
+  with a bend, from either placing order; breaking either breaks the join; placing a solid block
+  in the gap beyond the edge breaks it too; Cat6 routed through a run with the corner lands on
+  both surfaces; a wall-to-wall outer corner round a pillar edge joins the same way; old tray
+  runs load unchanged.
+
 ## 0.140.0 — 2026-12-20
 
 ### Added

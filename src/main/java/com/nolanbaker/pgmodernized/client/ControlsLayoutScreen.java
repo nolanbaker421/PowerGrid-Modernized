@@ -5,6 +5,7 @@ import com.nolanbaker.pgmodernized.device.controls.ControlsCabinetBlock;
 import com.nolanbaker.pgmodernized.device.controls.ControlsCabinetBlockEntity;
 import com.nolanbaker.pgmodernized.device.controls.MimicMarkerItem;
 import com.nolanbaker.pgmodernized.device.controls.PanelDevice;
+import com.nolanbaker.pgmodernized.network.packets.ControlsLayoutPastePayload;
 import com.nolanbaker.pgmodernized.network.packets.ControlsLayoutPayload;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -13,6 +14,8 @@ import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
 import net.minecraft.network.chat.Component;
 import net.neoforged.neoforge.network.PacketDistributor;
 import org.jetbrains.annotations.Nullable;
@@ -30,8 +33,10 @@ import java.util.Map;
  * dragged where they go (off the face to take them back), lines drawn by click and drag, lettering
  * typed in with a size and a colour, snap to the pixel grid, undo. New devices come from the
  * palette on the right, which lists the device items in the player's inventory; one is used per
- * drop. Everything is sent to the server as it happens and drawn back from the cabinet's own data,
- * so what the screen shows is what the face shows.
+ * drop. A second row of buttons turns the selected device a quarter at a time, steps its size,
+ * and copies the whole layout to a clipboard kept for the session, to paste onto another console.
+ * Everything is sent to the server as it happens and drawn back from the cabinet's own data, so
+ * what the screen shows is what the face shows.
  */
 public class ControlsLayoutScreen extends Screen {
     private static final int PAD = 8, TOOLBAR_H = 20, PALETTE_W = 118, PALETTE_ROW = 20, STATUS_H = 12;
@@ -80,6 +85,11 @@ public class ControlsLayoutScreen extends Screen {
     private final Deque<Runnable> undo = new ArrayDeque<>();
     private final List<Map.Entry<PanelDevice, Integer>> palette = new ArrayList<>();
     private Button toolSelect, toolLine, toolText, colorButton, snapButton;
+    /** The last layout copied, for the session: devices with their places, turns, sizes, labels and colours, the lettering and the lines. */
+    @Nullable private static CompoundTag clipboard;
+    /** A note in the status bar for a few seconds, and when the palette should be read again after a paste. */
+    @Nullable private Component notice;
+    private long noticeUntil, refreshPaletteAt;
     // The lettering editor: a field and its buttons, shown while a text is being written or changed.
     @Nullable private EditBox textField;
     private Button textColor, textSize, textOk, textDelete;
@@ -146,14 +156,15 @@ public class ControlsLayoutScreen extends Screen {
         panelH = Math.min(height - 2 * PAD, 420);
         panelX = (width - panelW) / 2;
         panelY = (height - panelH) / 2;
-        int availW = panelW - PALETTE_W - 3 * PAD, availH = panelH - TOOLBAR_H - STATUS_H - 4 * PAD - 12;
+        int toolbars = 2 * TOOLBAR_H + 4;
+        int availW = panelW - PALETTE_W - 3 * PAD, availH = panelH - toolbars - STATUS_H - 4 * PAD - 12;
         scale = Math.max(3, Math.floor(Math.min(availW / (maxX - minX), availH / (maxY - minY))));
         faceW = (int) ((maxX - minX) * scale);
         faceH = (int) ((maxY - minY) * scale);
         faceX = panelX + PAD + (availW - faceW) / 2;
-        faceY = panelY + PAD + 12 + TOOLBAR_H + PAD + (availH - faceH) / 2;
+        faceY = panelY + PAD + 12 + toolbars + PAD + (availH - faceH) / 2;
         paletteX = panelX + panelW - PAD - PALETTE_W;
-        paletteY = panelY + PAD + 12 + TOOLBAR_H + PAD;
+        paletteY = panelY + PAD + 12 + toolbars + PAD;
         paletteH = panelH - (paletteY - panelY) - PAD - STATUS_H - PAD;
         int x = panelX + PAD, y = panelY + PAD + 12;
         toolSelect = addRenderableWidget(Button.builder(Component.translatable("powergrid.gui.layout.select"), b -> setTool(Tool.SELECT)).bounds(x, y, 50, TOOLBAR_H).build());
@@ -175,6 +186,16 @@ public class ControlsLayoutScreen extends Screen {
         addRenderableWidget(Button.builder(Component.translatable("powergrid.gui.layout.undo"), b -> undo()).bounds(x, y, 44, TOOLBAR_H).build());
         x += 48;
         addRenderableWidget(Button.builder(Component.translatable("powergrid.gui.layout.back"), b -> onClose()).bounds(x, y, 44, TOOLBAR_H).build());
+        // The second row: the selected device's turn and size, and the clipboard.
+        x = panelX + PAD;
+        y += TOOLBAR_H + 4;
+        addRenderableWidget(Button.builder(Component.translatable("powergrid.gui.layout.rotate"), b -> rotateSelected()).bounds(x, y, 50, TOOLBAR_H).build());
+        x += 54;
+        addRenderableWidget(Button.builder(Component.translatable("powergrid.gui.layout.size"), b -> resizeSelected(1)).bounds(x, y, 44, TOOLBAR_H).build());
+        x += 48;
+        addRenderableWidget(Button.builder(Component.translatable("powergrid.gui.layout.copy"), b -> copyLayout()).bounds(x, y, 44, TOOLBAR_H).build());
+        x += 48;
+        addRenderableWidget(Button.builder(Component.translatable("powergrid.gui.layout.paste"), b -> pasteLayout()).bounds(x, y, 44, TOOLBAR_H).build());
         // The lettering editor sits over the bottom of the face while it is open.
         int ey = panelY + panelH - PAD - STATUS_H - PAD - 22;
         textField = new EditBox(font, panelX + PAD, ey, 150, 18, Component.translatable("powergrid.gui.layout.text"));
@@ -346,6 +367,101 @@ public class ControlsLayoutScreen extends Screen {
         double ox = cabinet.textX(i), oy = cabinet.textY(i);
         send(ControlsLayoutPayload.of(pos, ControlsLayoutPayload.MOVE_TEXT, i, half(x), half(y)));
         remember(() -> send(ControlsLayoutPayload.of(pos, ControlsLayoutPayload.MOVE_TEXT, i, half(ox), half(oy))));
+    }
+
+    /** The selected device turns a quarter clockwise. */
+    private void rotateSelected() {
+        var cabinet = cabinet();
+        if(cabinet == null)
+            return;
+        if(selDevice < 0 || cabinet.device(selDevice) == null) {
+            say(Component.translatable("powergrid.gui.layout.pick_device"));
+            return;
+        }
+        int cell = selDevice, old = cabinet.rotationOf(cell), now = (old + 1) & 3;
+        send(ControlsLayoutPayload.of(pos, ControlsLayoutPayload.ROTATE_DEVICE, cell, now, 0));
+        remember(() -> send(ControlsLayoutPayload.of(pos, ControlsLayoutPayload.ROTATE_DEVICE, cell, old, 0)));
+    }
+
+    /** The selected device steps through the sizes: {@code step} +1 goes up and round to the smallest, -1 goes down and stops. */
+    private void resizeSelected(int step) {
+        var cabinet = cabinet();
+        if(cabinet == null)
+            return;
+        if(selDevice < 0 || cabinet.device(selDevice) == null) {
+            say(Component.translatable("powergrid.gui.layout.pick_device"));
+            return;
+        }
+        int cell = selDevice, old = cabinet.sizeOf(cell), n = ControlsCabinetBlockEntity.DEVICE_SCALES.length;
+        int now = step > 0 ? (old + 1) % n : Math.max(0, old - 1);
+        if(now == old)
+            return;
+        send(ControlsLayoutPayload.of(pos, ControlsLayoutPayload.SIZE_DEVICE, cell, now, 0));
+        remember(() -> send(ControlsLayoutPayload.of(pos, ControlsLayoutPayload.SIZE_DEVICE, cell, old, 0)));
+    }
+
+    /** The whole face goes to the clipboard: every device's kind, cell, place, turn, size, label and colour, the lettering and the lines. */
+    private void copyLayout() {
+        var cabinet = cabinet();
+        if(cabinet == null)
+            return;
+        var tag = new CompoundTag();
+        var devices = new ListTag();
+        for(int cell = 0; cell < cabinet.cells(); ++cell) {
+            var device = cabinet.device(cell);
+            if(device == null)
+                continue;
+            var c = new CompoundTag();
+            c.putInt("Cell", cell);
+            c.putInt("Kind", device.ordinal());
+            c.putInt("X", half(cabinet.cellX(cell)));
+            c.putInt("Y", half(cabinet.cellY(cell)));
+            c.putInt("Rot", cabinet.rotationOf(cell));
+            c.putInt("Size", cabinet.sizeOf(cell));
+            c.putString("Label", cabinet.labelOf(cell));
+            c.putInt("Color", cabinet.colorOf(cell));
+            devices.add(c);
+        }
+        tag.put("Devices", devices);
+        var texts = new ListTag();
+        for(int i = 0; i < cabinet.textCount(); ++i) {
+            var t = cabinet.text(i);
+            var c = new CompoundTag();
+            c.putInt("X", t.x());
+            c.putInt("Y", t.y());
+            c.putInt("C", t.color());
+            c.putInt("S", t.size());
+            c.putString("T", t.text());
+            texts.add(c);
+        }
+        tag.put("Texts", texts);
+        var mimic = new int[cabinet.mimicCount() * 5];
+        for(int i = 0; i < cabinet.mimicCount(); ++i) {
+            var l = cabinet.mimicLine(i);
+            for(int k = 0; k < 4; ++k)
+                mimic[i * 5 + k] = half(l[k]);
+            mimic[i * 5 + 4] = cabinet.mimicColorIndex(i);
+        }
+        tag.putIntArray("Mimic", mimic);
+        clipboard = tag;
+        say(Component.translatable("powergrid.gui.layout.copied", devices.size(), texts.size(), cabinet.mimicCount()));
+    }
+
+    /** The clipboard is laid over this face; the server says what it could place. The undo history does not reach back past a paste. */
+    private void pasteLayout() {
+        if(clipboard == null) {
+            say(Component.translatable("powergrid.gui.layout.nothing_copied"));
+            return;
+        }
+        PacketDistributor.sendToServer(new ControlsLayoutPastePayload(pos, clipboard.copy()));
+        undo.clear();
+        refreshPaletteAt = System.currentTimeMillis() + 600;
+        say(Component.translatable("powergrid.gui.layout.pasted"));
+    }
+
+    private void say(Component what) {
+        notice = what;
+        noticeUntil = System.currentTimeMillis() + 4000;
     }
 
     private void removeDevice(ControlsCabinetBlockEntity cabinet, int cell) {
@@ -584,6 +700,18 @@ public class ControlsLayoutScreen extends Screen {
                 undo();
                 return true;
             }
+            if(keyCode == GLFW.GLFW_KEY_R) {
+                rotateSelected();
+                return true;
+            }
+            if(keyCode == GLFW.GLFW_KEY_EQUAL || keyCode == GLFW.GLFW_KEY_KP_ADD) {
+                resizeSelected(1);
+                return true;
+            }
+            if(keyCode == GLFW.GLFW_KEY_MINUS || keyCode == GLFW.GLFW_KEY_KP_SUBTRACT) {
+                resizeSelected(-1);
+                return true;
+            }
             if(keyCode == GLFW.GLFW_KEY_DELETE || keyCode == GLFW.GLFW_KEY_BACKSPACE) {
                 if(selDevice >= 0)
                     removeDevice(cabinet, selDevice);
@@ -615,6 +743,10 @@ public class ControlsLayoutScreen extends Screen {
         if(cabinet == null) {
             onClose();
             return;
+        }
+        if(refreshPaletteAt != 0 && System.currentTimeMillis() >= refreshPaletteAt) {
+            refreshPaletteAt = 0;
+            refreshPalette();
         }
         graphics.fill(panelX, panelY, panelX + panelW, panelY + panelH, PANEL_BG);
         graphics.renderOutline(panelX, panelY, panelW, panelH, PANEL_EDGE);
@@ -688,15 +820,15 @@ public class ControlsLayoutScreen extends Screen {
             var device = cabinet.device(cell);
             if(device == null)
                 continue;
-            double x = cabinet.cellX(cell), y = cabinet.cellY(cell);
+            double x = cabinet.cellX(cell), y = cabinet.cellY(cell), s = cabinet.scaleOf(cell);
             if(d != null && d.kind == DragKind.DEVICE && d.index == cell) {
                 x = snap(d.x - d.offX);
                 y = snap(d.y - d.offY);
             }
             if(cell == selDevice)
-                DeviceDraw.frame(ms, buffer, light, x - 1.7, y - 1.7, x + 1.7, y + 1.7, DOOR - 0.15, 0.2, ACCENT & 0xFFFFFF);
+                DeviceDraw.frame(ms, buffer, light, x - 1.7 * s, y - 1.7 * s, x + 1.7 * s, y + 1.7 * s, DOOR - 0.15, 0.2, ACCENT & 0xFFFFFF);
             DeviceDraw.device(ms, buffer, light, device, cabinet.deviceState(cell), cabinet.configOf(cell), cabinet.colorOf(cell), cabinet.isPowered(), cabinet.backlitState(cell), cabinet.labelOf(cell),
-                    ControlsCabinetBlock.CELL_W, x, y, DOOR);
+                    ControlsCabinetBlock.CELL_W, x, y, DOOR, cabinet.rotationOf(cell), s);
         }
         if(d != null && d.kind == DragKind.NEW_DEVICE && d.device != null && onFace(mouseX, mouseY))
             DeviceDraw.device(ms, buffer, light, d.device, 0, ControlsCabinetBlockEntity.defaultConfig(d.device), 0, false, -1, "", ControlsCabinetBlock.CELL_W, snap(d.x), snap(d.y), DOOR);
@@ -746,6 +878,8 @@ public class ControlsLayoutScreen extends Screen {
     }
 
     private Component status(ControlsCabinetBlockEntity cabinet, int mouseX, int mouseY) {
+        if(notice != null && System.currentTimeMillis() < noticeUntil)
+            return notice;
         if(editing)
             return Component.translatable("powergrid.gui.layout.hint_text");
         if(drag != null)
@@ -755,7 +889,8 @@ public class ControlsLayoutScreen extends Screen {
             int cell = deviceAt(cabinet, x, y);
             if(cell >= 0 && cabinet.device(cell) != null)
                 return Component.translatable("powergrid.gui.layout.over_device", "D" + (cell + 1), Component.translatable("item.powergrid_modernized." + cabinet.device(cell).id()),
-                        String.format("%.1f", cabinet.cellX(cell)), String.format("%.1f", cabinet.cellY(cell)));
+                        String.format("%.1f", cabinet.cellX(cell)), String.format("%.1f", cabinet.cellY(cell)), cabinet.rotationOf(cell) * 90,
+                        String.format("%.1f", cabinet.scaleOf(cell)));
             int text = textAt(cabinet, x, y);
             if(text >= 0)
                 return Component.translatable("powergrid.gui.layout.over_text", cabinet.text(text).text());

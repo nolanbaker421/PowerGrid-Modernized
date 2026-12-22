@@ -23,10 +23,13 @@ import static com.nolanbaker.pgmodernized.PowerGridModernized.asResource;
  * <li>{@link #REMOVE_TEXT}: text {@code a} comes off.
  * <li>{@link #PLACE_DEVICE}: a device of kind {@code a} (ordinal) from the player's inventory goes on at ({@code b}, {@code c}).
  * <li>{@link #REMOVE_DEVICE}: cell {@code a}'s device comes off into the player's inventory.
+ * <li>{@link #ROTATE_DEVICE}: cell {@code a} turns to {@code b} quarter turns clockwise.
+ * <li>{@link #SIZE_DEVICE}: cell {@code a} takes size {@code b} (an index into the cabinet's sizes).
  * </ul>
  */
 public record ControlsLayoutPayload(BlockPos pos, int action, int a, int b, int c, int d, int e, String text) implements CustomPacketPayload {
-    public static final int MOVE_DEVICE = 0, MOVE_TEXT = 1, ADD_LINE = 2, REMOVE_LINE = 3, ADD_TEXT = 4, EDIT_TEXT = 5, REMOVE_TEXT = 6, PLACE_DEVICE = 7, REMOVE_DEVICE = 8;
+    public static final int MOVE_DEVICE = 0, MOVE_TEXT = 1, ADD_LINE = 2, REMOVE_LINE = 3, ADD_TEXT = 4, EDIT_TEXT = 5, REMOVE_TEXT = 6, PLACE_DEVICE = 7, REMOVE_DEVICE = 8,
+            ROTATE_DEVICE = 9, SIZE_DEVICE = 10;
     public static final int MAX_TEXT = ControlsCabinetBlockEntity.PlateText.MAX_LENGTH;
     public static final Type<ControlsLayoutPayload> TYPE = new Type<>(asResource("controls_layout"));
     public static final StreamCodec<RegistryFriendlyByteBuf, ControlsLayoutPayload> STREAM_CODEC = StreamCodec.of(
@@ -73,6 +76,8 @@ public record ControlsLayoutPayload(BlockPos pos, int action, int a, int b, int 
                     cabinet.placeFromInventory(device, p.b / 2.0, p.c / 2.0, player);
             }
             case REMOVE_DEVICE -> cabinet.removeDevice(p.a, player, true);
+            case ROTATE_DEVICE -> cabinet.setDeviceRotation(p.a, p.b);
+            case SIZE_DEVICE -> cabinet.setDeviceSize(p.a, p.b);
             default -> {}
         }
     }

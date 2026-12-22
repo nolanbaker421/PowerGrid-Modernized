@@ -1283,9 +1283,13 @@ electrical and nothing but Cat6 goes in it. Breaking a tray drops every cable ly
 
 Runs turn from one surface onto another at the block corner. A floor tray beside a wall joins a
 wall tray in the block above it and draws a riser up the wall to meet it; a ceiling tray does the
-same down to a wall tray below. Over an edge, a wall tray hung off a floor tray's end joins it
-through its back and carries on down. Any two trays that touch and whose surfaces meet join; a
-tray on the floor and one on a wall that merely sit next to each other do not.
+same down to a wall tray below. Over an edge there are two ways down. A wall tray hung off a floor
+tray's end (placed against the floor tray's own side) joins it through its back and carries on
+down. Or place the next tray on the ledge's face itself, the block below and beyond the edge: the
+two are diagonal to each other, sharing the block they are mounted on, and they join round the
+outer corner with a bend drawn across the edge, as long as the block beyond the edge is open.
+Any two trays that touch and whose surfaces meet join; a tray on the floor and one on a wall that
+merely sit next to each other do not.
 
 To pull Cat6 through it, start the cable at a jack or a laid run's open end as usual, then click
 the tray the cable enters and click the tray it leaves, the same one or any joined to it. The
@@ -2281,7 +2285,17 @@ the door off again once its cells are empty.
   whole or half pixels. The **palette** on the right lists the device items in your inventory:
   drag one onto the face and it is fitted there, one item used per drop, with the lowest free
   `D` number, wiring and labels as if you had clicked it on. Taking a device off and undoing that
-  refits it fresh, so its wiring and label are lost; everything else undoes exactly.
+  refits it fresh, so its wiring and label are lost; everything else undoes exactly. A second row
+  of buttons works on the selected device and the whole face: **Rotate** (or R) turns it a quarter
+  clockwise, so a toggle can lie sideways or a gauge read upside down; **Size** (or + and -) steps
+  it through 0.6, 1, 1.5 and 2 times its usual size, a big mushroom E-stop or a small pilot light,
+  and a device that no longer fits at the edge moves in; **Copy** takes the whole layout, devices
+  with their places, turns, sizes, labels and colours, lettering and lines, to a clipboard kept
+  until you quit the game, and **Paste** lays it over the console whose layout screen is open:
+  lettering and lines replace what was there, each copied device moves the one of its kind the
+  console already has (the same `D` number first) or is fitted from your inventory, and one you
+  have none of is left out, as the message after the paste says. A paste is not undone step by
+  step; copy the console first if you may want it back.
 - **Working the devices.** Buttons click. The dial, slider, knob, selector and rotary switch are
   **held and dragged**: hold the use key on one and move the crosshair across the door (up and
   down for the slider) and it follows, half a block of travel for the whole range; let go and it

@@ -45,8 +45,11 @@ import java.util.Map;
  * mount so a run grows straight along its surface. Where a run turns from one surface onto
  * another, the two trays join across the corner: a tray whose outer side meets a tray on the
  * adjoining surface draws a riser up that surface to it ({@link #RISER}), and a tray hung off
- * another's edge joins through its own back. It is not electrical and only Cat6 goes in it; the
- * cables lie in ten lanes kept by {@link CableTrayBlockEntity}, and a tray broken drops them all.
+ * another's edge joins through its own back. Round an outer corner, where a run on a ledge
+ * carries on down the ledge's face, the two trays are diagonal to each other and share the mount
+ * block; they join too, and one of them draws the bend across the edge ({@link #BEND}). It is not
+ * electrical and only Cat6 goes in it; the cables lie in ten lanes kept by
+ * {@link CableTrayBlockEntity}, and a tray broken drops them all.
  */
 public class CableTrayBlock extends Block implements IBE<CableTrayBlockEntity> {
     public static final DirectionProperty FACING = BlockStateProperties.FACING;
@@ -54,6 +57,12 @@ public class CableTrayBlock extends Block implements IBE<CableTrayBlockEntity> {
     public static final Map<Direction, BooleanProperty> JOINED = PipeBlock.PROPERTY_BY_DIRECTION;
     /** The surface the riser climbs, when the tray on the outer side is mounted on an adjoining surface. */
     public static final EnumProperty<Riser> RISER = EnumProperty.create("riser", Riser.class);
+    /**
+     * The side on which this tray draws the bend round an outer corner: its arm carried three
+     * pixels past the block's edge, with the wall of the diagonal tray's plate across its end.
+     * Of the two trays round a corner, the one mounted on the lower-numbered face draws it.
+     */
+    public static final EnumProperty<Riser> BEND = EnumProperty.create("bend", Riser.class);
 
     public static final double DEPTH = 3, PLATE = 1, RAIL = 1, EDGE = 2;
     public static final int LANES = 10;
@@ -94,7 +103,7 @@ public class CableTrayBlock extends Block implements IBE<CableTrayBlockEntity> {
 
     public CableTrayBlock(Properties properties) {
         super(properties);
-        var state = defaultBlockState().setValue(FACING, Direction.DOWN).setValue(RISER, Riser.NONE);
+        var state = defaultBlockState().setValue(FACING, Direction.DOWN).setValue(RISER, Riser.NONE).setValue(BEND, Riser.NONE);
         for(var p : JOINED.values())
             state = state.setValue(p, false);
         registerDefaultState(state);
@@ -102,7 +111,7 @@ public class CableTrayBlock extends Block implements IBE<CableTrayBlockEntity> {
 
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
-        builder.add(FACING, RISER);
+        builder.add(FACING, RISER, BEND);
         for(var d : Direction.values())
             builder.add(JOINED.get(d));
     }
@@ -126,18 +135,78 @@ public class CableTrayBlock extends Block implements IBE<CableTrayBlockEntity> {
         return other == facing || other == d || other == d.getOpposite();
     }
 
-    /** The state with its joins and riser read from the trays round it. */
+    /**
+     * Whether a tray mounted on {@code facing} joins the tray diagonally across its edge on side
+     * {@code d}: the one in the block beyond that edge and one step towards the mount, hung on the
+     * mount block's face, so mounted facing back towards this one. The block between them, beyond
+     * the edge, must be open for the bend to pass.
+     */
+    public static boolean joinsRoundCorner(LevelReader level, BlockPos pos, Direction facing, Direction d) {
+        if(d.getAxis() == facing.getAxis())
+            return false;
+        var between = pos.relative(d);
+        var gap = level.getBlockState(between);
+        if(gap.getBlock() instanceof CableTrayBlock || !gap.getCollisionShape(level, between).isEmpty())
+            return false;
+        var beyond = level.getBlockState(between.relative(facing));
+        return beyond.getBlock() instanceof CableTrayBlock && beyond.getValue(FACING) == d.getOpposite();
+    }
+
+    /** The state with its joins, riser and bend read from the trays round it. */
     public static BlockState joinUp(LevelReader level, BlockPos pos, BlockState state) {
         var facing = state.getValue(FACING);
-        Direction riser = null;
+        Direction riser = null, bend = null;
         for(var d : Direction.values()) {
             var other = level.getBlockState(pos.relative(d));
-            boolean joined = other.getBlock() instanceof CableTrayBlock && joins(facing, d, other.getValue(FACING));
+            boolean joined;
+            if(other.getBlock() instanceof CableTrayBlock) {
+                joined = joins(facing, d, other.getValue(FACING));
+                if(joined && d == facing.getOpposite())
+                    riser = other.getValue(FACING);
+            } else {
+                joined = joinsRoundCorner(level, pos, facing, d);
+                // Of the two trays round the corner, the one on the lower-numbered face draws the bend.
+                if(joined && facing.ordinal() < d.getOpposite().ordinal())
+                    bend = d;
+            }
             state = state.setValue(JOINED.get(d), joined);
-            if(joined && d == facing.getOpposite())
-                riser = other.getValue(FACING);
         }
-        return state.setValue(RISER, Riser.of(riser));
+        return state.setValue(RISER, Riser.of(riser)).setValue(BEND, Riser.of(bend));
+    }
+
+    /**
+     * The tray this one is joined to on side {@code d}, as its state says: the neighbour there,
+     * or the tray diagonally round the corner when the neighbouring block holds none; null when
+     * neither is a tray any more.
+     */
+    @Nullable
+    public static BlockPos joinedAt(LevelReader level, BlockPos pos, BlockState state, Direction d) {
+        if(!joined(state, d))
+            return null;
+        var next = pos.relative(d);
+        if(level.getBlockState(next).getBlock() instanceof CableTrayBlock)
+            return next;
+        var beyond = next.relative(state.getValue(FACING));
+        return level.getBlockState(beyond).getBlock() instanceof CableTrayBlock ? beyond : null;
+    }
+
+    /**
+     * The trays diagonally across this one's edges, which neighbour updates never reach, read
+     * their joins again: a tray placed or broken on a ledge changes the corner for the one down
+     * the ledge's face, and the other way round.
+     */
+    private static void refreshCorners(Level level, BlockPos pos, Direction facing) {
+        for(var d : Direction.values()) {
+            if(d.getAxis() == facing.getAxis())
+                continue;
+            var corner = pos.relative(d).relative(facing);
+            var state = level.getBlockState(corner);
+            if(state.getBlock() instanceof CableTrayBlock) {
+                var next = joinUp(level, corner, state);
+                if(next != state)
+                    level.setBlock(corner, next, Block.UPDATE_ALL);
+            }
+        }
     }
 
     @Override
@@ -153,6 +222,13 @@ public class CableTrayBlock extends Block implements IBE<CableTrayBlockEntity> {
     @Override
     protected BlockState updateShape(BlockState state, Direction direction, BlockState neighborState, LevelAccessor level, BlockPos pos, BlockPos neighborPos) {
         return joinUp(level, pos, state);
+    }
+
+    @Override
+    protected void onPlace(BlockState state, Level level, BlockPos pos, BlockState oldState, boolean movedByPiston) {
+        super.onPlace(state, level, pos, oldState, movedByPiston);
+        if(!oldState.is(this))
+            refreshCorners(level, pos, state.getValue(FACING));
     }
 
     // ---- shape ----
@@ -244,12 +320,15 @@ public class CableTrayBlock extends Block implements IBE<CableTrayBlockEntity> {
         return InteractionResult.SUCCESS;
     }
 
-    /** Taking the tray down drops every cable lying in it. */
+    /** Taking the tray down drops every cable lying in it, and lets the trays round its corners know. */
     @Override
     public void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean moved) {
-        if(!state.is(newState.getBlock()) && !level.isClientSide)
+        boolean gone = !state.is(newState.getBlock());
+        if(gone && !level.isClientSide)
             withBlockEntityDo(level, pos, CableTrayBlockEntity::dropCables);
         super.onRemove(state, level, pos, newState, moved);
+        if(gone)
+            refreshCorners(level, pos, state.getValue(FACING));
     }
 
     // ---- block entity ----

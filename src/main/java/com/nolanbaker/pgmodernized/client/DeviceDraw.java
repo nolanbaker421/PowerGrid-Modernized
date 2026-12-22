@@ -35,6 +35,30 @@ public final class DeviceDraw {
         device(ms, buffer, light, device, stateValue, ControlsCabinetBlockEntity.defaultConfig(device), colorIndex, powered, backlit, label, labelWidth, x, y, door);
     }
 
+    /**
+     * A device turned {@code quarterTurns} clockwise, as the viewer sees it, and drawn
+     * {@code scale} times its usual size about its own centre, otherwise as {@link #device}. The
+     * depth it stands proud of the face is not scaled.
+     */
+    public static void device(PoseStack ms, MultiBufferSource buffer, int light,
+                              PanelDevice device, int stateValue, int config, int colorIndex, boolean powered, int backlit, String label, double labelWidth,
+                              double x, double y, double door, int quarterTurns, double scale) {
+        int turn = quarterTurns & 3;
+        if(turn == 0 && scale == 1) {
+            device(ms, buffer, light, device, stateValue, config, colorIndex, powered, backlit, label, labelWidth, x, y, door);
+            return;
+        }
+        ms.pushPose();
+        ms.translate(x / 16, y / 16, door / 16);
+        if(turn != 0)
+            ms.mulPose(Axis.ZP.rotationDegrees(90 * turn));
+        if(scale != 1)
+            ms.scale((float) scale, (float) scale, 1);
+        ms.translate(-x / 16, -y / 16, -door / 16);
+        device(ms, buffer, light, device, stateValue, config, colorIndex, powered, backlit, label, labelWidth, x, y, door);
+        ms.popPose();
+    }
+
     /** @param config the device's setting (see {@link ControlsCabinetBlockEntity#configOf}): a rotary switch's positions, a gauge's full scale */
     public static void device(PoseStack ms, MultiBufferSource buffer, int light,
                               PanelDevice device, int stateValue, int config, int colorIndex, boolean powered, int backlit, String label, double labelWidth,

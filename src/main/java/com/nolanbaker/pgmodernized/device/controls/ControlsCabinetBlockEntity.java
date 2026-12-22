@@ -145,6 +145,11 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
     private final int[] config = new int[MAX_CELLS];
     /** Where each cell's device sits on the door, in half-16ths of the north frame; y runs down into the extensions. */
     private final int[] cellX = new int[MAX_CELLS], cellY = new int[MAX_CELLS];
+    /** Quarter turns clockwise, as the viewer sees it, and an index into {@link #DEVICE_SCALES}, per cell. */
+    private final int[] rot = new int[MAX_CELLS], size = new int[MAX_CELLS];
+    /** The sizes a device is drawn at, as factors of its usual three pixels; {@link #DEFAULT_SIZE} indexes the usual. */
+    public static final double[] DEVICE_SCALES = {0.6, 1, 1.5, 2};
+    public static final int DEFAULT_SIZE = 1;
     /** Mimic lines on the door: x1, y1, x2, y2 in half-16ths and a colour index, five ints a line. */
     private int[] mimic = new int[0];
     /** The marker's work in progress: a device picked up, or the first end of a line (NaN for none). */
@@ -290,6 +295,7 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
 
     public ControlsCabinetBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState state) {
         super(type, pos, state);
+        Arrays.fill(size, DEFAULT_SIZE);
         sections = ControlsCabinetBlock.sectionsOf(state);
         cover = fixedPanel(state);
         Arrays.fill(wire, -1);
@@ -1107,11 +1113,139 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
     public void moveDevice(int cell, double x, double y) {
         if(cell < 0 || cell >= MAX_CELLS || panel[cell] == null)
             return;
-        cellX[cell] = half(clampX(x));
-        cellY[cell] = half(clampY(y));
+        cellX[cell] = half(clampX(x, scaleOf(cell)));
+        cellY[cell] = half(clampY(y, scaleOf(cell)));
         if(movingCell == cell)
             movingCell = -1;
         notifyUpdate();
+    }
+
+    /** Quarter turns clockwise, as the viewer sees it, a device is drawn at: 0 to 3. */
+    public int rotationOf(int cell) {
+        return rot[cell] & 3;
+    }
+
+    /** The size a device is drawn at, an index into {@link #DEVICE_SCALES}. */
+    public int sizeOf(int cell) {
+        return Math.max(0, Math.min(DEVICE_SCALES.length - 1, size[cell]));
+    }
+
+    /** The factor a device is drawn at, from its size. */
+    public double scaleOf(int cell) {
+        return DEVICE_SCALES[sizeOf(cell)];
+    }
+
+    /** Server side, from the layout screen: a device turns to that many quarter turns clockwise. */
+    public void setDeviceRotation(int cell, int quarterTurns) {
+        if(cell < 0 || cell >= MAX_CELLS || panel[cell] == null)
+            return;
+        rot[cell] = Math.floorMod(quarterTurns, 4);
+        notifyUpdate();
+    }
+
+    /** Server side, from the layout screen: a device takes a size, and moves in from the edge if it no longer fits there. */
+    public void setDeviceSize(int cell, int index) {
+        if(cell < 0 || cell >= MAX_CELLS || panel[cell] == null)
+            return;
+        size[cell] = Math.max(0, Math.min(DEVICE_SCALES.length - 1, index));
+        cellX[cell] = half(clampX(cellX(cell), scaleOf(cell)));
+        cellY[cell] = half(clampY(cellY(cell), scaleOf(cell)));
+        notifyUpdate();
+    }
+
+    /**
+     * Server side, from the layout screen: a layout copied off a console (see the screen for what
+     * it holds) is laid over this one. The lettering and the lines replace what is here. Each
+     * copied device goes to its copied place, turn and size: the device of that kind already on
+     * the face in the same cell, else any device of that kind not yet placed, else one taken from
+     * the player's inventory; a copied device the player has none of is left out, as is one whose
+     * place is already under another device. A copied label or colour is kept on a device that is
+     * fitted fresh, and on a moved device that had no label of its own.
+     */
+    public void pasteLayout(CompoundTag tag, Player player) {
+        texts.clear();
+        movingText = -1;
+        var textList = tag.getList("Texts", net.minecraft.nbt.Tag.TAG_COMPOUND);
+        for(int i = 0; i < Math.min(textList.size(), MAX_TEXTS); ++i) {
+            var t = PlateText.read(textList.getCompound(i));
+            if(!t.text.isEmpty())
+                texts.add(new PlateText(half(clampTextX(t.x / 2.0)), half(clampTextY(t.y / 2.0)), t.color, t.size, t.text));
+        }
+        var copied = tag.getIntArray("Mimic");
+        int lines = Math.min(copied.length / 5, MAX_MIMIC);
+        var next = new int[lines * 5];
+        for(int i = 0; i < lines; ++i) {
+            next[i * 5] = half(clampTextX(copied[i * 5] / 2.0));
+            next[i * 5 + 1] = half(clampTextY(copied[i * 5 + 1] / 2.0));
+            next[i * 5 + 2] = half(clampTextX(copied[i * 5 + 2] / 2.0));
+            next[i * 5 + 3] = half(clampTextY(copied[i * 5 + 3] / 2.0));
+            next[i * 5 + 4] = copied[i * 5 + 4];
+        }
+        mimic = next;
+        lineX = Double.NaN;
+        var taken = new boolean[MAX_CELLS];
+        int moved = 0, fitted = 0, leftOut = 0;
+        var devices = tag.getList("Devices", net.minecraft.nbt.Tag.TAG_COMPOUND);
+        for(int i = 0; i < devices.size(); ++i) {
+            var c = devices.getCompound(i);
+            var kind = PanelDevice.fromOrdinal(c.getInt("Kind"));
+            if(kind == null)
+                continue;
+            double x = c.getInt("X") / 2.0, y = c.getInt("Y") / 2.0;
+            int turn = c.getInt("Rot") & 3, sizeIndex = Math.max(0, Math.min(DEVICE_SCALES.length - 1, c.getInt("Size")));
+            String label = c.getString("Label");
+            int cell = -1, want = c.getInt("Cell");
+            if(want >= 0 && want < cells() && !taken[want] && panel[want] == kind)
+                cell = want;
+            for(int k = 0; cell < 0 && k < cells(); ++k)
+                if(!taken[k] && panel[k] == kind)
+                    cell = k;
+            if(cell >= 0) {
+                taken[cell] = true;
+                rot[cell] = turn;
+                size[cell] = sizeIndex;
+                cellX[cell] = half(clampX(x, scaleOf(cell)));
+                cellY[cell] = half(clampY(y, scaleOf(cell)));
+                if(labels[cell].isEmpty() && !label.isEmpty())
+                    labels[cell] = label;
+                if(movingCell == cell)
+                    movingCell = -1;
+                ++moved;
+                continue;
+            }
+            int free = freeCell();
+            if(free < 0 || cellAt(x, y) >= 0 || !holdsDeviceItem(player, kind)) {
+                ++leftOut;
+                continue;
+            }
+            if(!placeFromInventory(kind, x, y, player)) {
+                ++leftOut;
+                continue;
+            }
+            taken[free] = true;
+            rot[free] = turn;
+            size[free] = sizeIndex;
+            cellX[free] = half(clampX(x, scaleOf(free)));
+            cellY[free] = half(clampY(y, scaleOf(free)));
+            if(!label.isEmpty())
+                labels[free] = label;
+            if(c.contains("Color"))
+                color[free] = Math.floorMod(c.getInt("Color"), LED_COLORS.length);
+            ++fitted;
+        }
+        dirty = true;
+        syncTimer = 2;
+        notifyUpdate();
+        player.displayClientMessage(Lang.builder().translate("message.controls.layout_pasted", moved, fitted, leftOut).style(leftOut > 0 ? ChatFormatting.YELLOW : ChatFormatting.GRAY).component(), true);
+    }
+
+    /** Whether the player carries a device item of that kind. */
+    private static boolean holdsDeviceItem(Player player, PanelDevice kind) {
+        var inventory = player.getInventory();
+        for(int i = 0; i < inventory.getContainerSize(); ++i)
+            if(PanelDevice.DeviceItem.of(inventory.getItem(i)) == kind)
+                return true;
+        return false;
     }
 
     private double clampTextX(double x) {
@@ -1146,13 +1280,21 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         return cellY[cell] / 2.0;
     }
 
-    /** The door's inner bounds for a device centre: inside the frame, with room for the device. */
+    /** The door's inner bounds for a device centre: inside the frame, with room for the device at its size. */
     private double clampX(double x) {
-        return Math.max(2 + 1.6 + sectionOffset(sections - 1).x, Math.min(14 - 1.6, x));
+        return clampX(x, 1);
+    }
+
+    private double clampX(double x, double scale) {
+        return Math.max(2 + 1.6 * scale + sectionOffset(sections - 1).x, Math.min(14 - 1.6 * scale, x));
     }
 
     private double clampY(double y) {
-        return Math.max(1 + 1.8 + sectionOffset(sections - 1).y, Math.min(15 - 1.6, y));
+        return clampY(y, 1);
+    }
+
+    private double clampY(double y, double scale) {
+        return Math.max(1 + 1.8 * scale + sectionOffset(sections - 1).y, Math.min(15 - 1.6 * scale, y));
     }
 
     private static int half(double v) {
@@ -1167,7 +1309,8 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
             if(panel[cell] == null)
                 continue;
             double dx = Math.abs(cellX(cell) - x), dy = Math.abs(cellY(cell) - y);
-            if(dx > ControlsCabinetBlock.CELL_W / 2 || dy > ControlsCabinetBlock.CELL_W / 2)
+            double reach = ControlsCabinetBlock.CELL_W / 2 * scaleOf(cell);
+            if(dx > reach || dy > reach)
                 continue;
             double d = dx * dx + dy * dy;
             if(d < bestD) {
@@ -1272,8 +1415,8 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         }
         if(movingCell >= 0) {
             if(movingCell < MAX_CELLS && panel[movingCell] != null) {
-                cellX[movingCell] = half(clampX(x));
-                cellY[movingCell] = half(clampY(y));
+                cellX[movingCell] = half(clampX(x, scaleOf(movingCell)));
+                cellY[movingCell] = half(clampY(y, scaleOf(movingCell)));
                 level.playSound(null, worldPosition, SoundEvents.ITEM_FRAME_PLACE, SoundSource.BLOCKS, 0.6f, 1.2f);
                 player.displayClientMessage(Lang.builder().translate("message.mimic.placed", movingCell + 1).style(ChatFormatting.GRAY).component(), true);
             }
@@ -3559,6 +3702,8 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         panel[cell] = device;
         wire[cell] = canWireManually(device) ? MANUAL : -1;
         color[cell] = 0;
+        rot[cell] = 0;
+        size[cell] = DEFAULT_SIZE;
         labels[cell] = "";
         backlight[cell] = hasLamp(device) ? MANUAL : -1;
         if(cellX[cell] == 0 && cellY[cell] == 0) {
@@ -3761,6 +3906,8 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         panel[cell] = null;
         cellX[cell] = 0;
         cellY[cell] = 0;
+        rot[cell] = 0;
+        size[cell] = DEFAULT_SIZE;
         if(movingCell == cell)
             movingCell = -1;
         if(manual)
@@ -4199,6 +4346,8 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         tag.putIntArray("Config", config);
         tag.putIntArray("PosX", cellX);
         tag.putIntArray("PosY", cellY);
+        tag.putIntArray("Rot", rot);
+        tag.putIntArray("Size", size);
         tag.putIntArray("Mimic", mimic);
         var textList = new net.minecraft.nbt.ListTag();
         for(var text : texts)
@@ -4300,6 +4449,8 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         fill(config, tag.getIntArray("Config"), 0);
         fill(cellX, tag.getIntArray("PosX"), 0);
         fill(cellY, tag.getIntArray("PosY"), 0);
+        fill(rot, tag.getIntArray("Rot"), 0);
+        fill(size, tag.getIntArray("Size"), DEFAULT_SIZE);
         for(int cell = 0; cell < MAX_CELLS; ++cell) {
             // A door laid out before 0.131 keeps its devices on the old grid.
             if(panel[cell] != null && cellX[cell] == 0 && cellY[cell] == 0) {
