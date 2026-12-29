@@ -4,6 +4,51 @@ Every release of PowerGrid: Modernized, newest first. Versions follow the jar na
 `powergrid-modernized-mc1.21.1-<version>.jar`. The user guide in `docs/USER_GUIDE.md` describes
 each feature in full; this file says what changed and when.
 
+## 0.147.0 — 2026-12-28
+
+### Added
+- **Lay out the inside of the cabinet.** The layout screen has a second tab, **Plate**, on a
+  cabinet (a desk or a panel has no plate to see): the orange mounting plate of every section
+  drawn to scale with its DIN rails, wiring ducts and modules as the open cabinet shows them.
+  **Rail** lays a DIN rail by press and drag sideways, **Duct** lays a wiring duct by press and
+  drag across or up and down, and **Select** moves a rail or a duct (a rail carries its modules
+  with it), stretches either by a handle at its end once it is selected, and drags a module
+  along its rail or onto another; Delete takes the selection off, a rail only once it is empty;
+  the arrow keys nudge; Ctrl+Z undoes. The palette lists the module items in your inventory:
+  drag one onto a rail and it clips on there, one item used, in the lowest free slot number;
+  drag a module well off the plate and it goes back into your inventory. Nothing may overlap,
+  leave the plate or cross a section's wall, and a module must stand on a rail; the cabinet says
+  why when it refuses. Every cabinet starts with the two rails and two ducts it always had, and
+  a cabinet from an earlier version gets them with its modules where they stood. An extension
+  added later brings its own default rails and ducts; one taken away takes its rails, ducts and
+  modules with it.
+- The wiring tails now leave each module for the nearest duct above or below it in the
+  cabinet's own layout, and a bottom knockout's tail rises into whatever duct lies over it, so
+  the ducts you lay are the ones the wires drop into. With no duct that way a tail runs to the
+  wall.
+- A module clicked onto the open cabinet clips onto the rail under the click, centred where you
+  clicked to the half pixel; through a shut door it takes the first clear place, rails from the
+  top down. Wire cutters and accessories find the module under the click wherever it stands.
+  Needs testing: open the layout screen on a cabinet and switch to Plate; drag a rail down and
+  see its modules ride along in the world; drag an end to shorten it; lay a new rail and duct
+  and drag a module from the palette onto the rail; try to drop one off a rail and over a duct
+  and read the refusals; Delete an empty rail and an occupied one; a cabinet saved before this
+  version still shows its modules where they were; add an extension and see its rails and ducts
+  appear; splice a module on a rail you moved and see its tail drop into the nearest duct.
+
+### Changed
+- **Toggle Button** is a push button that stays in again, with a grey collar round its bezel to
+  tell it from the momentary, instead of the bat lever of 0.144.0.
+- The DIN rails and wiring ducts come out of the cabinet's block model; the renderer draws them
+  from the layout, with slotted lids and a slotted rail crown, and the two textures they used
+  are gone. The rails sit a tenth of a pixel higher than the model had them.
+- A drive still takes two slot numbers side by side on a row of the splice editor; the slots are
+  numbers now, not places, and a module takes the lowest free one whatever rail it stands on.
+
+### Fixed
+- The layout screen's palette showed only the seven device kinds that fit and had no way to the
+  rest. It scrolls with the mouse wheel and shows a scrollbar when there is more than fits.
+
 ## 0.146.0 — 2026-12-28
 
 ### Added

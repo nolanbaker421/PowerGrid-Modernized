@@ -408,32 +408,6 @@ public class ControlsCabinetBlock extends HorizontalElectricBlock implements IBE
         return row * 3 + Math.min(2, column);
     }
 
-    /** The rail slot under a block-local point on the front, 0..7 (upper rail, viewer's left first), or -1 off the rails. */
-    public static int slotAt(BlockState state, Vec3 local) {
-        var p = toNorthFrame(state, local);
-        if(p.x < RAIL_X1 || p.x >= RAIL_X2)
-            return -1;
-        int column = Math.min(RAIL_COLS - 1, (int) ((RAIL_X2 - p.x) / RAIL_PITCH));
-        int row;
-        if(p.y >= UPPER_RAIL_Y - 0.5 && p.y <= UPPER_RAIL_Y + MODULE_H + 0.5)
-            row = 0;
-        else if(p.y >= LOWER_RAIL_Y - 0.5 && p.y <= LOWER_RAIL_Y + MODULE_H + 0.5)
-            row = 1;
-        else
-            return -1;
-        return row * RAIL_COLS + column;
-    }
-
-    /** The x of a slot's left edge in the north frame, 16ths (viewer's left is high x). */
-    public static double slotX(int slot) {
-        return RAIL_X2 - (slot % RAIL_COLS + 1) * RAIL_PITCH;
-    }
-
-    /** The y of a slot's bottom edge in the north frame, 16ths. */
-    public static double slotY(int slot) {
-        return (slot % RAIL) / RAIL_COLS == 0 ? UPPER_RAIL_Y : LOWER_RAIL_Y;
-    }
-
     /** Centre of a door cell in the north frame, 16ths. */
     public static Vec3 cellCenter(int cell) {
         int column = cell % 3, row = cell / 3;
@@ -485,17 +459,19 @@ public class ControlsCabinetBlock extends HorizontalElectricBlock implements IBE
         return interactItem(stack, state, level, pos, player, hand, hit);
     }
 
-    /** The rail slot under a hit on the head or on one of its extensions, numbered on from the head's eight, or -1. */
-    private static int slotOf(BlockState headState, BlockPos headPos, BlockHitResult hit) {
+    /** Where a hit lands on the mounting plate inside the head or one of its extensions, in 16ths of the north frame with the extensions' sections offset, or null. */
+    @Nullable
+    private static Vec3 platePoint(BlockState headState, BlockPos headPos, BlockHitResult hit) {
         if(hit.getDirection() != facing(headState) || !(headState.getBlock() instanceof ControlsCabinetBlock block))
-            return -1;
+            return null;
         var clicked = hit.getBlockPos();
         int section = block.sectionAt(headState, headPos, clicked);
         if(section < 0 || section > MAX_EXT)
-            return -1;
+            return null;
         var local = hit.getLocation().subtract(clicked.getX(), clicked.getY(), clicked.getZ());
-        int slot = slotAt(headState, local);
-        return slot < 0 ? -1 : section * RAIL + slot;
+        var p = toNorthFrame(headState, local);
+        var off = block.sectionOffset(section);
+        return new Vec3(p.x + off.x, p.y + off.y, p.z);
     }
 
     /** The door cell under a hit on the head or on one of its extensions: whichever device the cabinet has laid out there, or -1. */
@@ -577,14 +553,15 @@ public class ControlsCabinetBlock extends HorizontalElectricBlock implements IBE
         }
         var module = ControlModule.ModuleItem.of(stack);
         if(module != null) {
-            int slot = inside ? slotOf(state, pos, hit) : -1;
-            if(!level.isClientSide && cabinet.installModule(module, player, slot, stack) && !player.isCreative())
+            var at = inside ? platePoint(state, pos, hit) : null;
+            if(!level.isClientSide && (at != null ? cabinet.installModuleAt(module, player, at.x, at.y, stack) : cabinet.installModule(module, player, -1, stack)) && !player.isCreative())
                 stack.shrink(1);
             return ItemInteractionResult.sidedSuccess(level.isClientSide);
         }
         var accessory = ControlAccessory.AccessoryItem.of(stack);
         if(accessory != null) {
-            int slot = inside ? slotOf(state, pos, hit) : -1;
+            var at = inside ? platePoint(state, pos, hit) : null;
+            int slot = at == null ? -1 : cabinet.moduleAt(at.x, at.y);
             if(!level.isClientSide && cabinet.installAccessory(accessory, player, slot) && !player.isCreative())
                 stack.shrink(1);
             return ItemInteractionResult.sidedSuccess(level.isClientSide);
@@ -593,7 +570,8 @@ public class ControlsCabinetBlock extends HorizontalElectricBlock implements IBE
             if(!level.isClientSide) {
                 if(inside) {
                     // The rails in reach: the module under the cutters comes off; sneaking takes the open door off.
-                    int slot = slotOf(state, pos, hit);
+                    var at = platePoint(state, pos, hit);
+                    int slot = at == null ? -1 : cabinet.moduleAt(at.x, at.y);
                     if(player.isShiftKeyDown() && cabinet.hasCover())
                         cabinet.removeCover(player);
                     else if(slot >= 0 && cabinet.module(slot) != null)

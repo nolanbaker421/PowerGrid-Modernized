@@ -1,22 +1,31 @@
 package com.nolanbaker.pgmodernized.client;
 
 import com.mojang.blaze3d.platform.Lighting;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.nolanbaker.pgmodernized.PowerGridModernized;
+import com.nolanbaker.pgmodernized.device.controls.ControlModule;
 import com.nolanbaker.pgmodernized.device.controls.ControlsCabinetBlock;
 import com.nolanbaker.pgmodernized.device.controls.ControlsCabinetBlockEntity;
 import com.nolanbaker.pgmodernized.device.controls.MimicMarkerItem;
 import com.nolanbaker.pgmodernized.device.controls.PanelDevice;
+import com.nolanbaker.pgmodernized.device.controls.PlateLayout;
 import com.nolanbaker.pgmodernized.network.packets.ControlsLayoutPastePayload;
 import com.nolanbaker.pgmodernized.network.packets.ControlsLayoutPayload;
+import com.nolanbaker.pgmodernized.network.packets.ControlsPlatePayload;
+import com.nolanbaker.pgmodernized.registry.ModItems;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.renderer.LightTexture;
+import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.network.PacketDistributor;
 import org.jetbrains.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
@@ -26,67 +35,90 @@ import java.util.ArrayList;
 import java.util.Deque;
 import java.util.EnumMap;
 import java.util.List;
-import java.util.Map;
 
 /**
- * The face of a controls cabinet, desk or panel drawn to scale, laid out with the mouse: devices
- * dragged where they go (off the face to take them back), lines drawn by click and drag, lettering
- * typed in with a size and a colour, snap to the pixel grid, undo. New devices come from the
- * palette on the right, which lists the device items in the player's inventory; one is used per
- * drop. A second row of buttons turns the selected device a quarter at a time, steps its size,
- * and copies the whole layout to a clipboard kept for the session, to paste onto another console.
- * Everything is sent to the server as it happens and drawn back from the cabinet's own data, so
- * what the screen shows is what the face shows.
+ * A controls cabinet, desk or panel laid out with the mouse, on two tabs. The <b>Face</b> tab is
+ * the door drawn to scale: devices dragged where they go (off the face to take them back), lines
+ * drawn by click and drag, lettering typed in with a size and a colour, snap to the pixel grid,
+ * undo; new devices come from the palette on the right, which lists the device items in the
+ * player's inventory, one used per drop, and a second row of buttons turns the selected device,
+ * steps its size, and copies the whole layout to a clipboard kept for the session. The
+ * <b>Plate</b> tab is the mounting plate behind the door: DIN rails and wiring ducts laid by press
+ * and drag, moved and stretched by their ends, and the modules from the inventory palette dragged
+ * onto the rails and along them. Everything is sent to the server as it happens and drawn back
+ * from the cabinet's own data, so what the screen shows is what the cabinet shows.
  */
 public class ControlsLayoutScreen extends Screen {
     private static final int PAD = 8, TOOLBAR_H = 20, PALETTE_W = 118, PALETTE_ROW = 20, STATUS_H = 12;
     private static final int PANEL_BG = 0xE0202024, PANEL_EDGE = 0xFF606068, TEXT = 0xFFE8E8E8, DIM = 0xFF9A9A9A, ACCENT = 0xFFF0B020;
-    private static final int PLATE_EDGE = 0xFF3A3A3E, SEAM = 0x38000000, GRID = 0x16000000, STRIPE = 0xFF202022;
+    private static final int PLATE_EDGE = 0xFF3A3A3E, SEAM = 0x38000000, GRID = 0x16000000, STRIPE = 0xFF202022, WALL = 0xFF2E2E32;
     /** The trim stripe as the renderer draws it: its inset from the door's edge and its width, in 16ths. */
     private static final double STRIPE_INSET = 0.8, STRIPE_W = 0.35;
     /** Lettering sizes, as the renderer draws them. */
     static final float[] TEXT_SCALES = {1 / 192f, 1 / 128f, 1 / 88f};
     private static final double DOOR = ControlsCabinetBlock.DOOR_Z;
     private static final int MAX_UNDO = 64;
+    private static final ResourceLocation PLATE = ResourceLocation.fromNamespaceAndPath(PowerGridModernized.MOD_ID, "block/cabinet_plate");
+    /** How near to a rail's or a duct's end a press takes hold of the end rather than the whole, 16ths. */
+    private static final double HANDLE = 0.7;
 
-    private enum Tool { SELECT, LINE, TEXT }
+    private enum Tab { FACE, PLATE }
 
-    private enum DragKind { DEVICE, TEXT, NEW_DEVICE, LINE }
+    private enum Tool { SELECT, LINE, TEXT, RAIL, DUCT }
+
+    private enum DragKind { DEVICE, TEXT, NEW_DEVICE, LINE, MODULE, NEW_MODULE, RAIL, RAIL_END, DUCT, DUCT_END, NEW_RAIL, NEW_DUCT }
 
     private static final class Drag {
         final DragKind kind;
         final int index;
         @Nullable final PanelDevice device;
-        /** Where the pointer took hold relative to the thing's anchor, in 16ths; the line's first end for LINE. */
+        @Nullable final ControlModule module;
+        /** Which end of a rail or duct is held: 0 its first, 1 its second. */
+        final int end;
+        /** Where the pointer took hold relative to the thing's anchor, in 16ths; the first corner for a new line, rail or duct. */
         final double offX, offY;
         double x, y;
         boolean moved;
 
-        Drag(DragKind kind, int index, @Nullable PanelDevice device, double offX, double offY, double x, double y) {
+        Drag(DragKind kind, int index, @Nullable PanelDevice device, @Nullable ControlModule module, int end, double offX, double offY, double x, double y) {
             this.kind = kind;
             this.index = index;
             this.device = device;
+            this.module = module;
+            this.end = end;
             this.offX = offX;
             this.offY = offY;
             this.x = x;
             this.y = y;
         }
+
+        Drag(DragKind kind, int index, double offX, double offY, double x, double y) {
+            this(kind, index, null, null, 0, offX, offY, x, y);
+        }
     }
 
+    /** A row of the palette: a device or a module item kind, and how many the player carries. */
+    private record PaletteEntry(@Nullable PanelDevice device, @Nullable ControlModule module, int count) {}
+
     private final BlockPos pos;
+    @Nullable private ControlsCabinetBlock block;
     private int panelX, panelY, panelW, panelH;
     private int faceX, faceY, faceW, faceH;
     private int paletteX, paletteY, paletteH;
     /** The face in the head's north frame, 16ths: x runs to the viewer's left. */
     private double minX, maxX = 14, minY, maxY = 15, scale = 10;
+    private Tab tab = Tab.FACE;
     private Tool tool = Tool.SELECT;
     private int color;
     private boolean snapWhole;
     private int selDevice = -1, selText = -1, selLine = -1;
+    private int selModule = -1, selRail = -1, selDuct = -1;
     @Nullable private Drag drag;
     private final Deque<Runnable> undo = new ArrayDeque<>();
-    private final List<Map.Entry<PanelDevice, Integer>> palette = new ArrayList<>();
-    private Button toolSelect, toolLine, toolText, colorButton, snapButton;
+    private final List<PaletteEntry> palette = new ArrayList<>();
+    /** The first palette row shown; the wheel over the palette moves it. */
+    private int paletteScroll;
+    private Button toolSelect, toolLine, toolText, toolRail, toolDuct, colorButton, snapButton, tabFace, tabPlate, rotateButton, sizeButton, copyButton, pasteButton;
     /** The last layout copied, for the session: devices with their places, turns, sizes, labels and colours, the lettering and the lines. */
     @Nullable private static CompoundTag clipboard;
     /** A note in the status bar for a few seconds, and when the palette should be read again after a paste. */
@@ -144,14 +176,22 @@ public class ControlsLayoutScreen extends Screen {
         return (int) Math.round(v * 2);
     }
 
+    private static int eighths(double v) {
+        return PlateLayout.eighths(v);
+    }
+
+    private Vec3 sectionOffset(int section) {
+        return block == null ? new Vec3(0, -16.0 * section, 0) : block.sectionOffset(section);
+    }
+
     @Override
     protected void init() {
         super.init();
         var cabinet = cabinet();
         if(cabinet == null)
             return;
-        var block = cabinet.getBlockState().getBlock() instanceof ControlsCabinetBlock b ? b : null;
-        var lo = block == null ? new net.minecraft.world.phys.Vec3(0, -16.0 * (cabinet.sections() - 1), 0) : block.sectionOffset(cabinet.sections() - 1);
+        block = cabinet.getBlockState().getBlock() instanceof ControlsCabinetBlock b ? b : null;
+        var lo = sectionOffset(cabinet.sections() - 1);
         minX = 2 + lo.x;
         minY = 1 + lo.y;
         panelW = Math.min(width - 2 * PAD, 640);
@@ -172,8 +212,10 @@ public class ControlsLayoutScreen extends Screen {
         toolSelect = addRenderableWidget(Button.builder(Component.translatable("powergrid.gui.layout.select"), b -> setTool(Tool.SELECT)).bounds(x, y, 50, TOOLBAR_H).build());
         x += 54;
         toolLine = addRenderableWidget(Button.builder(Component.translatable("powergrid.gui.layout.line"), b -> setTool(Tool.LINE)).bounds(x, y, 44, TOOLBAR_H).build());
+        toolRail = addRenderableWidget(Button.builder(Component.translatable("powergrid.gui.layout.rail"), b -> setTool(Tool.RAIL)).bounds(x, y, 44, TOOLBAR_H).build());
         x += 48;
         toolText = addRenderableWidget(Button.builder(Component.translatable("powergrid.gui.layout.text"), b -> setTool(Tool.TEXT)).bounds(x, y, 44, TOOLBAR_H).build());
+        toolDuct = addRenderableWidget(Button.builder(Component.translatable("powergrid.gui.layout.duct"), b -> setTool(Tool.DUCT)).bounds(x, y, 44, TOOLBAR_H).build());
         x += 48;
         colorButton = addRenderableWidget(Button.builder(colorName(color), b -> {
             color = (color + 1) % MimicMarkerItem.COLORS.length;
@@ -188,16 +230,24 @@ public class ControlsLayoutScreen extends Screen {
         addRenderableWidget(Button.builder(Component.translatable("powergrid.gui.layout.undo"), b -> undo()).bounds(x, y, 44, TOOLBAR_H).build());
         x += 48;
         addRenderableWidget(Button.builder(Component.translatable("powergrid.gui.layout.back"), b -> onClose()).bounds(x, y, 44, TOOLBAR_H).build());
-        // The second row: the selected device's turn and size, and the clipboard.
+        // The second row: the selected device's turn and size, the clipboard, and the two tabs.
         x = panelX + PAD;
         y += TOOLBAR_H + 4;
-        addRenderableWidget(Button.builder(Component.translatable("powergrid.gui.layout.rotate"), b -> rotateSelected()).bounds(x, y, 50, TOOLBAR_H).build());
+        rotateButton = addRenderableWidget(Button.builder(Component.translatable("powergrid.gui.layout.rotate"), b -> rotateSelected()).bounds(x, y, 50, TOOLBAR_H).build());
         x += 54;
-        addRenderableWidget(Button.builder(Component.translatable("powergrid.gui.layout.size"), b -> resizeSelected(1)).bounds(x, y, 44, TOOLBAR_H).build());
+        sizeButton = addRenderableWidget(Button.builder(Component.translatable("powergrid.gui.layout.size"), b -> resizeSelected(1)).bounds(x, y, 44, TOOLBAR_H).build());
         x += 48;
-        addRenderableWidget(Button.builder(Component.translatable("powergrid.gui.layout.copy"), b -> copyLayout()).bounds(x, y, 44, TOOLBAR_H).build());
+        copyButton = addRenderableWidget(Button.builder(Component.translatable("powergrid.gui.layout.copy"), b -> copyLayout()).bounds(x, y, 44, TOOLBAR_H).build());
         x += 48;
-        addRenderableWidget(Button.builder(Component.translatable("powergrid.gui.layout.paste"), b -> pasteLayout()).bounds(x, y, 44, TOOLBAR_H).build());
+        pasteButton = addRenderableWidget(Button.builder(Component.translatable("powergrid.gui.layout.paste"), b -> pasteLayout()).bounds(x, y, 44, TOOLBAR_H).build());
+        x += 56;
+        tabFace = addRenderableWidget(Button.builder(Component.translatable("powergrid.gui.layout.face"), b -> setTab(Tab.FACE)).bounds(x, y, 44, TOOLBAR_H).build());
+        x += 48;
+        tabPlate = addRenderableWidget(Button.builder(Component.translatable("powergrid.gui.layout.plate"), b -> setTab(Tab.PLATE)).bounds(x, y, 44, TOOLBAR_H).build());
+        // A desk or a panel has no plate to open: its tab stays away.
+        tabPlate.visible = !cabinet.fixedPanel();
+        if(!tabPlate.visible)
+            tab = Tab.FACE;
         // The lettering editor sits over the bottom of the face while it is open.
         int ey = panelY + panelH - PAD - STATUS_H - PAD - 22;
         textField = new EditBox(font, panelX + PAD, ey, 150, 18, Component.translatable("powergrid.gui.layout.text"));
@@ -239,26 +289,73 @@ public class ControlsLayoutScreen extends Screen {
         updateTools();
     }
 
+    private void setTab(Tab tab) {
+        this.tab = tab;
+        tool = Tool.SELECT;
+        select(-1, -1, -1);
+        selectPlate(-1, -1, -1);
+        drag = null;
+        closeEditor();
+        paletteScroll = 0;
+        refreshPalette();
+        updateTools();
+    }
+
     private void updateTools() {
+        boolean face = tab == Tab.FACE;
         toolSelect.active = tool != Tool.SELECT;
         toolLine.active = tool != Tool.LINE;
         toolText.active = tool != Tool.TEXT;
+        toolRail.active = tool != Tool.RAIL;
+        toolDuct.active = tool != Tool.DUCT;
+        toolLine.visible = toolText.visible = colorButton.visible = face;
+        rotateButton.visible = sizeButton.visible = copyButton.visible = pasteButton.visible = face;
+        toolRail.visible = toolDuct.visible = !face;
+        tabFace.active = !face;
+        tabPlate.active = face;
     }
 
+    /** The items in the player's inventory the open tab can fit: device items on the face, module items on the plate. */
     private void refreshPalette() {
         palette.clear();
         var player = Minecraft.getInstance().player;
         if(player == null)
             return;
-        var counts = new EnumMap<PanelDevice, Integer>(PanelDevice.class);
         var inventory = player.getInventory();
-        for(int i = 0; i < inventory.getContainerSize(); ++i) {
-            var stack = inventory.getItem(i);
-            var device = PanelDevice.DeviceItem.of(stack);
-            if(device != null)
-                counts.merge(device, stack.getCount(), Integer::sum);
+        if(tab == Tab.FACE) {
+            var counts = new EnumMap<PanelDevice, Integer>(PanelDevice.class);
+            for(int i = 0; i < inventory.getContainerSize(); ++i) {
+                var stack = inventory.getItem(i);
+                var device = PanelDevice.DeviceItem.of(stack);
+                if(device != null)
+                    counts.merge(device, stack.getCount(), Integer::sum);
+            }
+            counts.forEach((device, n) -> palette.add(new PaletteEntry(device, null, n)));
+        } else {
+            var counts = new EnumMap<ControlModule, Integer>(ControlModule.class);
+            for(int i = 0; i < inventory.getContainerSize(); ++i) {
+                var stack = inventory.getItem(i);
+                var module = ControlModule.ModuleItem.of(stack);
+                if(module != null)
+                    counts.merge(module, stack.getCount(), Integer::sum);
+            }
+            counts.forEach((module, n) -> palette.add(new PaletteEntry(null, module, n)));
         }
-        palette.addAll(counts.entrySet());
+        paletteScroll = Math.max(0, Math.min(paletteScroll, palette.size() - visibleRows()));
+    }
+
+    private int visibleRows() {
+        return Math.max(1, (paletteH - 12) / PALETTE_ROW);
+    }
+
+    private static Component paletteName(PaletteEntry entry) {
+        if(entry.device != null)
+            return Component.translatable("item.powergrid_modernized." + entry.device.id());
+        return moduleName(entry.module);
+    }
+
+    private static Component moduleName(@Nullable ControlModule module) {
+        return module == null ? Component.empty() : ModItems.CONTROL_MODULES.get(module).asStack().getHoverName();
     }
 
     // ------------------------------------------------------------------ the lettering editor
@@ -341,9 +438,13 @@ public class ControlsLayoutScreen extends Screen {
             selText = -1;
     }
 
-    // ------------------------------------------------------------------ edits
+    // ------------------------------------------------------------------ edits on the face
 
     private void send(ControlsLayoutPayload payload) {
+        PacketDistributor.sendToServer(payload);
+    }
+
+    private void send(ControlsPlatePayload payload) {
         PacketDistributor.sendToServer(payload);
     }
 
@@ -502,6 +603,119 @@ public class ControlsLayoutScreen extends Screen {
             selLine = -1;
     }
 
+    // ------------------------------------------------------------------ edits on the plate (positions in 16ths here, eighths on the wire)
+
+    private void addRail(double x1, double x2, double y) {
+        var cabinet = cabinet();
+        if(cabinet == null)
+            return;
+        int at = cabinet.railCount();
+        send(ControlsPlatePayload.of(pos, ControlsPlatePayload.ADD_RAIL, eighths(x1), eighths(x2), eighths(y)));
+        remember(() -> send(ControlsPlatePayload.of(pos, ControlsPlatePayload.REMOVE_RAIL, at, 0, 0)));
+    }
+
+    private void setRail(ControlsCabinetBlockEntity cabinet, int i, double x1, double x2, double y) {
+        var old = cabinet.rail(i);
+        send(new ControlsPlatePayload(pos, ControlsPlatePayload.MOVE_RAIL, i, eighths(x1), eighths(x2), eighths(y), 0));
+        remember(() -> send(new ControlsPlatePayload(pos, ControlsPlatePayload.MOVE_RAIL, i, eighths(old[0]), eighths(old[1]), eighths(old[2]), 0)));
+    }
+
+    private void removeRail(ControlsCabinetBlockEntity cabinet, int i) {
+        if(i < 0 || i >= cabinet.railCount())
+            return;
+        var old = cabinet.rail(i);
+        send(ControlsPlatePayload.of(pos, ControlsPlatePayload.REMOVE_RAIL, i, 0, 0));
+        remember(() -> send(ControlsPlatePayload.of(pos, ControlsPlatePayload.ADD_RAIL, eighths(old[0]), eighths(old[1]), eighths(old[2]))));
+        if(selRail == i)
+            selRail = -1;
+    }
+
+    private void addDuct(double x1, double y1, double x2, double y2) {
+        var cabinet = cabinet();
+        if(cabinet == null)
+            return;
+        int at = cabinet.ductCount();
+        send(new ControlsPlatePayload(pos, ControlsPlatePayload.ADD_DUCT, eighths(x1), eighths(y1), eighths(x2), eighths(y2), 0));
+        remember(() -> send(ControlsPlatePayload.of(pos, ControlsPlatePayload.REMOVE_DUCT, at, 0, 0)));
+    }
+
+    private void setDuct(ControlsCabinetBlockEntity cabinet, int i, double x1, double y1, double x2, double y2) {
+        var old = cabinet.duct(i);
+        send(new ControlsPlatePayload(pos, ControlsPlatePayload.MOVE_DUCT, i, eighths(x1), eighths(y1), eighths(x2), eighths(y2)));
+        remember(() -> send(new ControlsPlatePayload(pos, ControlsPlatePayload.MOVE_DUCT, i, eighths(old[0]), eighths(old[1]), eighths(old[2]), eighths(old[3]))));
+    }
+
+    private void removeDuct(ControlsCabinetBlockEntity cabinet, int i) {
+        if(i < 0 || i >= cabinet.ductCount())
+            return;
+        var old = cabinet.duct(i);
+        send(ControlsPlatePayload.of(pos, ControlsPlatePayload.REMOVE_DUCT, i, 0, 0));
+        remember(() -> send(new ControlsPlatePayload(pos, ControlsPlatePayload.ADD_DUCT, eighths(old[0]), eighths(old[1]), eighths(old[2]), eighths(old[3]), 0)));
+        if(selDuct == i)
+            selDuct = -1;
+    }
+
+    private void moveModule(ControlsCabinetBlockEntity cabinet, int slot, double cx, double foot) {
+        double ox = cabinet.moduleX(slot), oy = cabinet.moduleY(slot);
+        send(ControlsPlatePayload.of(pos, ControlsPlatePayload.MOVE_MODULE, slot, eighths(cx), eighths(foot)));
+        remember(() -> send(ControlsPlatePayload.of(pos, ControlsPlatePayload.MOVE_MODULE, slot, eighths(ox), eighths(oy))));
+    }
+
+    /** The slot the cabinet will give the next module of that kind, as it picks them: the first free one, a drive needing a free one beside it on its row. */
+    private static int predictedSlot(ControlsCabinetBlockEntity cabinet, ControlModule module) {
+        for(int slot = 0; slot < cabinet.slots(); ++slot) {
+            if(cabinet.module(slot) != null || cabinet.isTail(slot))
+                continue;
+            if(module.width() == 1)
+                return slot;
+            if(slot % ControlsCabinetBlock.RAIL_COLS < ControlsCabinetBlock.RAIL_COLS - 1 && slot + 1 < cabinet.slots() && cabinet.module(slot + 1) == null)
+                return slot;
+        }
+        return -1;
+    }
+
+    private void placeModule(ControlsCabinetBlockEntity cabinet, ControlModule module, double cx, double foot) {
+        int slot = predictedSlot(cabinet, module);
+        send(ControlsPlatePayload.of(pos, ControlsPlatePayload.PLACE_MODULE, module.ordinal(), eighths(cx), eighths(foot)));
+        if(slot >= 0)
+            remember(() -> send(ControlsPlatePayload.of(pos, ControlsPlatePayload.REMOVE_MODULE, slot, 0, 0)));
+    }
+
+    private void removeModule(ControlsCabinetBlockEntity cabinet, int slot) {
+        var module = cabinet.module(slot);
+        if(module == null)
+            return;
+        double ox = cabinet.moduleX(slot), oy = cabinet.moduleY(slot);
+        send(ControlsPlatePayload.of(pos, ControlsPlatePayload.REMOVE_MODULE, slot, 0, 0));
+        remember(() -> send(ControlsPlatePayload.of(pos, ControlsPlatePayload.PLACE_MODULE, module.ordinal(), eighths(ox), eighths(oy))));
+        if(selModule == slot)
+            selModule = -1;
+    }
+
+    /**
+     * A module let go over the plate: onto the rail under the pointer, centred at {@code cx} to the
+     * snap and kept within the rail's ends; {@code slot} is the module moved, or -1 with
+     * {@code module} the kind fitted fresh from the palette.
+     */
+    private void dropModule(ControlsCabinetBlockEntity cabinet, int slot, @Nullable ControlModule module, double cx, double y) {
+        var kind = slot >= 0 ? cabinet.module(slot) : module;
+        if(kind == null)
+            return;
+        int r = cabinet.railFor(cx, y);
+        if(r < 0) {
+            say(Component.translatable("powergrid.gui.layout.needs_rail"));
+            return;
+        }
+        var rail = cabinet.rail(r);
+        double w = PlateLayout.moduleW(kind.width());
+        cx = Math.max(rail[0] + w / 2, Math.min(rail[1] - w / 2, cx));
+        double foot = rail[2] - PlateLayout.RAIL_DROP;
+        if(slot >= 0)
+            moveModule(cabinet, slot, cx, foot);
+        else
+            placeModule(cabinet, kind, cx, foot);
+    }
+
     // ------------------------------------------------------------------ hit testing, in 16ths
 
     private int deviceAt(ControlsCabinetBlockEntity cabinet, double x, double y) {
@@ -549,10 +763,15 @@ public class ControlsLayoutScreen extends Screen {
     }
 
     private int paletteRowAt(double gx, double gy) {
-        if(!onPalette(gx, gy))
+        if(!onPalette(gx, gy) || gy < paletteY + 12)
             return -1;
-        int row = (int) ((gy - paletteY - 12) / PALETTE_ROW);
-        return gy >= paletteY + 12 && row >= 0 && row < palette.size() ? row : -1;
+        int row = paletteScroll + (int) ((gy - paletteY - 12) / PALETTE_ROW);
+        return row >= 0 && row < palette.size() && row < paletteScroll + visibleRows() ? row : -1;
+    }
+
+    /** Whether a duct runs across (true) or up and down. */
+    private static boolean across(double[] d) {
+        return d[2] - d[0] >= d[3] - d[1];
     }
 
     // ------------------------------------------------------------------ input
@@ -569,11 +788,13 @@ public class ControlsLayoutScreen extends Screen {
             finishText();
             return true;
         }
+        if(tab == Tab.PLATE)
+            return plateClicked(cabinet, mouseX, mouseY, button);
         if(button == 0) {
             int row = paletteRowAt(mouseX, mouseY);
             if(row >= 0) {
-                var device = palette.get(row).getKey();
-                drag = new Drag(DragKind.NEW_DEVICE, -1, device, 0, 0, faceXAt(mouseX), faceYAt(mouseY));
+                var device = palette.get(row).device;
+                drag = new Drag(DragKind.NEW_DEVICE, -1, device, null, 0, 0, 0, faceXAt(mouseX), faceYAt(mouseY));
                 return true;
             }
             if(!onFace(mouseX, mouseY))
@@ -584,20 +805,21 @@ public class ControlsLayoutScreen extends Screen {
                     int cell = deviceAt(cabinet, x, y);
                     if(cell >= 0) {
                         select(cell, -1, -1);
-                        drag = new Drag(DragKind.DEVICE, cell, null, x - cabinet.cellX(cell), y - cabinet.cellY(cell), x, y);
+                        drag = new Drag(DragKind.DEVICE, cell, x - cabinet.cellX(cell), y - cabinet.cellY(cell), x, y);
                         return true;
                     }
                     int text = textAt(cabinet, x, y);
                     if(text >= 0) {
                         select(-1, text, -1);
-                        drag = new Drag(DragKind.TEXT, text, null, x - cabinet.textX(text), y - cabinet.textY(text), x, y);
+                        drag = new Drag(DragKind.TEXT, text, x - cabinet.textX(text), y - cabinet.textY(text), x, y);
                         return true;
                     }
                     int line = lineAt(cabinet, x, y, 0.7);
                     select(-1, -1, line);
                 }
-                case LINE -> drag = new Drag(DragKind.LINE, -1, null, snap(x), snap(y), snap(x), snap(y));
+                case LINE -> drag = new Drag(DragKind.LINE, -1, snap(x), snap(y), snap(x), snap(y));
                 case TEXT -> openEditor(-1, snap(x), snap(y));
+                default -> {}
             }
             return true;
         }
@@ -625,10 +847,92 @@ public class ControlsLayoutScreen extends Screen {
         return false;
     }
 
+    /** A press on the Plate tab: a module from the palette, an end of the selected rail or duct, a module, a rail, a duct, or the start of a new rail or duct. */
+    private boolean plateClicked(ControlsCabinetBlockEntity cabinet, double mouseX, double mouseY, int button) {
+        if(button == 0) {
+            int row = paletteRowAt(mouseX, mouseY);
+            if(row >= 0) {
+                drag = new Drag(DragKind.NEW_MODULE, -1, null, palette.get(row).module, 0, 0, 0, faceXAt(mouseX), faceYAt(mouseY));
+                return true;
+            }
+        }
+        if(!onFace(mouseX, mouseY))
+            return false;
+        double x = faceXAt(mouseX), y = faceYAt(mouseY);
+        if(button == 1) {
+            selectPlate(cabinet.moduleAt(x, y), cabinet.railAt(x, y), cabinet.ductAt(x, y));
+            return true;
+        }
+        if(button != 0)
+            return false;
+        switch(tool) {
+            case SELECT -> {
+                if(selRail >= 0 && selRail < cabinet.railCount()) {
+                    var r = cabinet.rail(selRail);
+                    if(Math.abs(y - r[2]) < HANDLE + 0.2) {
+                        for(int end = 0; end < 2; ++end) {
+                            if(Math.abs(x - r[end]) < HANDLE) {
+                                drag = new Drag(DragKind.RAIL_END, selRail, null, null, end, 0, 0, x, y);
+                                return true;
+                            }
+                        }
+                    }
+                }
+                if(selDuct >= 0 && selDuct < cabinet.ductCount()) {
+                    var d = cabinet.duct(selDuct);
+                    boolean along = across(d);
+                    double mid = along ? (d[1] + d[3]) / 2 : (d[0] + d[2]) / 2;
+                    if(Math.abs((along ? y : x) - mid) < HANDLE + 0.2) {
+                        for(int end = 0; end < 2; ++end) {
+                            double at = along ? d[end * 2] : d[end * 2 + 1];
+                            if(Math.abs((along ? x : y) - at) < HANDLE) {
+                                drag = new Drag(DragKind.DUCT_END, selDuct, null, null, end, 0, 0, x, y);
+                                return true;
+                            }
+                        }
+                    }
+                }
+                int slot = cabinet.moduleAt(x, y);
+                if(slot >= 0) {
+                    selectPlate(slot, -1, -1);
+                    drag = new Drag(DragKind.MODULE, slot, x - cabinet.moduleX(slot), y - cabinet.moduleY(slot), x, y);
+                    return true;
+                }
+                int r = cabinet.railAt(x, y);
+                if(r >= 0) {
+                    selectPlate(-1, r, -1);
+                    var rail = cabinet.rail(r);
+                    drag = new Drag(DragKind.RAIL, r, x - rail[0], y - rail[2], x, y);
+                    return true;
+                }
+                int d = cabinet.ductAt(x, y);
+                if(d >= 0) {
+                    selectPlate(-1, -1, d);
+                    var duct = cabinet.duct(d);
+                    // Held by its first corner along its run and its centre line across it, so the centre line stays on the snap.
+                    drag = across(duct) ? new Drag(DragKind.DUCT, d, x - duct[0], y - (duct[1] + duct[3]) / 2, x, y)
+                            : new Drag(DragKind.DUCT, d, x - (duct[0] + duct[2]) / 2, y - duct[1], x, y);
+                    return true;
+                }
+                selectPlate(-1, -1, -1);
+            }
+            case RAIL -> drag = new Drag(DragKind.NEW_RAIL, -1, snap(x), snap(y), snap(x), snap(y));
+            case DUCT -> drag = new Drag(DragKind.NEW_DUCT, -1, snap(x), snap(y), snap(x), snap(y));
+            default -> {}
+        }
+        return true;
+    }
+
     private void select(int device, int text, int line) {
         selDevice = device;
         selText = text;
         selLine = line;
+    }
+
+    private void selectPlate(int module, int rail, int duct) {
+        selModule = module;
+        selRail = rail;
+        selDuct = duct;
     }
 
     @Override
@@ -640,6 +944,16 @@ public class ControlsLayoutScreen extends Screen {
             return true;
         }
         return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
+    }
+
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+        if(onPalette(mouseX, mouseY)) {
+            int max = Math.max(0, palette.size() - visibleRows());
+            paletteScroll = Math.max(0, Math.min(max, paletteScroll - (int) Math.signum(scrollY)));
+            return true;
+        }
+        return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
     }
 
     @Override
@@ -674,8 +988,91 @@ public class ControlsLayoutScreen extends Screen {
                 if(Math.abs(x2 - d.offX) >= 0.5 || Math.abs(y2 - d.offY) >= 0.5)
                     addLine(d.offX, d.offY, x2, y2);
             }
+            case MODULE -> {
+                if(!inside && d.moved && farOff(mouseX, mouseY))
+                    removeModule(cabinet, d.index);
+                else if(d.moved)
+                    dropModule(cabinet, d.index, null, snap(d.x - d.offX), d.y - d.offY + PlateLayout.MODULE_H / 2);
+            }
+            case NEW_MODULE -> {
+                if(inside && d.module != null) {
+                    dropModule(cabinet, -1, d.module, snap(d.x), d.y);
+                    refreshPalette();
+                }
+            }
+            case RAIL -> {
+                if(d.moved && d.index < cabinet.railCount()) {
+                    var r = draggedRail(cabinet.rail(d.index), d);
+                    setRail(cabinet, d.index, r[0], r[1], r[2]);
+                }
+            }
+            case RAIL_END -> {
+                if(d.moved && d.index < cabinet.railCount()) {
+                    var r = draggedRail(cabinet.rail(d.index), d);
+                    setRail(cabinet, d.index, r[0], r[1], r[2]);
+                }
+            }
+            case DUCT, DUCT_END -> {
+                if(d.moved && d.index < cabinet.ductCount()) {
+                    var duct = draggedDuct(cabinet.duct(d.index), d);
+                    setDuct(cabinet, d.index, duct[0], duct[1], duct[2], duct[3]);
+                }
+            }
+            case NEW_RAIL -> {
+                double x1 = Math.min(d.offX, snap(d.x)), x2 = Math.max(d.offX, snap(d.x));
+                if(x2 - x1 >= PlateLayout.MIN_LEN)
+                    addRail(x1, x2, d.offY);
+            }
+            case NEW_DUCT -> {
+                var rect = newDuct(d);
+                if(rect != null)
+                    addDuct(rect[0], rect[1], rect[2], rect[3]);
+            }
         }
         return true;
+    }
+
+    /** The duct a press-and-drag lays: along whichever way the pointer went further, a duct's width across, or null for one too short. */
+    private double[] newDuct(Drag d) {
+        double ex = snap(d.x), ey = snap(d.y), w = PlateLayout.DUCT_W;
+        if(Math.abs(ex - d.offX) >= Math.abs(ey - d.offY)) {
+            double x1 = Math.min(d.offX, ex), x2 = Math.max(d.offX, ex);
+            return x2 - x1 < PlateLayout.MIN_LEN ? null : new double[] {x1, d.offY - w / 2, x2, d.offY + w / 2};
+        }
+        double y1 = Math.min(d.offY, ey), y2 = Math.max(d.offY, ey);
+        return y2 - y1 < PlateLayout.MIN_LEN ? null : new double[] {d.offX - w / 2, y1, d.offX + w / 2, y2};
+    }
+
+    /** Where a rail being dragged, whole or by an end, would lie now. */
+    private double[] draggedRail(double[] r, Drag d) {
+        if(d.kind == DragKind.RAIL) {
+            double x1 = snap(d.x - d.offX);
+            return new double[] {x1, x1 + r[1] - r[0], snap(d.y - d.offY)};
+        }
+        double x = snap(d.x);
+        return d.end == 0 ? new double[] {Math.min(x, r[1] - PlateLayout.MIN_LEN), r[1], r[2]} : new double[] {r[0], Math.max(x, r[0] + PlateLayout.MIN_LEN), r[2]};
+    }
+
+    /** Where a duct being dragged, whole or by an end, would lie now. */
+    private double[] draggedDuct(double[] duct, Drag d) {
+        double w = PlateLayout.DUCT_W;
+        boolean along = across(duct);
+        if(d.kind == DragKind.DUCT) {
+            if(along) {
+                double x1 = snap(d.x - d.offX), cy = snap(d.y - d.offY);
+                return new double[] {x1, cy - w / 2, x1 + duct[2] - duct[0], cy + w / 2};
+            }
+            double cx = snap(d.x - d.offX), y1 = snap(d.y - d.offY);
+            return new double[] {cx - w / 2, y1, cx + w / 2, y1 + duct[3] - duct[1]};
+        }
+        if(along) {
+            double x = snap(d.x);
+            return d.end == 0 ? new double[] {Math.min(x, duct[2] - PlateLayout.MIN_LEN), duct[1], duct[2], duct[3]}
+                    : new double[] {duct[0], duct[1], Math.max(x, duct[0] + PlateLayout.MIN_LEN), duct[3]};
+        }
+        double y = snap(d.y);
+        return d.end == 0 ? new double[] {duct[0], Math.min(y, duct[3] - PlateLayout.MIN_LEN), duct[2], duct[3]}
+                : new double[] {duct[0], duct[1], duct[2], Math.max(y, duct[1] + PlateLayout.MIN_LEN)};
     }
 
     /** Dropped well clear of the face, not just over its frame. */
@@ -702,6 +1099,34 @@ public class ControlsLayoutScreen extends Screen {
                 undo();
                 return true;
             }
+            double step = snapWhole ? 1 : 0.5;
+            double dx = keyCode == GLFW.GLFW_KEY_LEFT ? step : keyCode == GLFW.GLFW_KEY_RIGHT ? -step : 0;   // +x is the viewer's left
+            double dy = keyCode == GLFW.GLFW_KEY_UP ? step : keyCode == GLFW.GLFW_KEY_DOWN ? -step : 0;
+            if(tab == Tab.PLATE) {
+                if(keyCode == GLFW.GLFW_KEY_DELETE || keyCode == GLFW.GLFW_KEY_BACKSPACE) {
+                    if(selModule >= 0)
+                        removeModule(cabinet, selModule);
+                    else if(selRail >= 0)
+                        removeRail(cabinet, selRail);
+                    else if(selDuct >= 0)
+                        removeDuct(cabinet, selDuct);
+                    return true;
+                }
+                if(dx != 0 || dy != 0) {
+                    if(selModule >= 0 && cabinet.module(selModule) != null) {
+                        if(dx != 0)
+                            moveModule(cabinet, selModule, cabinet.moduleX(selModule) + dx, cabinet.moduleY(selModule));
+                    } else if(selRail >= 0 && selRail < cabinet.railCount()) {
+                        var r = cabinet.rail(selRail);
+                        setRail(cabinet, selRail, r[0] + dx, r[1] + dx, r[2] + dy);
+                    } else if(selDuct >= 0 && selDuct < cabinet.ductCount()) {
+                        var d = cabinet.duct(selDuct);
+                        setDuct(cabinet, selDuct, d[0] + dx, d[1] + dy, d[2] + dx, d[3] + dy);
+                    }
+                    return true;
+                }
+                return super.keyPressed(keyCode, scanCode, modifiers);
+            }
             if(keyCode == GLFW.GLFW_KEY_R) {
                 rotateSelected();
                 return true;
@@ -723,9 +1148,6 @@ public class ControlsLayoutScreen extends Screen {
                     removeLine(cabinet, selLine);
                 return true;
             }
-            double step = snapWhole ? 1 : 0.5;
-            double dx = keyCode == GLFW.GLFW_KEY_LEFT ? step : keyCode == GLFW.GLFW_KEY_RIGHT ? -step : 0;   // +x is the viewer's left
-            double dy = keyCode == GLFW.GLFW_KEY_UP ? step : keyCode == GLFW.GLFW_KEY_DOWN ? -step : 0;
             if(dx != 0 || dy != 0) {
                 if(selDevice >= 0 && cabinet.device(selDevice) != null)
                     moveDevice(cabinet, selDevice, cabinet.cellX(selDevice) + dx, cabinet.cellY(selDevice) + dy);
@@ -753,9 +1175,14 @@ public class ControlsLayoutScreen extends Screen {
         graphics.fill(panelX, panelY, panelX + panelW, panelY + panelH, PANEL_BG);
         graphics.renderOutline(panelX, panelY, panelW, panelH, PANEL_EDGE);
         graphics.drawString(font, title, panelX + PAD, panelY + PAD, 0xFFFFFF);
-        var count = Component.translatable("powergrid.gui.layout.count", fitted(cabinet), cabinet.cells(), cabinet.textCount(), ControlsCabinetBlockEntity.MAX_TEXTS, cabinet.mimicCount(), ControlsCabinetBlockEntity.MAX_MIMIC);
+        var count = tab == Tab.FACE
+                ? Component.translatable("powergrid.gui.layout.count", fitted(cabinet), cabinet.cells(), cabinet.textCount(), ControlsCabinetBlockEntity.MAX_TEXTS, cabinet.mimicCount(), ControlsCabinetBlockEntity.MAX_MIMIC)
+                : Component.translatable("powergrid.gui.layout.plate_count", fittedModules(cabinet), cabinet.slots(), cabinet.railCount(), cabinet.ductCount());
         graphics.drawString(font, count, panelX + panelW - PAD - font.width(count), panelY + PAD, DIM);
-        drawFace(graphics, cabinet, mouseX, mouseY);
+        if(tab == Tab.FACE)
+            drawFace(graphics, cabinet, mouseX, mouseY);
+        else
+            drawPlate(graphics, cabinet, mouseX, mouseY);
         drawPalette(graphics, mouseX, mouseY);
         graphics.drawString(font, status(cabinet, mouseX, mouseY), panelX + PAD, panelY + panelH - PAD - STATUS_H + 2, DIM);
         // The widgets go in front of the face's boxes, which sit well above the panel in depth.
@@ -771,6 +1198,26 @@ public class ControlsLayoutScreen extends Screen {
             if(cabinet.device(cell) != null)
                 ++n;
         return n;
+    }
+
+    private static int fittedModules(ControlsCabinetBlockEntity cabinet) {
+        int n = 0;
+        for(int slot = 0; slot < cabinet.slots(); ++slot)
+            if(cabinet.module(slot) != null)
+                ++n;
+        return n;
+    }
+
+    /** The faint pixel grid and the seams between blocks, for lining things up. */
+    private void drawGrid(GuiGraphics graphics) {
+        for(int x = (int) Math.ceil(minX); x <= maxX; ++x) {
+            int gx = (int) Math.round(guiX(x));
+            graphics.fill(gx, faceY, gx + 1, faceY + faceH, x % 16 == 0 ? SEAM : GRID);
+        }
+        for(int y = (int) Math.ceil(minY); y <= maxY; ++y) {
+            int gy = (int) Math.round(guiY(y));
+            graphics.fill(faceX, gy, faceX + faceW, gy + 1, y % 16 == 0 ? SEAM : GRID);
+        }
     }
 
     private void drawFace(GuiGraphics graphics, ControlsCabinetBlockEntity cabinet, int mouseX, int mouseY) {
@@ -789,15 +1236,7 @@ public class ControlsLayoutScreen extends Screen {
         graphics.fill(sx1, sy2 - width, sx2, sy2, STRIPE);
         graphics.fill(sx1, sy1, sx1 + width, sy2, STRIPE);
         graphics.fill(sx2 - width, sy1, sx2, sy2, STRIPE);
-        // The pixel grid and the seams between blocks, faint, for lining things up.
-        for(int x = (int) Math.ceil(minX); x <= maxX; ++x) {
-            int gx = (int) Math.round(guiX(x));
-            graphics.fill(gx, faceY, gx + 1, faceY + faceH, x % 16 == 0 ? SEAM : GRID);
-        }
-        for(int y = (int) Math.ceil(minY); y <= maxY; ++y) {
-            int gy = (int) Math.round(guiY(y));
-            graphics.fill(faceX, gy, faceX + faceW, gy + 1, y % 16 == 0 ? SEAM : GRID);
-        }
+        drawGrid(graphics);
         // The face's own drawing, with the renderer's own routines under a pose that maps the north frame onto the screen.
         var ms = graphics.pose();
         var buffer = graphics.bufferSource();
@@ -853,43 +1292,175 @@ public class ControlsLayoutScreen extends Screen {
         Lighting.setupFor3DItems();
     }
 
+    /**
+     * The mounting plate behind the door: the walls dark, the orange plate of each section, and
+     * on it the ducts, the rails and the modules as the renderer draws them, with the selection
+     * framed in the accent colour and whatever is being dragged shown where it would land.
+     */
+    private void drawPlate(GuiGraphics graphics, ControlsCabinetBlockEntity cabinet, int mouseX, int mouseY) {
+        graphics.fill(faceX - 2, faceY - 2, faceX + faceW + 2, faceY + faceH + 2, PLATE_EDGE);
+        graphics.fill(faceX, faceY, faceX + faceW, faceY + faceH, WALL);
+        var plate = DeviceDraw.sprite(PLATE);
+        int tile = Math.max(1, (int) Math.round(16 * scale));
+        for(int s = 0; s < cabinet.sections(); ++s) {
+            var off = sectionOffset(s);
+            int gx1 = (int) Math.round(guiX(PlateLayout.INNER_X2 + off.x)), gx2 = (int) Math.round(guiX(PlateLayout.INNER_X1 + off.x));
+            int gy1 = (int) Math.round(guiY(PlateLayout.INNER_Y2 + off.y)), gy2 = (int) Math.round(guiY(PlateLayout.INNER_Y1 + off.y));
+            graphics.enableScissor(gx1, gy1, gx2, gy2);
+            int ox = (int) Math.round(guiX(16 + off.x)), oy = (int) Math.round(guiY(16 + off.y));
+            for(int gy = oy; gy < gy2; gy += tile)
+                for(int gx = ox; gx < gx2; gx += tile)
+                    graphics.blit(gx, gy, 0, tile, tile, plate);
+            graphics.disableScissor();
+        }
+        drawGrid(graphics);
+        var ms = graphics.pose();
+        var buffer = graphics.bufferSource();
+        int light = LightTexture.FULL_BRIGHT;
+        Lighting.setupForFlatItems();
+        DeviceDraw.beginGui();
+        ms.pushPose();
+        // Depth runs the other way from the face: the plate at 15 sits at the back, the modules' fronts nearest the viewer.
+        ms.translate(faceX + maxX * scale, faceY + maxY * scale, 300 + 15.2 * scale);
+        ms.scale((float) (-16 * scale), (float) (-16 * scale), (float) (-16 * scale));
+        var d = drag;
+        int accent = ACCENT & 0xFFFFFF;
+        for(int i = 0; i < cabinet.ductCount(); ++i) {
+            var duct = cabinet.duct(i);
+            if(d != null && d.moved && d.index == i && (d.kind == DragKind.DUCT || d.kind == DragKind.DUCT_END))
+                duct = draggedDuct(duct, d);
+            ControlsCabinetRenderer.duct(ms, buffer, light, duct[0], duct[1], duct[2], duct[3]);
+            if(i == selDuct) {
+                DeviceDraw.frame(ms, buffer, light, duct[0] - 0.2, duct[1] - 0.2, duct[2] + 0.2, duct[3] + 0.2, ControlsCabinetRenderer.DUCT_Z1 - 0.25, 0.15, accent);
+                handles(ms, buffer, light, duct, across(duct), ControlsCabinetRenderer.DUCT_Z1 - 0.3);
+            }
+        }
+        for(int i = 0; i < cabinet.railCount(); ++i) {
+            var rail = cabinet.rail(i);
+            if(d != null && d.moved && d.index == i && (d.kind == DragKind.RAIL || d.kind == DragKind.RAIL_END))
+                rail = draggedRail(rail, d);
+            ControlsCabinetRenderer.rail(ms, buffer, light, rail[0], rail[1], rail[2]);
+            if(i == selRail) {
+                var rect = new double[] {rail[0], rail[2] - PlateLayout.RAIL_H / 2, rail[1], rail[2] + PlateLayout.RAIL_H / 2};
+                DeviceDraw.frame(ms, buffer, light, rect[0] - 0.2, rect[1] - 0.2, rect[2] + 0.2, rect[3] + 0.2, ControlsCabinetRenderer.RAIL_Z1 - 0.25, 0.15, accent);
+                handles(ms, buffer, light, rect, true, ControlsCabinetRenderer.RAIL_Z1 - 0.3);
+            }
+        }
+        for(int slot = 0; slot < cabinet.slots(); ++slot) {
+            var box = cabinet.moduleBox(slot);
+            if(box == null)
+                continue;
+            if(d != null && d.moved && d.kind == DragKind.MODULE && d.index == slot) {
+                double w = box[2] - box[0], cx = snap(d.x - d.offX), foot = d.y - d.offY;
+                int r = cabinet.railFor(cx, foot + PlateLayout.MODULE_H / 2);
+                if(r >= 0)
+                    foot = cabinet.rail(r)[2] - PlateLayout.RAIL_DROP;
+                box = new double[] {cx - w / 2, foot, cx + w / 2, foot + PlateLayout.MODULE_H};
+            }
+            if(slot == selModule)
+                DeviceDraw.frame(ms, buffer, light, box[0] - 0.25, box[1] - 0.25, box[2] + 0.25, box[3] + 0.25, ControlsCabinetRenderer.MODULE_Z1 - 0.3, 0.2, accent);
+            ControlsCabinetRenderer.module(cabinet, slot, ms, buffer, light, box[0], box[1], box[2], box[3]);
+        }
+        if(d != null && onFace(mouseX, mouseY)) {
+            switch(d.kind) {
+                case NEW_MODULE -> {
+                    if(d.module != null) {
+                        double w = PlateLayout.moduleW(d.module.width()), cx = snap(d.x), foot = d.y - PlateLayout.MODULE_H / 2;
+                        int r = cabinet.railFor(cx, d.y);
+                        if(r >= 0)
+                            foot = cabinet.rail(r)[2] - PlateLayout.RAIL_DROP;
+                        DeviceDraw.box(ms, buffer, light, cx - w / 2, foot, ControlsCabinetRenderer.MODULE_Z1, cx + w / 2, foot + PlateLayout.MODULE_H, ControlsCabinetRenderer.MODULE_Z2, 0xC8CAC6);
+                        DeviceDraw.face(ms, buffer, light, cx - w / 2, foot, cx + w / 2, foot + PlateLayout.MODULE_H, ControlsCabinetRenderer.MODULE_Z1 - 0.01, ControlsCabinetRenderer.face(d.module));
+                    }
+                }
+                case NEW_RAIL -> {
+                    double x1 = Math.min(d.offX, snap(d.x)), x2 = Math.max(d.offX, snap(d.x));
+                    if(x2 > x1)
+                        ControlsCabinetRenderer.rail(ms, buffer, light, x1, x2, d.offY);
+                }
+                case NEW_DUCT -> {
+                    var rect = newDuct(d);
+                    if(rect != null)
+                        ControlsCabinetRenderer.duct(ms, buffer, light, rect[0], rect[1], rect[2], rect[3]);
+                }
+                default -> {}
+            }
+        }
+        ms.popPose();
+        graphics.flush();
+        DeviceDraw.endGui();
+        Lighting.setupFor3DItems();
+    }
+
+    /** The grab handles at a rail's or a duct's ends: small accent blocks the pointer takes hold of to stretch it. */
+    private static void handles(PoseStack ms, MultiBufferSource buffer, int light, double[] rect, boolean along, double z) {
+        int accent = ACCENT & 0xFFFFFF;
+        if(along) {
+            double cy = (rect[1] + rect[3]) / 2;
+            DeviceDraw.box(ms, buffer, light, rect[0] - 0.35, cy - 0.45, z - 0.1, rect[0] + 0.15, cy + 0.45, z, accent);
+            DeviceDraw.box(ms, buffer, light, rect[2] - 0.15, cy - 0.45, z - 0.1, rect[2] + 0.35, cy + 0.45, z, accent);
+        } else {
+            double cx = (rect[0] + rect[2]) / 2;
+            DeviceDraw.box(ms, buffer, light, cx - 0.45, rect[1] - 0.35, z - 0.1, cx + 0.45, rect[1] + 0.15, z, accent);
+            DeviceDraw.box(ms, buffer, light, cx - 0.45, rect[3] - 0.15, z - 0.1, cx + 0.45, rect[3] + 0.35, z, accent);
+        }
+    }
+
     private void drawPalette(GuiGraphics graphics, int mouseX, int mouseY) {
+        boolean face = tab == Tab.FACE;
         graphics.fill(paletteX, paletteY, paletteX + PALETTE_W, paletteY + paletteH, 0xFF2A2A30);
         graphics.renderOutline(paletteX, paletteY, PALETTE_W, paletteH, PANEL_EDGE);
-        graphics.drawString(font, Component.translatable("powergrid.gui.layout.palette"), paletteX + 4, paletteY + 2, DIM);
+        graphics.drawString(font, Component.translatable(face ? "powergrid.gui.layout.palette" : "powergrid.gui.layout.palette_modules"), paletteX + 4, paletteY + 2, DIM);
         if(palette.isEmpty()) {
-            for(var line : font.split(Component.translatable("powergrid.gui.layout.palette_empty"), PALETTE_W - 8)) {
-                graphics.drawString(font, line, paletteX + 4, paletteY + 16, DIM);
+            int y = paletteY + 16;
+            for(var line : font.split(Component.translatable(face ? "powergrid.gui.layout.palette_empty" : "powergrid.gui.layout.palette_modules_empty"), PALETTE_W - 8)) {
+                graphics.drawString(font, line, paletteX + 4, y, DIM);
+                y += 10;
             }
             return;
         }
-        int hover = paletteRowAt(mouseX, mouseY);
+        int hover = paletteRowAt(mouseX, mouseY), rows = visibleRows();
+        boolean scrolls = palette.size() > rows;
+        int textW = PALETTE_W - 46 - (scrolls ? 4 : 0);
         var ms = graphics.pose();
         var buffer = graphics.bufferSource();
-        Lighting.setupForFlatItems();
-        DeviceDraw.beginGui();
-        for(int row = 0; row < palette.size(); ++row) {
-            int y = paletteY + 12 + row * PALETTE_ROW;
-            if(y + PALETTE_ROW > paletteY + paletteH)
-                break;
+        if(face) {
+            Lighting.setupForFlatItems();
+            DeviceDraw.beginGui();
+        }
+        for(int row = paletteScroll; row < Math.min(palette.size(), paletteScroll + rows); ++row) {
+            int y = paletteY + 12 + (row - paletteScroll) * PALETTE_ROW;
             var entry = palette.get(row);
             if(row == hover)
                 graphics.fill(paletteX + 1, y, paletteX + PALETTE_W - 1, y + PALETTE_ROW, 0x40FFFFFF);
-            ms.pushPose();
-            ms.translate(paletteX + 11, y + PALETTE_ROW / 2.0, 300);
-            float s = 4.5f;
-            ms.scale(-16 * s, -16 * s, -16 * s);
-            DeviceDraw.device(ms, buffer, LightTexture.FULL_BRIGHT, entry.getKey(), 0, ControlsCabinetBlockEntity.defaultConfig(entry.getKey()), 0, false, -1, "", ControlsCabinetBlock.CELL_W, 0, 0, 1);
-            ms.popPose();
-            graphics.flush();
-            var name = Component.translatable("item.powergrid_modernized." + entry.getKey().id());
-            var shown = font.plainSubstrByWidth(name.getString(), PALETTE_W - 46);
+            if(entry.device != null) {
+                ms.pushPose();
+                ms.translate(paletteX + 11, y + PALETTE_ROW / 2.0, 300);
+                float s = 4.5f;
+                ms.scale(-16 * s, -16 * s, -16 * s);
+                DeviceDraw.device(ms, buffer, LightTexture.FULL_BRIGHT, entry.device, 0, ControlsCabinetBlockEntity.defaultConfig(entry.device), 0, false, -1, "", ControlsCabinetBlock.CELL_W, 0, 0, 1);
+                ms.popPose();
+                graphics.flush();
+            } else if(entry.module != null) {
+                graphics.renderItem(ModItems.CONTROL_MODULES.get(entry.module).asStack(), paletteX + 3, y + 2);
+            }
+            var shown = font.plainSubstrByWidth(paletteName(entry).getString(), textW);
             graphics.drawString(font, shown, paletteX + 22, y + 6, TEXT);
-            var n = "x" + entry.getValue();
-            graphics.drawString(font, n, paletteX + PALETTE_W - 4 - font.width(n), y + 6, DIM);
+            var n = "x" + entry.count;
+            graphics.drawString(font, n, paletteX + PALETTE_W - 4 - (scrolls ? 4 : 0) - font.width(n), y + 6, DIM);
         }
-        DeviceDraw.endGui();
-        Lighting.setupFor3DItems();
+        if(face) {
+            DeviceDraw.endGui();
+            Lighting.setupFor3DItems();
+        }
+        if(scrolls) {
+            // A scrollbar down the right edge: the thumb as long a part of the track as the rows shown are of the list.
+            int trackY = paletteY + 12, trackH = paletteH - 14, barX = paletteX + PALETTE_W - 4;
+            graphics.fill(barX, trackY, barX + 2, trackY + trackH, 0xFF18181C);
+            int thumbH = Math.max(6, trackH * rows / palette.size());
+            int thumbY = trackY + (trackH - thumbH) * paletteScroll / Math.max(1, palette.size() - rows);
+            graphics.fill(barX, thumbY, barX + 2, thumbY + thumbH, DIM);
+        }
     }
 
     private Component status(ControlsCabinetBlockEntity cabinet, int mouseX, int mouseY) {
@@ -897,10 +1468,40 @@ public class ControlsLayoutScreen extends Screen {
             return notice;
         if(editing)
             return Component.translatable("powergrid.gui.layout.hint_text");
-        if(drag != null)
-            return Component.translatable(drag.kind == DragKind.DEVICE ? "powergrid.gui.layout.hint_drag_device" : drag.kind == DragKind.LINE ? "powergrid.gui.layout.hint_drag_line" : "powergrid.gui.layout.hint_drag");
+        if(drag != null) {
+            return Component.translatable(switch(drag.kind) {
+                case DEVICE -> "powergrid.gui.layout.hint_drag_device";
+                case LINE -> "powergrid.gui.layout.hint_drag_line";
+                case MODULE, NEW_MODULE -> "powergrid.gui.layout.hint_drag_module";
+                case RAIL, RAIL_END, NEW_RAIL -> "powergrid.gui.layout.hint_drag_rail";
+                case DUCT, DUCT_END, NEW_DUCT -> "powergrid.gui.layout.hint_drag_duct";
+                default -> "powergrid.gui.layout.hint_drag";
+            });
+        }
         if(onFace(mouseX, mouseY)) {
             double x = faceXAt(mouseX), y = faceYAt(mouseY);
+            if(tab == Tab.PLATE) {
+                int slot = cabinet.moduleAt(x, y);
+                if(slot >= 0 && cabinet.module(slot) != null)
+                    return Component.translatable("powergrid.gui.layout.over_module", slot + 1, moduleName(cabinet.module(slot)),
+                            String.format("%.1f", cabinet.moduleX(slot)), String.format("%.1f", cabinet.moduleY(slot) + PlateLayout.RAIL_DROP));
+                int r = cabinet.railAt(x, y);
+                if(r >= 0) {
+                    var rail = cabinet.rail(r);
+                    return Component.translatable("powergrid.gui.layout.over_rail", String.format("%.1f", rail[0]), String.format("%.1f", rail[1]), String.format("%.1f", rail[2]));
+                }
+                int d = cabinet.ductAt(x, y);
+                if(d >= 0) {
+                    var duct = cabinet.duct(d);
+                    return Component.translatable("powergrid.gui.layout.over_duct", String.format("%.1f", duct[0]), String.format("%.1f", duct[1]), String.format("%.1f", duct[2]), String.format("%.1f", duct[3]));
+                }
+                var key = switch(tool) {
+                    case RAIL -> "powergrid.gui.layout.hint_tool_rail";
+                    case DUCT -> "powergrid.gui.layout.hint_tool_duct";
+                    default -> "powergrid.gui.layout.hint_tool_plate_select";
+                };
+                return Component.translatable(key, String.format("%.1f", snap(x)), String.format("%.1f", snap(y)));
+            }
             int cell = deviceAt(cabinet, x, y);
             if(cell >= 0 && cabinet.device(cell) != null)
                 return Component.translatable("powergrid.gui.layout.over_device", "D" + (cell + 1), Component.translatable("item.powergrid_modernized." + cabinet.device(cell).id()),
@@ -913,7 +1514,7 @@ public class ControlsLayoutScreen extends Screen {
                 return Component.translatable("powergrid.gui.layout.over_line");
             return Component.translatable("powergrid.gui.layout.hint_tool_" + tool.name().toLowerCase(), String.format("%.1f", snap(x)), String.format("%.1f", snap(y)));
         }
-        return Component.translatable("powergrid.gui.layout.hint");
+        return Component.translatable(tab == Tab.PLATE ? "powergrid.gui.layout.hint_plate" : "powergrid.gui.layout.hint");
     }
 
     @Override

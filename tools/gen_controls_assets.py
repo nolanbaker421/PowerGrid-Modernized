@@ -25,8 +25,8 @@ DEVICES = ["estop_button", "toggle_button", "momentary_button", "selector_switch
 
 
 # The console's finish: cream painted steel with a black trim stripe, an orange mounting plate
-# behind grey rails and slotted ducts. ControlsCabinetRenderer and ControlsLayoutScreen draw the
-# door and the editor in the same colours.
+# behind the rails and ducts the renderer draws from each cabinet's own layout. ControlsCabinetRenderer
+# and ControlsLayoutScreen draw the door and the editor in the same colours.
 PAINT = (0xcb, 0xc7, 0xb4)
 STRIPE = (0x22, 0x22, 0x24)
 HANDLE = (0x3a, 0x3a, 0x3c)
@@ -209,17 +209,6 @@ def textures():
         for x in range(2, 16, 4):
             fill(plate, x, y, x + 1, y + 1, shade(PLATE, 0.62))
     write_png(os.path.join(tex, "cabinet_plate.png"), plate)
-    # A wiring duct's lid, slotted across its run, and a DIN rail with its slots along it. Both are
-    # the same down every row: the model shows them a pixel or so tall, at whatever row that lands on.
-    duct = canvas(16, 16, DUCT + (255,))
-    for x in range(1, 16, 3):
-        fill(duct, x, 0, x + 1, 16, shade(DUCT, 0.55))
-    write_png(os.path.join(tex, "cabinet_duct.png"), duct)
-    rail = canvas(16, 16, RAIL + (255,))
-    for x in range(1, 16, 4):
-        fill(rail, x, 0, x + 2, 16, shade(RAIL, 0.45))
-        fill(rail, x + 2, 0, x + 3, 16, shade(RAIL, 1.08))
-    write_png(os.path.join(tex, "cabinet_rail.png"), rail)
 
 
 WALL = 0.6
@@ -234,26 +223,16 @@ def enclosure(x1, y1, z1, x2, y2, z2):
             element(x1, y2 - WALL, z1, x2, y2, z2, "#side", cull_south=True)]
 
 
-# Mirrors ControlsCabinetBlock: the rails' x run and the two rail heights; the renderer's modules stand on them.
-RAIL_X1, RAIL_X2 = 2.5, 13.5
-RAIL_YS = (9.5, 3.5)
-
-
 def interior(x1, y1, x2, y2):
     """What a cabinet shows with the door open, inside the walls between x1..x2 and y1..y2: the orange
-    mounting plate on the back wall, a DIN rail at each rail height, and a slotted wiring duct under
-    each row of modules. The renderer draws the modules themselves, 12.4..14.6 deep, on the rails."""
-    elements = [element(x1, y1, 14.8, x2, y2, 15, "#plate")]
-    for rail_y in RAIL_YS:
-        elements.append(element(max(x1, RAIL_X1), rail_y + 1.4, 14.6, min(x2, RAIL_X2), rail_y + 2.4, 15, "#rail"))
-    for duct_y in (8.2, 1.8):
-        elements.append(element(x1, duct_y, 13.2, x2, duct_y + 1.3, 14.8, "#duct"))
-    return elements
+    mounting plate on the back wall. The renderer draws the DIN rails, the wiring ducts and the
+    modules on it from each cabinet's own layout."""
+    return [element(x1, y1, 14.8, x2, y2, 15, "#plate")]
 
 
 def model():
     tex = {"front": "%s:block/%s_front" % (MOD, NAME), "side": "%s:block/%s_side" % (MOD, NAME),
-           "plate": "%s:block/cabinet_plate" % MOD, "rail": "%s:block/cabinet_rail" % MOD, "duct": "%s:block/cabinet_duct" % MOD,
+           "plate": "%s:block/cabinet_plate" % MOD,
            "terminal": "%s:block/panel_terminal" % MOD, "knockout": "%s:block/knockout_one" % MOD, "jack": "%s:block/jack_pin" % MOD, "particle": "%s:block/%s_side" % (MOD, NAME)}
     # The item shows the closed cabinet; the block is the open enclosure, the renderer draws its door.
     closed = [element(*BODY, "#side", cull_south=True)]
@@ -285,7 +264,7 @@ def extension_assets():
     """The extension block: the enclosure with a door of six cells, knockouts along the bottom and sides only."""
     name = "controls_extension"
     tex = {"front": "%s:block/%s_front" % (MOD, NAME), "side": "%s:block/%s_side" % (MOD, NAME),
-           "plate": "%s:block/cabinet_plate" % MOD, "rail": "%s:block/cabinet_rail" % MOD, "duct": "%s:block/cabinet_duct" % MOD,
+           "plate": "%s:block/cabinet_plate" % MOD,
            "terminal": "%s:block/panel_terminal" % MOD, "knockout": "%s:block/knockout_one" % MOD, "particle": "%s:block/%s_side" % (MOD, NAME)}
     # The body reaches a pixel into the head block above, closing the seam and covering the head's bottom knockouts.
     x1, y1, z1, x2, y2, z2 = BODY

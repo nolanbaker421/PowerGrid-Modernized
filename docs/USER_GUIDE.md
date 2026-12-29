@@ -2183,14 +2183,14 @@ several remotes may be paired to the same base.
 
 ## 20. Controls Cabinet
 
-A wall cabinet with two DIN rails inside and a door that takes devices anywhere on it, for the operator side of
-a machine: cream painted steel with a black trim stripe, an orange mounting plate behind the rails and a wiring
-duct under each row, with the wires of every splice you make showing from the terminals into the ducts. It mounts on a wall like the CT cabinet, has twelve conduit knockouts (four top, four
+A wall cabinet with DIN rails and wiring ducts inside, laid out as you like, and a door that takes devices anywhere on it, for the operator side of
+a machine: cream painted steel with a black trim stripe, an orange mounting plate carrying the rails and the
+ducts, with the wires of every splice you make showing from the terminals into the ducts. It mounts on a wall like the CT cabinet, has twelve conduit knockouts (four top, four
 bottom, two each side) and one Cat6 jack on the left side, as you face the door, that puts the whole cabinet on the
 computer network as `powergrid_controls`. The door is an item, a **Controls Cabinet Door**, hung
 on the front like a breaker panel's cover: until it is hung, and whenever it is swung open
-(sneak-right-click with an empty hand), the two rails and the modules on them are in view, a
-module goes onto the slot you click, and wire cutters take off the module under them. The door's
+(sneak-right-click with an empty hand), the rails and the modules on them are in view, a
+module clips onto the rail where you click, and wire cutters take off the module under them. The door's
 devices swing out with it and cannot be worked until it is shut. Wire cutters while sneaking take
 the door off again once its cells are empty.
 
@@ -2198,16 +2198,16 @@ the door off again once its cells are empty.
 
 1. Put the cabinet on a wall. Bring a run of conduit from a breaker panel to one of its
    knockouts and pull a hot and a neutral through.
-2. Right-click the cabinet with a **24 V Power Supply** module. With the rails in view it goes on
-   the slot you click; through a shut door it takes the first free slot. Open the cabinet
+2. Right-click the cabinet with a **24 V Power Supply** module. With the rails in view it clips
+   onto the rail where you click; through a shut door it takes the first clear place on the rails. Open the cabinet
    (empty hand on the front) and splice the hot to the supply's **L** and the neutral to its
    **N**, the two pins on top of it; its **+** and **-** underneath are the DC bus it makes, 12,
    24 or 48 V as set in its settings. Goggles on the cabinet should now say the bus is powered;
    if they say it is not, the breaker is off or the splices are wrong. The I/O modules run on
    that bus; nothing below works until this reads powered.
 3. Right-click the cabinet with an **8-Channel Input** module and then an **8-Channel Output**
-   module: slot 2 and slot 3 of the upper rail (slots run 1 to 4 along the upper rail and 5 to 8
-   along the lower, viewer's left first).
+   module: slot 2 and slot 3 (a module takes the lowest free slot number whatever rail it stands
+   on; the cabinet view lists them).
 4. Hang a **Controls Cabinet Door** on the front and right-click a door cell with a **Momentary
    Button**, and another cell with a **Pilot Light**. Open the cabinet (empty hand on the front,
    off a device): it is drawn as it is built, the rails of modules with their terminals above and
@@ -2241,7 +2241,7 @@ the door off again once its cells are empty.
   network, or the cabinet's PLC port was used by mistake (that port is for computers watching
   the PLC, and sees nothing behind it).
 
-- **The rails** take eight modules a section, four on each, fitted by right-clicking the cabinet with one: a **24 V Power
+- **The rails** take eight modules a section between them, fitted by right-clicking the cabinet with one, or dragged on from the layout screen's Plate tab: a **24 V Power
   Supply** (the bus is live while it sees at least 50 V between the cabinet's Line and Neutral
   terminals; without one nothing works), **8-Channel Input** modules, **8-Channel Output**
   modules and **2-Channel Relay** modules. Each relay contact is a pair of terminals in the splice
@@ -2249,7 +2249,7 @@ the door off again once its cells are empty.
   through one. Modules come off with the Remove buttons in the cabinet's screen, or with wire
   cutters while sneaking.
 - **The door** takes up to 64 devices a console, fitted by right-clicking where one should go: **E-Stop** (press to
-  latch, press again to twist out; it stays pressed with the power off), **Toggle Button**,
+  latch, press again to twist out; it stays pressed with the power off), **Toggle Button** (a push button that stays in until it is pressed again),
   **Momentary Button** (half a second), **Up Button** and **Down Button** (momentary, with an arrow
   on the cap), **Selector Switch** (three positions, left, centre, right), **Pilot Light** (five
   colours), **Buzzer** (a horn on an output, sounding while it is on), **Number Display** (four
@@ -2263,7 +2263,7 @@ the door off again once its cells are empty.
   an output; a wrench picks one of four tones) and a **Panel Clock** (the world's time, nothing to
   wire). Devices come out with Remove or with cutters on the cell. Every
   device can carry a **label**, typed in the cabinet screen and drawn under it on the door, and a
-  **colour** from the pilot light's five, which colours a button's cap or a toggle's rocker. A
+  **colour** from the pilot light's five, which colours a button's cap. A
   button can be **backlit**: pick an output channel on its second row and its cap glows while that
   output is on, dims while it is off, so a start button can show the machine running.
 - **Laying out the door.** A device goes in wherever you click on the door, not into a fixed
@@ -2286,7 +2286,7 @@ the door off again once its cells are empty.
   **Line** draws a mimic line by press and drag in the toolbar colour; right-click a line to rub
   it out. **Text** letters the face: click where the words go, type them, pick a colour and a
   size (small, normal, large), OK; right-click a text to change it. **Snap** holds positions to
-  whole or half pixels. The **palette** on the right lists the device items in your inventory:
+  whole or half pixels. The **palette** on the right lists the device items in your inventory (the wheel scrolls it):
   drag one onto the face and it is fitted there, one item used per drop, with the lowest free
   `D` number, wiring and labels as if you had clicked it on. Taking a device off and undoing that
   refits it fresh, so its wiring and label are lost; everything else undoes exactly. A second row
@@ -2300,6 +2300,23 @@ the door off again once its cells are empty.
   console already has (the same `D` number first) or is fitted from your inventory, and one you
   have none of is left out, as the message after the paste says. A paste is not undone step by
   step; copy the console first if you may want it back.
+- **The Plate tab.** The layout screen's second tab, on a cabinet (a desk or a panel has no plate
+  to see), is the mounting plate behind the door drawn to scale: the orange plate of each
+  section with its DIN rails, wiring ducts and modules as the open cabinet shows them. Every
+  cabinet starts with the two rails and two ducts it always had. **Rail** lays a DIN rail by
+  press and drag sideways; **Duct** lays a wiring duct by press and drag, across or up and down,
+  a duct's width wide. **Select** drags a rail or a duct where it goes (a rail carries its
+  modules with it) and, once one is selected, drags either end to stretch or shorten it; Delete
+  takes it off, a rail only once it is empty; the arrow keys nudge. The **palette** lists the
+  module items in your inventory: drag one onto a rail and it clips on there, one item used, in
+  the lowest free slot number; drag a fitted module along its rail or onto another, or well off
+  the plate to take it back into your inventory (its settings are lost, as with cutters).
+  Nothing may overlap, leave the plate or cross a section's wall, and a module must stand on a
+  rail; the cabinet says why when it refuses. The wiring tails leave each module for the nearest
+  duct above or below it, so the ducts you lay are the ones the wires drop into. A module
+  clicked onto the open cabinet clips onto the rail under the click; through a shut door it takes
+  the first clear place, rails from the top down. An extension added later brings the default
+  rails and ducts for its section; one taken away takes its rails, ducts and modules with it.
 - **Working the devices.** Buttons click. The dial, slider, knob, selector and rotary switch are
   **held and dragged**: hold the use key on one and move the crosshair across the door (up and
   down for the slider) and it follows, half a block of travel for the whole range; let go and it

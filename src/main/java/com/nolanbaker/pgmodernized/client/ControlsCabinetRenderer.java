@@ -75,58 +75,95 @@ public class ControlsCabinetRenderer extends SafeBlockEntityRenderer<ControlsCab
     }
 
     private static final int MODULE = 0xC8CAC6, TERMINAL = 0x44464A, OVERLOAD = 0x5A5E64, RESET = 0x3060E0, LIGHT_ON = 0x40E060, LIGHT_OFF = 0x303236, LIGHT_FAULT = 0xE04040;
-    private static final double MODULE_Z1 = 12.4, MODULE_Z2 = 14.6, MODULE_W = ControlsCabinetBlock.RAIL_PITCH - 0.4;
+    public static final double MODULE_Z1 = 12.4, MODULE_Z2 = 14.6;
+    /** The plate furniture's colours: the rail's grey and its slots, the duct's grey and its slots. */
+    private static final int RAIL = 0xA8AAAE, RAIL_CROWN = 0xC4C6CA, RAIL_SLOT = 0x5A5C60, DUCT = 0x8E9298, DUCT_SLOT = 0x4A4E54;
+    /** How far the rail and the ducts stand off the plate, which sits at 14.8. */
+    public static final double RAIL_Z1 = 14.55, RAIL_Z2 = 14.8, DUCT_Z1 = 13.2, DUCT_Z2 = 14.78;
 
     /** Each module's printed face, a texture of its own under {@code textures/block/module_face}. */
     private static final java.util.EnumMap<ControlModule, ResourceLocation> FACES = new java.util.EnumMap<>(ControlModule.class);
 
-    private static ResourceLocation face(ControlModule module) {
+    public static ResourceLocation face(ControlModule module) {
         return FACES.computeIfAbsent(module, m -> ResourceLocation.fromNamespaceAndPath(com.nolanbaker.pgmodernized.PowerGridModernized.MOD_ID, "textures/block/module_face/" + m.id() + ".png"));
     }
 
     /**
-     * The modules on the rails, a section at a time, a block lower per extension: a light grey
-     * body wearing its printed face, with a row of terminal screws standing off its top and
-     * bottom, a status light in the face's window, and under a contactor its overload relay when
-     * one is fitted.
+     * What stands on the mounting plate: the wiring ducts, the DIN rails, and on the rails the
+     * modules where the cabinet's layout puts them, then the wiring of the splices dropping into
+     * the ducts.
      */
     private static void interior(ControlsCabinetBlockEntity be, PoseStack ms, MultiBufferSource buffer, int light) {
-        for(int section = 0; section < be.sections(); ++section) {
-            double dy = -16 * section;
-            for(int local = 0; local < ControlsCabinetBlock.RAIL; ++local) {
-                int slot = section * ControlsCabinetBlock.RAIL + local;
-                var module = be.module(slot);
-                if(module == null)
-                    continue;
-                double x1 = ControlsCabinetBlock.slotX(slot + module.width() - 1) + 0.2, x2 = ControlsCabinetBlock.slotX(slot) + ControlsCabinetBlock.RAIL_PITCH - 0.2;
-                double y1 = ControlsCabinetBlock.slotY(slot) + dy, y2 = y1 + ControlsCabinetBlock.MODULE_H;
-                DeviceDraw.box(ms, buffer, light, x1, y1, MODULE_Z1, x2, y2, MODULE_Z2, MODULE);
-                DeviceDraw.face(ms, buffer, light, x1, y1, x2, y2, MODULE_Z1 - 0.01, face(module));
-                terminals(ms, buffer, light, x1, x2, y2 - 0.75, y2 - 0.25, SpliceScreen.railTerminals(be, slot, true).size());
-                terminals(ms, buffer, light, x1, x2, y1 + 0.25, y1 + 0.75, SpliceScreen.railTerminals(be, slot, false).size());
-                if(module == ControlModule.CONTACTOR && be.overloadFitted(slot)) {
-                    // The overload relay clipped under the contactor: a darker block with its blue reset button and amps dial.
-                    DeviceDraw.box(ms, buffer, light, x1 + 0.2, y1 + 0.85, MODULE_Z1 - 0.3, x2 - 0.2, y1 + 1.55, MODULE_Z1 - 0.01, OVERLOAD);
-                    DeviceDraw.box(ms, buffer, light, x1 + 0.4, y1 + 1.0, MODULE_Z1 - 0.42, x1 + 0.8, y1 + 1.4, MODULE_Z1 - 0.3, RESET);
-                    DeviceDraw.box(ms, buffer, light, x2 - 0.9, y1 + 1.0, MODULE_Z1 - 0.36, x2 - 0.4, y1 + 1.4, MODULE_Z1 - 0.3, 0xF0EDE4);
-                }
-                if(module.isRelayDevice()) {
-                    boolean fault = (module == ControlModule.CONTACTOR && be.overloadFitted(slot) && be.overload(slot).tripped)
-                            || (module == ControlModule.VOLTAGE_MONITOR && be.monitor(slot).fault != 0);
-                    DeviceDraw.box(ms, buffer, fault || be.closed(slot) ? LightTexture.FULL_BRIGHT : light, x1 + 0.6, y1 + 1.6, MODULE_Z1 - 0.12, x1 + 1.3, y1 + 2.3, MODULE_Z1 - 0.02,
-                            fault ? LIGHT_FAULT : be.closed(slot) ? LIGHT_ON : LIGHT_OFF);
-                } else if(module == ControlModule.PROTECTIVE_RELAY) {
-                    var p = be.protection(slot);
-                    boolean lit = be.isPowered();
-                    DeviceDraw.box(ms, buffer, lit ? LightTexture.FULL_BRIGHT : light, x1 + 0.6, y1 + 1.6, MODULE_Z1 - 0.12, x1 + 1.3, y1 + 2.3, MODULE_Z1 - 0.02,
-                            !lit ? LIGHT_OFF : p.tripped ? LIGHT_FAULT : p.picked ? 0xF0B020 : LIGHT_ON);
-                } else if(module == ControlModule.POWER_SUPPLY || module == ControlModule.PLC || module.commandsDrive()) {
-                    boolean on = module.commandsDrive() ? be.vfdRunning(slot) : be.isPowered();
-                    DeviceDraw.box(ms, buffer, on ? LightTexture.FULL_BRIGHT : light, x1 + 0.6, y1 + 1.6, MODULE_Z1 - 0.12, x1 + 1.3, y1 + 2.3, MODULE_Z1 - 0.02, on ? LIGHT_ON : LIGHT_OFF);
-                }
-            }
+        for(int i = 0; i < be.ductCount(); ++i) {
+            var d = be.duct(i);
+            duct(ms, buffer, light, d[0], d[1], d[2], d[3]);
+        }
+        for(int i = 0; i < be.railCount(); ++i) {
+            var r = be.rail(i);
+            rail(ms, buffer, light, r[0], r[1], r[2]);
+        }
+        for(int slot = 0; slot < be.slots(); ++slot) {
+            var box = be.moduleBox(slot);
+            if(box != null)
+                module(be, slot, ms, buffer, light, box[0], box[1], box[2], box[3]);
         }
         CabinetWiring.draw(ms, buffer, light, CabinetWiring.of(be).interior);
+    }
+
+    /** A DIN rail from {@code x1} to {@code x2} on the centre line {@code y}: a grey hat section against the plate, its raised crown slotted along its length. */
+    public static void rail(PoseStack ms, MultiBufferSource buffer, int light, double x1, double x2, double y) {
+        DeviceDraw.box(ms, buffer, light, x1, y - 0.5, RAIL_Z1, x2, y + 0.5, RAIL_Z2, RAIL);
+        DeviceDraw.box(ms, buffer, light, x1, y - 0.18, RAIL_Z1 - 0.06, x2, y + 0.18, RAIL_Z1, RAIL_CROWN);
+        for(double x = x1 + 0.5; x + 0.3 < x2 - 0.2; x += 1.0)
+            DeviceDraw.box(ms, buffer, light, x, y - 0.3, RAIL_Z1 - 0.07, x + 0.3, y + 0.3, RAIL_Z1 - 0.06, RAIL_SLOT);
+    }
+
+    /** A wiring duct over {x1, y1, x2, y2}: a grey trough standing off the plate, its lid slotted across the way it runs. */
+    public static void duct(PoseStack ms, MultiBufferSource buffer, int light, double x1, double y1, double x2, double y2) {
+        DeviceDraw.box(ms, buffer, light, x1, y1, DUCT_Z1, x2, y2, DUCT_Z2, DUCT);
+        if(x2 - x1 >= y2 - y1) {
+            for(double x = x1 + 0.45; x + 0.3 < x2 - 0.25; x += 0.75)
+                DeviceDraw.box(ms, buffer, light, x, y1 + 0.2, DUCT_Z1 - 0.04, x + 0.3, y2 - 0.2, DUCT_Z1, DUCT_SLOT);
+        } else {
+            for(double y = y1 + 0.45; y + 0.3 < y2 - 0.25; y += 0.75)
+                DeviceDraw.box(ms, buffer, light, x1 + 0.2, y, DUCT_Z1 - 0.04, x2 - 0.2, y + 0.3, DUCT_Z1, DUCT_SLOT);
+        }
+    }
+
+    /**
+     * The module in {@code slot} with its body over {x1, y1, x2, y2}: a light grey body wearing
+     * its printed face, with a row of terminal screws standing off its top and bottom (one per
+     * real terminal), a status light in the face's window, and under a contactor its overload
+     * relay when one is fitted.
+     */
+    public static void module(ControlsCabinetBlockEntity be, int slot, PoseStack ms, MultiBufferSource buffer, int light, double x1, double y1, double x2, double y2) {
+        var module = be.module(slot);
+        if(module == null)
+            return;
+        DeviceDraw.box(ms, buffer, light, x1, y1, MODULE_Z1, x2, y2, MODULE_Z2, MODULE);
+        DeviceDraw.face(ms, buffer, light, x1, y1, x2, y2, MODULE_Z1 - 0.01, face(module));
+        terminals(ms, buffer, light, x1, x2, y2 - 0.75, y2 - 0.25, SpliceScreen.railTerminals(be, slot, true).size());
+        terminals(ms, buffer, light, x1, x2, y1 + 0.25, y1 + 0.75, SpliceScreen.railTerminals(be, slot, false).size());
+        if(module == ControlModule.CONTACTOR && be.overloadFitted(slot)) {
+            // The overload relay clipped under the contactor: a darker block with its blue reset button and amps dial.
+            DeviceDraw.box(ms, buffer, light, x1 + 0.2, y1 + 0.85, MODULE_Z1 - 0.3, x2 - 0.2, y1 + 1.55, MODULE_Z1 - 0.01, OVERLOAD);
+            DeviceDraw.box(ms, buffer, light, x1 + 0.4, y1 + 1.0, MODULE_Z1 - 0.42, x1 + 0.8, y1 + 1.4, MODULE_Z1 - 0.3, RESET);
+            DeviceDraw.box(ms, buffer, light, x2 - 0.9, y1 + 1.0, MODULE_Z1 - 0.36, x2 - 0.4, y1 + 1.4, MODULE_Z1 - 0.3, 0xF0EDE4);
+        }
+        if(module.isRelayDevice()) {
+            boolean fault = (module == ControlModule.CONTACTOR && be.overloadFitted(slot) && be.overload(slot).tripped)
+                    || (module == ControlModule.VOLTAGE_MONITOR && be.monitor(slot).fault != 0);
+            DeviceDraw.box(ms, buffer, fault || be.closed(slot) ? LightTexture.FULL_BRIGHT : light, x1 + 0.6, y1 + 1.6, MODULE_Z1 - 0.12, x1 + 1.3, y1 + 2.3, MODULE_Z1 - 0.02,
+                    fault ? LIGHT_FAULT : be.closed(slot) ? LIGHT_ON : LIGHT_OFF);
+        } else if(module == ControlModule.PROTECTIVE_RELAY) {
+            var p = be.protection(slot);
+            boolean lit = be.isPowered();
+            DeviceDraw.box(ms, buffer, lit ? LightTexture.FULL_BRIGHT : light, x1 + 0.6, y1 + 1.6, MODULE_Z1 - 0.12, x1 + 1.3, y1 + 2.3, MODULE_Z1 - 0.02,
+                    !lit ? LIGHT_OFF : p.tripped ? LIGHT_FAULT : p.picked ? 0xF0B020 : LIGHT_ON);
+        } else if(module == ControlModule.POWER_SUPPLY || module == ControlModule.PLC || module.commandsDrive()) {
+            boolean on = module.commandsDrive() ? be.vfdRunning(slot) : be.isPowered();
+            DeviceDraw.box(ms, buffer, on ? LightTexture.FULL_BRIGHT : light, x1 + 0.6, y1 + 1.6, MODULE_Z1 - 0.12, x1 + 1.3, y1 + 2.3, MODULE_Z1 - 0.02, on ? LIGHT_ON : LIGHT_OFF);
+        }
     }
 
     /** A row of {@code n} terminal screws across a module's face between y1 and y2, one per real terminal: a dark square standing just proud, its slot lighter. */

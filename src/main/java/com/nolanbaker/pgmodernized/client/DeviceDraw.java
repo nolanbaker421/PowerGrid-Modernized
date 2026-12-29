@@ -82,17 +82,10 @@ public final class DeviceDraw {
                 prism(ms, buffer, light, x, y, head - 0.15, head, 0.78, 0xE03030);
             }
             case TOGGLE -> {
+                // A push button that stays in: a wider grey collar round the momentary's bezel marks it as latching, and its cap sits down while on.
                 boolean on = stateValue != 0;
-                prism(ms, buffer, light, x, y, door - 0.3, door, 1.2, BEZEL);
-                int nut = on || backlit == 1 ? capColor : CHROME;
-                prism(ms, buffer, on || backlit == 1 ? capLight : light, x, y, door - 0.45, door - 0.3, 0.85, nut);
-                // The bat lever stands out of the face, tipped up when on.
-                ms.pushPose();
-                ms.translate(x / 16, y / 16, (door - 0.45) / 16);
-                ms.mulPose(Axis.XP.rotationDegrees(on ? 30 : -30));
-                box(ms, buffer, light, -0.17, -0.17, -1.0, 0.17, 0.17, 0, CHROME_DARK);
-                box(ms, buffer, light, -0.24, -0.24, -1.15, 0.24, 0.24, -0.95, CHROME);
-                ms.popPose();
+                prism(ms, buffer, light, x, y, door - 0.12, door, 1.45, BEZEL_GREY);
+                pushButton(ms, buffer, light, capLight, x, y, door, on, capColor);
             }
             case MOMENTARY -> pushButton(ms, buffer, light, capLight, x, y, door, stateValue != 0, capColor);
             case UP, DOWN -> {

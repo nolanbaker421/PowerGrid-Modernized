@@ -134,6 +134,10 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
     private AcReadings.Filter[] aiReading;
 
     private final ControlModule[] rail = new ControlModule[MAX_RAIL];
+    /** The mounting plate: DIN rails {x1, x2, y} and wiring ducts {x1, y1, x2, y2}, in eighths of a 16th of the north frame (see {@link PlateLayout}). */
+    private final List<int[]> plateRails = new ArrayList<>(), plateDucts = new ArrayList<>();
+    /** Where each slot's module stands: the centre of its body along x and its foot, eighths; meaningful while the slot holds a module. */
+    private final int[] slotX = new int[MAX_RAIL], slotY = new int[MAX_RAIL];
     private final PanelDevice[] panel = new PanelDevice[MAX_CELLS];
     private final int[] wire = new int[MAX_CELLS];
     private final int[] color = new int[MAX_CELLS];
@@ -305,6 +309,8 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         Arrays.fill(size, DEFAULT_SIZE);
         sections = ControlsCabinetBlock.sectionsOf(state);
         cover = fixedPanel(state);
+        for(int s = 0; s < sections; ++s)
+            defaultPlate(s);
         Arrays.fill(wire, -1);
         Arrays.fill(vfdMin, 5);
         Arrays.fill(vfdMax, 30);
@@ -365,9 +371,15 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
             return;
         sections = now;
         if(level != null && !level.isClientSide) {
-            for(int slot = MAX_RAIL - 1; slot >= slots(); --slot)
-                if(rail[slot] != null)
+            // Modules past the new count of slots, or standing on a section that is gone, come off; so do that section's rails and ducts.
+            for(int slot = MAX_RAIL - 1; slot >= 0; --slot)
+                if(rail[slot] != null && (slot >= slots() || sectionOfRect(moduleBox(slot)) < 0))
                     removeModule(slot, null);
+            plateRails.removeIf(r -> sectionOfRect(PlateLayout.railRect(r)) < 0);
+            plateDucts.removeIf(d -> sectionOfRect(PlateLayout.ductRect(d)) < 0);
+            for(int s = 0; s < sections; ++s)
+                if(plateEmpty(s))
+                    defaultPlate(s);
             // Whatever sat on a section that is gone comes off: a device or text now outside the face.
             for(int cell = MAX_CELLS - 1; cell >= 0; --cell)
                 if(panel[cell] != null && (clampX(cellX(cell)) != cellX(cell) || clampY(cellY(cell)) != cellY(cell)))
@@ -3452,6 +3464,379 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         }
     }
 
+    // ---- the mounting plate: rails, ducts and where the modules stand ----
+
+    public int railCount() {
+        return plateRails.size();
+    }
+
+    /** Rail {@code i}: its two ends and its centre line, {x1, x2, y} in 16ths. */
+    public double[] rail(int i) {
+        var r = plateRails.get(i);
+        return new double[] {r[0] / (double) PlateLayout.E, r[1] / (double) PlateLayout.E, r[2] / (double) PlateLayout.E};
+    }
+
+    public int ductCount() {
+        return plateDucts.size();
+    }
+
+    /** Duct {@code i}: {x1, y1, x2, y2} in 16ths. */
+    public double[] duct(int i) {
+        return PlateLayout.ductRect(plateDucts.get(i));
+    }
+
+    /** The centre of a module's body along x, 16ths. */
+    public double moduleX(int slot) {
+        return slotX[slot] / (double) PlateLayout.E;
+    }
+
+    /** The foot of a module's body, 16ths. */
+    public double moduleY(int slot) {
+        return slotY[slot] / (double) PlateLayout.E;
+    }
+
+    /** A module's body {x1, y1, x2, y2} in 16ths, or null for an empty slot (a drive's tail included). */
+    public double[] moduleBox(int slot) {
+        var module = module(slot);
+        return module == null ? null : PlateLayout.moduleRect(slotX[slot], slotY[slot], module.width());
+    }
+
+    /** The slot whose module stands under a point on the plate, or -1. */
+    public int moduleAt(double x, double y) {
+        for(int slot = 0; slot < slots(); ++slot) {
+            var box = moduleBox(slot);
+            if(box != null && PlateLayout.contains(box, x, y))
+                return slot;
+        }
+        return -1;
+    }
+
+    /** The rail under a point, or -1. */
+    public int railAt(double x, double y) {
+        for(int i = 0; i < plateRails.size(); ++i)
+            if(PlateLayout.contains(PlateLayout.railRect(plateRails.get(i)), x, y))
+                return i;
+        return -1;
+    }
+
+    /** The duct under a point, or -1. */
+    public int ductAt(double x, double y) {
+        for(int i = 0; i < plateDucts.size(); ++i)
+            if(PlateLayout.contains(PlateLayout.ductRect(plateDucts.get(i)), x, y))
+                return i;
+        return -1;
+    }
+
+    /** The rail a module dropped at a point would clip onto: the point over its span and within the band a module on it fills, the nearest of those, or -1. */
+    public int railFor(double x, double y) {
+        int best = -1;
+        double bestD = Double.MAX_VALUE;
+        for(int i = 0; i < plateRails.size(); ++i) {
+            var r = rail(i);
+            if(x < r[0] - 0.5 || x > r[1] + 0.5)
+                continue;
+            double foot = r[2] - PlateLayout.RAIL_DROP;
+            if(y < foot - 0.75 || y > foot + PlateLayout.MODULE_H + 0.75)
+                continue;
+            double d = Math.abs(y - (foot + PlateLayout.MODULE_H / 2));
+            if(d < bestD) {
+                bestD = d;
+                best = i;
+            }
+        }
+        return best;
+    }
+
+    /** The rail a module stands on, or -1. */
+    public int railOf(int slot) {
+        var box = moduleBox(slot);
+        if(box == null)
+            return -1;
+        for(int i = 0; i < plateRails.size(); ++i)
+            if(PlateLayout.carries(plateRails.get(i), box, slotY[slot]))
+                return i;
+        return -1;
+    }
+
+    /** Which section's plate a rectangle lies within, or -1 when it crosses a wall or reaches outside. */
+    private int sectionOfRect(double[] rect) {
+        if(rect == null)
+            return -1;
+        for(int s = 0; s < sections; ++s)
+            if(PlateLayout.inside(rect, sectionOffset(s)))
+                return s;
+        return -1;
+    }
+
+    private boolean plateEmpty(int section) {
+        for(var r : plateRails)
+            if(sectionOfRect(PlateLayout.railRect(r)) == section)
+                return false;
+        for(var d : plateDucts)
+            if(sectionOfRect(PlateLayout.ductRect(d)) == section)
+                return false;
+        return true;
+    }
+
+    /** A section's rails and ducts as every cabinet starts with them. */
+    private void defaultPlate(int section) {
+        var off = sectionOffset(section);
+        plateRails.addAll(PlateLayout.defaultRails(off));
+        plateDucts.addAll(PlateLayout.defaultDucts(off));
+    }
+
+    /** The plate from the tag; a cabinet saved before the plate could be laid out gets the default plate with its modules where the fixed slots stood. */
+    private void readPlate(CompoundTag tag) {
+        plateRails.clear();
+        plateDucts.clear();
+        if(!tag.contains("SlotX")) {
+            int n = ControlsCabinetBlock.sectionsOf(getBlockState());
+            for(int s = 0; s < n; ++s)
+                defaultPlate(s);
+            for(int slot = 0; slot < MAX_RAIL; ++slot) {
+                var off = sectionOffset(slot / ControlsCabinetBlock.RAIL);
+                slotX[slot] = PlateLayout.legacyX(slot, rail[slot] == null ? 1 : rail[slot].width(), off);
+                slotY[slot] = PlateLayout.legacyY(slot, off);
+            }
+            return;
+        }
+        var railsTag = tag.getIntArray("Rails");
+        for(int i = 0; i + 2 < railsTag.length; i += 3)
+            plateRails.add(new int[] {railsTag[i], railsTag[i + 1], railsTag[i + 2]});
+        var ductsTag = tag.getIntArray("Ducts");
+        for(int i = 0; i + 3 < ductsTag.length; i += 4)
+            plateDucts.add(new int[] {ductsTag[i], ductsTag[i + 1], ductsTag[i + 2], ductsTag[i + 3]});
+        fill(slotX, tag.getIntArray("SlotX"), 0);
+        fill(slotY, tag.getIntArray("SlotY"), 0);
+    }
+
+    /** Tells the player why not, when there is a reason; true when there is. */
+    private static boolean complain(@Nullable Player player, @Nullable String key) {
+        if(key == null)
+            return false;
+        if(player != null)
+            player.displayClientMessage(Lang.builder().translate(key).style(ChatFormatting.RED).component(), true);
+        return true;
+    }
+
+    /** Why a module {@code width} slots wide could not stand centred at {@code cx} with its foot at {@code foot} (eighths), slot {@code self} aside: a message key, or null when it can. */
+    private @Nullable String moduleProblem(int self, int width, int cx, int foot) {
+        var rect = PlateLayout.moduleRect(cx, foot, width);
+        if(sectionOfRect(rect) < 0)
+            return "message.controls.plate_outside";
+        boolean carried = false;
+        for(var r : plateRails)
+            if(PlateLayout.carries(r, rect, foot)) {
+                carried = true;
+                break;
+            }
+        if(!carried)
+            return "message.controls.plate_needs_rail";
+        for(int slot = 0; slot < slots(); ++slot) {
+            if(slot == self)
+                continue;
+            var other = moduleBox(slot);
+            if(other != null && PlateLayout.overlaps(rect, other))
+                return "message.controls.plate_overlap";
+        }
+        for(var d : plateDucts)
+            if(PlateLayout.overlaps(rect, PlateLayout.ductRect(d)))
+                return "message.controls.plate_overlap";
+        return null;
+    }
+
+    /** Why rail {@code r} could not lie where it is, rail {@code self} and the modules on it aside. */
+    private @Nullable String railProblem(int self, int[] r) {
+        if(r[1] - r[0] < PlateLayout.MIN_LEN * PlateLayout.E)
+            return "message.controls.plate_too_short";
+        var rect = PlateLayout.railRect(r);
+        if(sectionOfRect(rect) < 0)
+            return "message.controls.plate_outside";
+        for(int i = 0; i < plateRails.size(); ++i)
+            if(i != self && PlateLayout.overlaps(rect, PlateLayout.railRect(plateRails.get(i))))
+                return "message.controls.plate_overlap";
+        for(var d : plateDucts)
+            if(PlateLayout.overlaps(rect, PlateLayout.ductRect(d)))
+                return "message.controls.plate_overlap";
+        for(int slot = 0; slot < slots(); ++slot) {
+            var box = moduleBox(slot);
+            if(box != null && railOf(slot) != self && PlateLayout.overlaps(rect, box))
+                return "message.controls.plate_overlap";
+        }
+        return null;
+    }
+
+    /** Why duct {@code d} could not lie where it is, duct {@code self} aside. */
+    private @Nullable String ductProblem(int self, int[] d) {
+        if(Math.max(d[2] - d[0], d[3] - d[1]) < PlateLayout.MIN_LEN * PlateLayout.E)
+            return "message.controls.plate_too_short";
+        var rect = PlateLayout.ductRect(d);
+        if(sectionOfRect(rect) < 0)
+            return "message.controls.plate_outside";
+        for(var r : plateRails)
+            if(PlateLayout.overlaps(rect, PlateLayout.railRect(r)))
+                return "message.controls.plate_overlap";
+        for(int i = 0; i < plateDucts.size(); ++i)
+            if(i != self && PlateLayout.overlaps(rect, PlateLayout.ductRect(plateDucts.get(i))))
+                return "message.controls.plate_overlap";
+        for(int slot = 0; slot < slots(); ++slot) {
+            var box = moduleBox(slot);
+            if(box != null && PlateLayout.overlaps(rect, box))
+                return "message.controls.plate_overlap";
+        }
+        return null;
+    }
+
+    private void plateChanged() {
+        dirty = true;
+        syncTimer = 2;
+    }
+
+    /** Server side: a rail from {@code x1} to {@code x2} on the line {@code y}, eighths. */
+    public boolean addRail(int x1, int x2, int y, @Nullable Player player) {
+        var r = new int[] {Math.min(x1, x2), Math.max(x1, x2), y};
+        if(complain(player, railProblem(-1, r)))
+            return false;
+        plateRails.add(r);
+        plateChanged();
+        return true;
+    }
+
+    /** Server side: rail {@code i} moves or stretches; its modules ride along with a rail that only moved and stay put along one that was stretched. */
+    public boolean setRail(int i, int x1, int x2, int y, @Nullable Player player) {
+        if(i < 0 || i >= plateRails.size())
+            return false;
+        var old = plateRails.get(i);
+        var r = new int[] {Math.min(x1, x2), Math.max(x1, x2), y};
+        if(complain(player, railProblem(i, r)))
+            return false;
+        int dx = r[1] - r[0] == old[1] - old[0] ? r[0] - old[0] : 0, foot = r[2] - PlateLayout.RAIL_DROP_E;
+        var riding = new ArrayList<Integer>();
+        for(int slot = 0; slot < slots(); ++slot)
+            if(railOf(slot) == i)
+                riding.add(slot);
+        var oldX = slotX.clone();
+        var oldY = slotY.clone();
+        plateRails.set(i, r);
+        for(int slot : riding) {
+            slotX[slot] += dx;
+            slotY[slot] = foot;
+        }
+        for(int slot : riding) {
+            if(moduleProblem(slot, rail[slot].width(), slotX[slot], slotY[slot]) != null) {
+                plateRails.set(i, old);
+                System.arraycopy(oldX, 0, slotX, 0, slotX.length);
+                System.arraycopy(oldY, 0, slotY, 0, slotY.length);
+                complain(player, "message.controls.plate_rail_in_use");
+                return false;
+            }
+        }
+        plateChanged();
+        return true;
+    }
+
+    /** Server side: an empty rail comes off. */
+    public boolean removeRail(int i, @Nullable Player player) {
+        if(i < 0 || i >= plateRails.size())
+            return false;
+        for(int slot = 0; slot < slots(); ++slot)
+            if(railOf(slot) == i)
+                return !complain(player, "message.controls.plate_rail_in_use");
+        plateRails.remove(i);
+        plateChanged();
+        return true;
+    }
+
+    /** Server side: a duct over {x1, y1, x2, y2}, eighths. */
+    public boolean addDuct(int x1, int y1, int x2, int y2, @Nullable Player player) {
+        var d = new int[] {Math.min(x1, x2), Math.min(y1, y2), Math.max(x1, x2), Math.max(y1, y2)};
+        if(complain(player, ductProblem(-1, d)))
+            return false;
+        plateDucts.add(d);
+        plateChanged();
+        return true;
+    }
+
+    /** Server side: duct {@code i} moves or stretches. */
+    public boolean setDuct(int i, int x1, int y1, int x2, int y2, @Nullable Player player) {
+        if(i < 0 || i >= plateDucts.size())
+            return false;
+        var d = new int[] {Math.min(x1, x2), Math.min(y1, y2), Math.max(x1, x2), Math.max(y1, y2)};
+        if(complain(player, ductProblem(i, d)))
+            return false;
+        plateDucts.set(i, d);
+        plateChanged();
+        return true;
+    }
+
+    public boolean removeDuct(int i, @Nullable Player player) {
+        if(i < 0 || i >= plateDucts.size())
+            return false;
+        plateDucts.remove(i);
+        plateChanged();
+        return true;
+    }
+
+    /** Server side: the module in {@code slot} stands centred at {@code cx} with its foot at {@code foot} (eighths), on whatever rail runs there. */
+    public boolean moveModule(int slot, int cx, int foot, @Nullable Player player) {
+        var module = module(slot);
+        if(module == null)
+            return false;
+        if(complain(player, moduleProblem(slot, module.width(), cx, foot)))
+            return false;
+        slotX[slot] = cx;
+        slotY[slot] = foot;
+        plateChanged();
+        return true;
+    }
+
+    /** Server side, from the layout screen: a module of that kind from the player's inventory goes on at ({@code cx}, {@code foot}), eighths, one item used. */
+    public boolean placeModuleFromInventory(ControlModule module, int cx, int foot, Player player) {
+        var inventory = player.getInventory();
+        int found = -1;
+        for(int i = 0; i < inventory.getContainerSize(); ++i) {
+            if(ControlModule.ModuleItem.of(inventory.getItem(i)) == module) {
+                found = i;
+                break;
+            }
+        }
+        if(found < 0 && !player.isCreative())
+            return !complain(player, "message.controls.plate_no_item");
+        int slot = freeSlot(module);
+        if(slot < 0)
+            return !complain(player, "message.controls.rail_full");
+        if(complain(player, moduleProblem(slot, module.width(), cx, foot)))
+            return false;
+        var stack = found >= 0 ? inventory.getItem(found) : net.minecraft.world.item.ItemStack.EMPTY;
+        fitModule(slot, module, cx, foot, stack);
+        if(found >= 0 && !player.isCreative())
+            stack.shrink(1);
+        return true;
+    }
+
+    /** The first clear place for a module that wide: the rails from the top down, along each from the viewer's left, by half pixels; null when there is none. */
+    private int[] freePlace(int width) {
+        var order = new ArrayList<Integer>();
+        for(int i = 0; i < plateRails.size(); ++i)
+            order.add(i);
+        order.sort((a, b) -> {
+            int dy = Integer.compare(plateRails.get(b)[2], plateRails.get(a)[2]);
+            return dy != 0 ? dy : Integer.compare(plateRails.get(b)[1], plateRails.get(a)[1]);
+        });
+        double w = PlateLayout.moduleW(width);
+        for(int i : order) {
+            var r = plateRails.get(i);
+            int foot = r[2] - PlateLayout.RAIL_DROP_E;
+            double x1 = r[0] / (double) PlateLayout.E, x2 = r[1] / (double) PlateLayout.E;
+            for(double cx = Math.floor((x2 - w / 2) * 2) / 2; cx >= x1 + w / 2 - 1e-6; cx -= 0.5) {
+                int cxE = PlateLayout.eighths(cx);
+                if(moduleProblem(-1, width, cxE, foot) == null)
+                    return new int[] {cxE, foot};
+            }
+        }
+        return null;
+    }
+
     // ---- the rail and the door ----
 
     public @Nullable ControlModule module(int slot) {
@@ -3805,9 +4190,15 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         return true;
     }
 
-    /** Server side: onto the given slot (clicked with the rails in view), or the first free one. */
+    /** Server side: into slot {@code wanted}, or the first free one, standing at the first clear place on the rails. */
     public boolean installModule(ControlModule module, Player player, int wanted) {
-        if(wanted >= slots()) {
+        return installModule(module, player, wanted, net.minecraft.world.item.ItemStack.EMPTY);
+    }
+
+    /** As {@link #installModule(ControlModule, Player, int)}, from the item in hand: a Reactor Instrument Module brings the plant block it was linked to. */
+    public boolean installModule(ControlModule module, Player player, int wanted, net.minecraft.world.item.ItemStack stack) {
+        int slot = wanted >= 0 ? wanted : freeSlot(module);
+        if(wanted >= slots() || slot < 0) {
             player.displayClientMessage(Lang.builder().translate("message.controls.rail_full").style(ChatFormatting.RED).component(), true);
             return false;
         }
@@ -3819,48 +4210,73 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
             player.displayClientMessage(Lang.builder().translate("message.controls.drive_needs_two").style(ChatFormatting.RED).component(), true);
             return false;
         }
-        for(int slot = wanted >= 0 ? wanted : 0; slot < (wanted >= 0 ? wanted + 1 : slots()); ++slot) {
-            if(rail[slot] == null && !isTail(slot) && (module.width() == 1 || driveFits(slot))) {
-                rail[slot] = module;
-                driveSetting[slot] = 0;
-                driveTarget[slot] = 0;
-                driveReverse[slot] = false;
-                clearRelaySlot(slot);
-                recompileRungs();
-                rebuildCircuit();
-                vfdTarget[slot] = null;
-                linkTarget[slot] = null;
-                plantProbe[slot] = null;
-                vfdMin[slot] = 5;
-                vfdMax[slot] = 30;
-                vfdRun[slot] = false;
-                for(int cell = 0; cell < MAX_CELLS; ++cell)
-                    if(panel[cell] != null && wire[cell] < 0)
-                        autoWire(cell);
-                if(module == ControlModule.VFD && level != null && drives.size() == 1)
-                    vfdTarget[slot] = drives.get(0);
-                dirty = true;
-                syncTimer = 2;
-                return true;
-            }
+        var at = freePlace(module.width());
+        if(at == null) {
+            player.displayClientMessage(Lang.builder().translate("message.controls.plate_no_room").style(ChatFormatting.RED).component(), true);
+            return false;
         }
-        player.displayClientMessage(Lang.builder().translate("message.controls.rail_full").style(ChatFormatting.RED).component(), true);
-        return false;
+        fitModule(slot, module, at[0], at[1], stack);
+        return true;
     }
 
-    /** As {@link #installModule(ControlModule, Player, int)}, from the item in hand: a Reactor Instrument Module brings the plant block it was linked to. */
-    public boolean installModule(ControlModule module, Player player, int wanted, net.minecraft.world.item.ItemStack stack) {
-        var before = rail.clone();
-        if(!installModule(module, player, wanted))
+    /**
+     * Server side, from a click on the plate with the door open: the module clips onto the rail
+     * under the point, centred where the point is to the half pixel and kept within the rail's
+     * ends, in the first free slot.
+     */
+    public boolean installModuleAt(ControlModule module, Player player, double x, double y, net.minecraft.world.item.ItemStack stack) {
+        int slot = freeSlot(module);
+        if(slot < 0) {
+            player.displayClientMessage(Lang.builder().translate("message.controls.rail_full").style(ChatFormatting.RED).component(), true);
             return false;
-        for(int slot = 0; slot < MAX_RAIL; ++slot) {
-            if(before[slot] == null && rail[slot] == module) {
-                linkTarget[slot] = module == ControlModule.REACTOR_INSTRUMENT ? ControlModule.ModuleItem.linkOf(stack) : null;
-                plantProbe[slot] = null;
-                break;
-            }
         }
+        int r = railFor(x, y);
+        if(r < 0) {
+            player.displayClientMessage(Lang.builder().translate("message.controls.plate_needs_rail").style(ChatFormatting.RED).component(), true);
+            return false;
+        }
+        var rr = rail(r);
+        double w = PlateLayout.moduleW(module.width());
+        double cx = Math.max(rr[0] + w / 2, Math.min(rr[1] - w / 2, Math.round(x * 2) / 2.0));
+        int cxE = PlateLayout.eighths(cx), foot = plateRails.get(r)[2] - PlateLayout.RAIL_DROP_E;
+        if(complain(player, moduleProblem(slot, module.width(), cxE, foot)))
+            return false;
+        fitModule(slot, module, cxE, foot, stack);
         return true;
+    }
+
+    /** The first slot a module of that kind can take: free, not a drive's tail, and for a drive with a free slot beside it. */
+    private int freeSlot(ControlModule module) {
+        for(int slot = 0; slot < slots(); ++slot)
+            if(rail[slot] == null && !isTail(slot) && (module.width() == 1 || driveFits(slot)))
+                return slot;
+        return -1;
+    }
+
+    /** The module goes into the slot and stands at ({@code cx}, {@code foot}) (eighths), fresh: settings cleared, devices wired to it where they were waiting. */
+    private void fitModule(int slot, ControlModule module, int cx, int foot, net.minecraft.world.item.ItemStack stack) {
+        rail[slot] = module;
+        slotX[slot] = cx;
+        slotY[slot] = foot;
+        driveSetting[slot] = 0;
+        driveTarget[slot] = 0;
+        driveReverse[slot] = false;
+        clearRelaySlot(slot);
+        recompileRungs();
+        rebuildCircuit();
+        vfdTarget[slot] = null;
+        linkTarget[slot] = module == ControlModule.REACTOR_INSTRUMENT && !stack.isEmpty() ? ControlModule.ModuleItem.linkOf(stack) : null;
+        plantProbe[slot] = null;
+        vfdMin[slot] = 5;
+        vfdMax[slot] = 30;
+        vfdRun[slot] = false;
+        for(int cell = 0; cell < MAX_CELLS; ++cell)
+            if(panel[cell] != null && wire[cell] < 0)
+                autoWire(cell);
+        if(module == ControlModule.VFD && level != null && drives.size() == 1)
+            vfdTarget[slot] = drives.get(0);
+        dirty = true;
+        syncTimer = 2;
     }
 
     private boolean freeTarget(int target, int cell) {
@@ -4029,6 +4445,11 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
     }
 
     public void removeModule(int slot, @Nullable Player player) {
+        removeModule(slot, player, false);
+    }
+
+    /** Server side: the module comes out of the slot, into the player's inventory when {@code toPlayer}, else dropped at the front. */
+    public void removeModule(int slot, @Nullable Player player, boolean toPlayer) {
         if(isTail(slot))
             --slot;
         if(slot < 0 || slot >= MAX_RAIL || rail[slot] == null || level == null)
@@ -4041,7 +4462,10 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         var moduleStack = ModItems.CONTROL_MODULES.get(rail[slot]).asStack();
         if(linkTarget[slot] != null)
             ControlModule.ModuleItem.setLink(moduleStack, linkTarget[slot]);
-        drop(moduleStack);
+        if(toPlayer && player != null)
+            player.getInventory().placeItemBackInInventory(moduleStack);
+        else
+            drop(moduleStack);
         dropAccessories(slot);
         rail[slot] = null;
         linkTarget[slot] = null;
@@ -4433,6 +4857,16 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         for(int i = 0; i < MAX_RAIL; ++i)
             targets[i] = vfdTarget[i] == null ? Long.MIN_VALUE : vfdTarget[i].asLong();
         tag.putIntArray("Rail", railTag);
+        var railsTag = new int[plateRails.size() * 3];
+        for(int i = 0; i < plateRails.size(); ++i)
+            System.arraycopy(plateRails.get(i), 0, railsTag, i * 3, 3);
+        var ductsTag = new int[plateDucts.size() * 4];
+        for(int i = 0; i < plateDucts.size(); ++i)
+            System.arraycopy(plateDucts.get(i), 0, ductsTag, i * 4, 4);
+        tag.putIntArray("Rails", railsTag);
+        tag.putIntArray("Ducts", ductsTag);
+        tag.putIntArray("SlotX", slotX);
+        tag.putIntArray("SlotY", slotY);
         tag.putIntArray("Panel", panelTag);
         tag.putIntArray("Wire", wire);
         tag.putIntArray("Color", color);
@@ -4539,6 +4973,7 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         }
         if(railChanged)
             railDirty = true;
+        readPlate(tag);
         var panelTag = tag.getIntArray("Panel");
         for(int i = 0; i < MAX_CELLS; ++i)
             panel[i] = i < panelTag.length ? PanelDevice.fromOrdinal(panelTag[i]) : null;
