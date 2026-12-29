@@ -24,29 +24,65 @@ DEVICES = ["estop_button", "toggle_button", "momentary_button", "selector_switch
            "slider", "rotary_knob", "rotary_switch", "key_switch", "round_gauge", "linear_gauge", "hooter", "panel_clock"]
 
 
+# The console's finish: cream painted steel with a black trim stripe, an orange mounting plate
+# behind grey rails and slotted ducts. ControlsCabinetRenderer and ControlsLayoutScreen draw the
+# door and the editor in the same colours.
+PAINT = (0xcb, 0xc7, 0xb4)
+STRIPE = (0x22, 0x22, 0x24)
+HANDLE = (0x3a, 0x3a, 0x3c)
+PLATE = (0xc9, 0x63, 0x1e)
+DUCT = (0xa6, 0xa8, 0xa2)
+RAIL = (0xb4, 0xb8, 0xbc)
+
+
+def grain(img, rgb, amount=4, seed=0):
+    """A flat colour with a little pixel noise, so a painted face reads as a surface rather than a fill."""
+    for y in range(len(img)):
+        for x in range(len(img[0])):
+            h = (x * 73856093 ^ y * 19349663 ^ seed * 83492791) & 0xffff
+            d = (h % (2 * amount + 1)) - amount
+            img[y][x] = tuple(max(0, min(255, c + d)) for c in rgb) + (255,)
+
+
 def textures():
     tex = os.path.join(ASSETS, "textures", "block")
-    body = (0x7c, 0x80, 0x86)
-    edge = (0x4a, 0x4d, 0x52)
-    front = canvas(16, 16, body + (255,))
-    fill(front, 2, 1, 14, 15, shade(body, 0.85))
-    fill(front, 2, 1, 14, 2, edge)
-    fill(front, 2, 14, 14, 15, edge)
-    fill(front, 2, 1, 3, 15, edge)
-    fill(front, 13, 1, 14, 15, edge)
-    # Six door cells, lightly outlined.
-    for cx in (3, 6, 9):
-        for cy in (2, 8):
-            fill(front, cx, cy, cx + 3, cy + 6, shade(body, 0.78))
-            fill(front, cx, cy, cx + 3, cy + 1, shade(body, 0.95))
-    fill(front, 3, 7, 12, 8, edge)
-    write_png(os.path.join(tex, NAME + "_front.png"), front)
-    side = canvas(16, 16, body + (255,))
-    fill(side, 0, 0, 16, 1, shade(body, 1.12))
-    fill(side, 0, 15, 16, 16, edge)
-    fill(side, 0, 0, 1, 16, edge)
-    fill(side, 15, 0, 16, 16, edge)
+    # The painted shell, and the door face: the stripe a pixel in from the door's edge (the closed
+    # model's north face maps the door, x 2..14 and y 1..15, onto the same texture pixels) and the
+    # handle on the viewer's right, where the renderer hangs it.
+    side = canvas(16, 16)
+    grain(side, PAINT, 4, 1)
     write_png(os.path.join(tex, NAME + "_side.png"), side)
+
+    def trimmed(seed):
+        img = canvas(16, 16)
+        grain(img, PAINT, 4, seed)
+        fill(img, 3, 2, 13, 3, STRIPE)
+        fill(img, 3, 13, 13, 14, STRIPE)
+        fill(img, 3, 2, 4, 14, STRIPE)
+        fill(img, 12, 2, 13, 14, STRIPE)
+        return img
+    front = trimmed(2)
+    fill(front, 11, 7, 13, 10, HANDLE)
+    write_png(os.path.join(tex, NAME + "_front.png"), front)
+    write_png(os.path.join(tex, NAME + "_top.png"), trimmed(3))   # a desk's slab and a panel's plate: the trim without a handle
+    # The mounting plate: orange, perforated on a four pixel grid.
+    plate = canvas(16, 16)
+    grain(plate, PLATE, 3, 4)
+    for y in range(2, 16, 4):
+        for x in range(2, 16, 4):
+            fill(plate, x, y, x + 1, y + 1, shade(PLATE, 0.62))
+    write_png(os.path.join(tex, "cabinet_plate.png"), plate)
+    # A wiring duct's lid, slotted across its run, and a DIN rail with its slots along it. Both are
+    # the same down every row: the model shows them a pixel or so tall, at whatever row that lands on.
+    duct = canvas(16, 16, DUCT + (255,))
+    for x in range(1, 16, 3):
+        fill(duct, x, 0, x + 1, 16, shade(DUCT, 0.55))
+    write_png(os.path.join(tex, "cabinet_duct.png"), duct)
+    rail = canvas(16, 16, RAIL + (255,))
+    for x in range(1, 16, 4):
+        fill(rail, x, 0, x + 2, 16, shade(RAIL, 0.45))
+        fill(rail, x + 2, 0, x + 3, 16, shade(RAIL, 1.08))
+    write_png(os.path.join(tex, "cabinet_rail.png"), rail)
 
 
 WALL = 0.6
@@ -61,14 +97,32 @@ def enclosure(x1, y1, z1, x2, y2, z2):
             element(x1, y2 - WALL, z1, x2, y2, z2, "#side", cull_south=True)]
 
 
+# Mirrors ControlsCabinetBlock: the rails' x run and the two rail heights; the renderer's modules stand on them.
+RAIL_X1, RAIL_X2 = 2.5, 13.5
+RAIL_YS = (9.5, 3.5)
+
+
+def interior(x1, y1, x2, y2):
+    """What a cabinet shows with the door open, inside the walls between x1..x2 and y1..y2: the orange
+    mounting plate on the back wall, a DIN rail at each rail height, and a slotted wiring duct under
+    each row of modules. The renderer draws the modules themselves, 12.4..14.6 deep, on the rails."""
+    elements = [element(x1, y1, 14.8, x2, y2, 15, "#plate")]
+    for rail_y in RAIL_YS:
+        elements.append(element(max(x1, RAIL_X1), rail_y + 1.4, 14.6, min(x2, RAIL_X2), rail_y + 2.4, 15, "#rail"))
+    for duct_y in (8.2, 1.8):
+        elements.append(element(x1, duct_y, 13.2, x2, duct_y + 1.3, 14.8, "#duct"))
+    return elements
+
+
 def model():
     tex = {"front": "%s:block/%s_front" % (MOD, NAME), "side": "%s:block/%s_side" % (MOD, NAME),
+           "plate": "%s:block/cabinet_plate" % MOD, "rail": "%s:block/cabinet_rail" % MOD, "duct": "%s:block/cabinet_duct" % MOD,
            "terminal": "%s:block/panel_terminal" % MOD, "knockout": "%s:block/knockout_one" % MOD, "jack": "%s:block/jack_pin" % MOD, "particle": "%s:block/%s_side" % (MOD, NAME)}
     # The item shows the closed cabinet; the block is the open enclosure, the renderer draws its door.
     closed = [element(*BODY, "#side", cull_south=True)]
     closed[0]["faces"]["north"]["texture"] = "#front"
     dump(os.path.join(ASSETS, "models", "block", NAME + "_closed.json"), {"parent": "block/block", "textures": tex, "elements": closed})
-    elements = enclosure(*BODY)
+    elements = enclosure(*BODY) + interior(BODY[0] + WALL, BODY[1] + WALL, BODY[3] - WALL, BODY[4] - WALL)
     for u in HUB_U:
         x = 16 - u
         elements.append(element(x - 1, 15, HUB_Z1, x + 1, 16, HUB_Z2, "#knockout"))
@@ -94,13 +148,14 @@ def extension_assets():
     """The extension block: the enclosure with a door of six cells, knockouts along the bottom and sides only."""
     name = "controls_extension"
     tex = {"front": "%s:block/%s_front" % (MOD, NAME), "side": "%s:block/%s_side" % (MOD, NAME),
+           "plate": "%s:block/cabinet_plate" % MOD, "rail": "%s:block/cabinet_rail" % MOD, "duct": "%s:block/cabinet_duct" % MOD,
            "terminal": "%s:block/panel_terminal" % MOD, "knockout": "%s:block/knockout_one" % MOD, "particle": "%s:block/%s_side" % (MOD, NAME)}
     # The body reaches a pixel into the head block above, closing the seam and covering the head's bottom knockouts.
     x1, y1, z1, x2, y2, z2 = BODY
     closed = [element(x1, y1, z1, x2, 17, z2, "#side", cull_south=True)]
     closed[0]["faces"]["north"]["texture"] = "#front"
     dump(os.path.join(ASSETS, "models", "block", name + "_closed.json"), {"parent": "block/block", "textures": tex, "elements": closed})
-    elements = enclosure(x1, y1, z1, x2, 17, z2)
+    elements = enclosure(x1, y1, z1, x2, 17, z2) + interior(x1 + WALL, y1 + WALL, x2 - WALL, 17 - WALL)
     for u in HUB_U:
         x = 16 - u
         elements.append(element(x - 1, 0, HUB_Z1, x + 1, 1, HUB_Z2, "#knockout"))
@@ -200,7 +255,7 @@ def desk_elements(x1, x2, left, right):
 
 def desk_assets():
     """The desk alone, the desk as the head of a row (run through to the viewer's right, -x), its extension, and the extension that ends a row."""
-    tex = {"side": "%s:block/%s_side" % (MOD, NAME), "top": "%s:block/%s_front" % (MOD, NAME),
+    tex = {"side": "%s:block/%s_side" % (MOD, NAME), "top": "%s:block/%s_top" % (MOD, NAME),
            "knockout": "%s:block/knockout_one" % MOD, "jack": "%s:block/jack_pin" % MOD, "particle": "%s:block/%s_side" % (MOD, NAME)}
     for name, x1, x2, left, right in (("control_desk", 1, 15, True, True), ("control_desk_joined", 0, 15, True, False),
                                       ("control_desk_extension", 0, 16, False, False), ("control_desk_extension_end", 0, 16, False, True)):
@@ -234,7 +289,7 @@ def panel_elements(x1, x2, left, right):
 
 
 def panel_assets():
-    tex = {"front": "%s:block/%s_front" % (MOD, NAME), "side": "%s:block/%s_side" % (MOD, NAME),
+    tex = {"front": "%s:block/%s_top" % (MOD, NAME), "side": "%s:block/%s_side" % (MOD, NAME),
            "knockout": "%s:block/knockout_one" % MOD, "jack": "%s:block/jack_pin" % MOD, "particle": "%s:block/%s_side" % (MOD, NAME)}
     closed = [element(2, 1, 12, 14, 15, 16, "#side", cull_south=True)]
     closed[0]["faces"]["north"]["texture"] = "#front"
@@ -297,16 +352,15 @@ def icons():
     item_icon("overload_relay", overload)
 
     def door(img):
-        grey = (0x6a, 0x6e, 0x76)
-        fill(img, 2, 1, 14, 15, grey)
-        fill(img, 2, 1, 14, 2, shade(grey, 1.2))
-        fill(img, 2, 14, 14, 15, shade(grey, 0.6))
-        fill(img, 2, 1, 3, 15, shade(grey, 0.85))
-        fill(img, 13, 1, 14, 15, shade(grey, 0.7))
-        for cx in (4, 7, 10):                                # the six cells
-            for cy in (3, 8):
-                fill(img, cx, cy, cx + 2, cy + 4, shade(grey, 0.8))
-        fill(img, 12, 7, 13, 9, (0xc8, 0xcc, 0xd0))          # the handle
+        fill(img, 2, 1, 14, 15, PAINT)
+        fill(img, 2, 1, 14, 2, shade(PAINT, 1.08))
+        fill(img, 2, 14, 14, 15, shade(PAINT, 0.7))
+        fill(img, 13, 1, 14, 15, shade(PAINT, 0.8))
+        fill(img, 3, 2, 13, 3, STRIPE)                       # the trim stripe
+        fill(img, 3, 13, 13, 14, STRIPE)
+        fill(img, 3, 2, 4, 14, STRIPE)
+        fill(img, 12, 2, 13, 14, STRIPE)
+        fill(img, 10, 7, 12, 10, HANDLE)                     # the handle
     item_icon("controls_cabinet_door", door)
 
     def estop(img):

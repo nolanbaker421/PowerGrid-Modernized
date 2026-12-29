@@ -2,7 +2,7 @@
   "parent": "block/block",
   "textures": {
     "side": "powergrid_modernized:block/controls_cabinet_side",
-    "top": "powergrid_modernized:block/controls_cabinet_front",
+    "top": "powergrid_modernized:block/controls_cabinet_top",
     "knockout": "powergrid_modernized:block/knockout_one",
     "jack": "powergrid_modernized:block/jack_pin",
     "particle": "powergrid_modernized:block/controls_cabinet_side"

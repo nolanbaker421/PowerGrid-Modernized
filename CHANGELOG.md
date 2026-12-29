@@ -4,6 +4,24 @@ Every release of PowerGrid: Modernized, newest first. Versions follow the jar na
 `powergrid-modernized-mc1.21.1-<version>.jar`. The user guide in `docs/USER_GUIDE.md` describes
 each feature in full; this file says what changed and when.
 
+## 0.143.0 — 2026-12-28
+
+### Changed
+- **The consoles' look.** The controls cabinet, its extensions, the control desk and the control
+  panel are now cream painted steel with a black trim stripe round the door, slab or plate, a
+  dark handle on its escutcheon and hinge knuckles on the cabinet's shell. Behind an open door
+  there is an orange perforated mounting plate, grey DIN rails and a slotted wiring duct under
+  each row, all part of the block model now rather than drawn by the renderer; the modules on the
+  rails are light grey with rows of terminal screws top and bottom under their colour band. The
+  door shows a stiffener frame round its back when it stands open. The layout screen's face is
+  skinned in the same paint with the stripe, over a fainter grid. Nothing about layouts,
+  modules, tags or saved cabinets changes.
+  Needs testing: a cabinet with the door open shows the plate, both rails and both ducts behind
+  the modules, and an extension under it the same a block lower; the closed door, a desk's slab
+  and a panel's plate are cream with the stripe; the door swings on the knuckles at the viewer's
+  left; the cabinet item and the door item in hand; the layout screen's face matches the door and
+  devices still drop where the mouse is.
+
 ## 0.142.0 — 2026-12-21
 
 ### Added

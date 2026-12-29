@@ -41,7 +41,9 @@ import java.util.Map;
 public class ControlsLayoutScreen extends Screen {
     private static final int PAD = 8, TOOLBAR_H = 20, PALETTE_W = 118, PALETTE_ROW = 20, STATUS_H = 12;
     private static final int PANEL_BG = 0xE0202024, PANEL_EDGE = 0xFF606068, TEXT = 0xFFE8E8E8, DIM = 0xFF9A9A9A, ACCENT = 0xFFF0B020;
-    private static final int PLATE = 0xFF6A6E76, PLATE_EDGE = 0xFF4A4D52, SEAM = 0x60FFFFFF, GRID = 0x28FFFFFF;
+    private static final int PLATE_EDGE = 0xFF3A3A3E, SEAM = 0x38000000, GRID = 0x16000000, STRIPE = 0xFF202022;
+    /** The trim stripe as the renderer draws it: its inset from the door's edge and its width, in 16ths. */
+    private static final double STRIPE_INSET = 0.8, STRIPE_W = 0.35;
     /** Lettering sizes, as the renderer draws them. */
     static final float[] TEXT_SCALES = {1 / 192f, 1 / 128f, 1 / 88f};
     private static final double DOOR = ControlsCabinetBlock.DOOR_Z;
@@ -773,8 +775,21 @@ public class ControlsLayoutScreen extends Screen {
 
     private void drawFace(GuiGraphics graphics, ControlsCabinetBlockEntity cabinet, int mouseX, int mouseY) {
         graphics.fill(faceX - 2, faceY - 2, faceX + faceW + 2, faceY + faceH + 2, PLATE_EDGE);
-        graphics.fill(faceX, faceY, faceX + faceW, faceY + faceH, PLATE);
-        // The pixel grid and the seams between blocks.
+        // The door's paint, a block of texture to a block of face, then its trim stripe.
+        var paint = DeviceDraw.sprite(DeviceDraw.PAINT);
+        int tile = Math.max(1, (int) Math.round(16 * scale));
+        graphics.enableScissor(faceX, faceY, faceX + faceW, faceY + faceH);
+        for(int gy = faceY; gy < faceY + faceH; gy += tile)
+            for(int gx = faceX; gx < faceX + faceW; gx += tile)
+                graphics.blit(gx, gy, 0, tile, tile, paint);
+        graphics.disableScissor();
+        int inset = (int) Math.round(STRIPE_INSET * scale), width = Math.max(1, (int) Math.round(STRIPE_W * scale));
+        int sx1 = faceX + inset, sy1 = faceY + inset, sx2 = faceX + faceW - inset, sy2 = faceY + faceH - inset;
+        graphics.fill(sx1, sy1, sx2, sy1 + width, STRIPE);
+        graphics.fill(sx1, sy2 - width, sx2, sy2, STRIPE);
+        graphics.fill(sx1, sy1, sx1 + width, sy2, STRIPE);
+        graphics.fill(sx2 - width, sy1, sx2, sy2, STRIPE);
+        // The pixel grid and the seams between blocks, faint, for lining things up.
         for(int x = (int) Math.ceil(minX); x <= maxX; ++x) {
             int gx = (int) Math.round(guiX(x));
             graphics.fill(gx, faceY, gx + 1, faceY + faceH, x % 16 == 0 ? SEAM : GRID);

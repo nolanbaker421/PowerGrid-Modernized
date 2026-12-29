@@ -15,10 +15,11 @@ import net.minecraft.resources.ResourceLocation;
 import static com.nolanbaker.pgmodernized.device.controls.ControlsCabinetBlock.CELLS;
 
 /**
- * Draws the cabinet's insides and its door, in the block's north frame turned to its facing: two
- * DIN rails a section with the fitted modules on them, each a grey block with its colour band
- * and, for a relay device, a light that shows its contacts; then the door, flat on the front or
- * swung open on a hinge at the viewer's left, with its devices and nameplate riding on it. The
+ * Draws the cabinet's insides and its door, in the block's north frame turned to its facing: the
+ * fitted modules on the rails (the plate, rails and ducts are the block model's), each a light
+ * grey block with its terminals, colour band and, for a relay device, a light that shows its
+ * contacts; then the door in the shell's cream paint with its black trim stripe, flat on the front
+ * or swung open on a hinge at the viewer's left, with its devices and nameplate riding on it. The
  * devices themselves are {@link DeviceDraw}'s.
  */
 public class ControlsCabinetRenderer extends SafeBlockEntityRenderer<ControlsCabinetBlockEntity> {
@@ -72,15 +73,17 @@ public class ControlsCabinetRenderer extends SafeBlockEntityRenderer<ControlsCab
         ms.popPose();
     }
 
-    private static final int RAIL = 0xB8BCC2, MODULE = 0xA8ACB2, MODULE_DARK = 0x60646A, LIGHT_ON = 0x40E060, LIGHT_OFF = 0x303236, LIGHT_FAULT = 0xE04040;
-    private static final double RAIL_Z1 = 14.6, RAIL_Z2 = 15.2, MODULE_Z1 = 12.4, MODULE_Z2 = 14.6, MODULE_W = ControlsCabinetBlock.RAIL_PITCH - 0.4;
+    private static final int MODULE = 0xC8CAC6, MODULE_DARK = 0x3A3C40, TERMINAL = 0x44464A, LIGHT_ON = 0x40E060, LIGHT_OFF = 0x303236, LIGHT_FAULT = 0xE04040;
+    private static final double MODULE_Z1 = 12.4, MODULE_Z2 = 14.6, MODULE_W = ControlsCabinetBlock.RAIL_PITCH - 0.4;
 
-    /** The rails and the modules on them, a section at a time, a block lower per extension. */
+    /**
+     * The modules on the rails, a section at a time, a block lower per extension: a light grey
+     * body with a row of terminal screws along its top and bottom, its colour band under the top
+     * row, and a status light.
+     */
     private static void interior(ControlsCabinetBlockEntity be, PoseStack ms, MultiBufferSource buffer, int light) {
         for(int section = 0; section < be.sections(); ++section) {
             double dy = -16 * section;
-            for(double railY : new double[] {ControlsCabinetBlock.UPPER_RAIL_Y, ControlsCabinetBlock.LOWER_RAIL_Y})
-                DeviceDraw.box(ms, buffer, light, ControlsCabinetBlock.RAIL_X1, railY + dy + 1.4, RAIL_Z1, ControlsCabinetBlock.RAIL_X2, railY + dy + 2.4, RAIL_Z2, RAIL);
             for(int local = 0; local < ControlsCabinetBlock.RAIL; ++local) {
                 int slot = section * ControlsCabinetBlock.RAIL + local;
                 var module = be.module(slot);
@@ -89,8 +92,9 @@ public class ControlsCabinetRenderer extends SafeBlockEntityRenderer<ControlsCab
                 double x1 = ControlsCabinetBlock.slotX(slot + module.width() - 1) + 0.2, x2 = ControlsCabinetBlock.slotX(slot) + ControlsCabinetBlock.RAIL_PITCH - 0.2;
                 double y1 = ControlsCabinetBlock.slotY(slot) + dy, y2 = y1 + ControlsCabinetBlock.MODULE_H;
                 DeviceDraw.box(ms, buffer, light, x1, y1, MODULE_Z1, x2, y2, MODULE_Z2, MODULE);
-                DeviceDraw.box(ms, buffer, light, x1, y2 - 0.9, MODULE_Z1 - 0.05, x2, y2 - 0.2, MODULE_Z1, moduleColor(module));
-                DeviceDraw.box(ms, buffer, light, x1 + 0.3, y1 + 0.3, MODULE_Z1 - 0.05, x2 - 0.3, y1 + 0.9, MODULE_Z1, MODULE_DARK);
+                DeviceDraw.box(ms, buffer, light, x1, y2 - 1.35, MODULE_Z1 - 0.05, x2, y2 - 0.95, MODULE_Z1, moduleColor(module));
+                terminals(ms, buffer, light, x1, x2, y2 - 0.75, y2 - 0.25);
+                terminals(ms, buffer, light, x1, x2, y1 + 0.25, y1 + 0.75);
                 if(module.isRelayDevice()) {
                     boolean fault = (module == ControlModule.CONTACTOR && be.overloadFitted(slot) && be.overload(slot).tripped)
                             || (module == ControlModule.VOLTAGE_MONITOR && be.monitor(slot).fault != 0);
@@ -106,6 +110,17 @@ public class ControlsCabinetRenderer extends SafeBlockEntityRenderer<ControlsCab
                     DeviceDraw.box(ms, buffer, on ? LightTexture.FULL_BRIGHT : light, x1 + 0.6, y1 + 1.6, MODULE_Z1 - 0.1, x1 + 1.3, y1 + 2.3, MODULE_Z1, on ? LIGHT_ON : LIGHT_OFF);
                 }
             }
+        }
+    }
+
+    /** A row of terminal screws across a module's face between y1 and y2: one every pixel or so, a dark square standing just proud. */
+    private static void terminals(PoseStack ms, MultiBufferSource buffer, int light, double x1, double x2, double y1, double y2) {
+        int n = Math.max(2, (int) Math.round((x2 - x1) / 1.1));
+        double pitch = (x2 - x1) / n, w = Math.min(0.55, pitch * 0.6);
+        for(int i = 0; i < n; ++i) {
+            double cx = x1 + pitch * (i + 0.5);
+            DeviceDraw.box(ms, buffer, light, cx - w / 2, y1, MODULE_Z1 - 0.12, cx + w / 2, y2, MODULE_Z1, TERMINAL);
+            DeviceDraw.box(ms, buffer, light, cx - w / 6, y1 + (y2 - y1) * 0.3, MODULE_Z1 - 0.16, cx + w / 6, y2 - (y2 - y1) * 0.3, MODULE_Z1 - 0.12, 0x9A9CA0);
         }
     }
 
@@ -131,7 +146,10 @@ public class ControlsCabinetRenderer extends SafeBlockEntityRenderer<ControlsCab
         };
     }
 
-    private static final int DOOR_FACE = 0x6A6E76, DOOR_EDGE = 0x4A4D52, HANDLE = 0xC8CCD0;
+    /** The door's trim stripe, hinge knuckles and handle; the skin itself is the shell's paint texture. */
+    private static final int STRIPE = 0x202022, HINGE = 0x2C2C2E, HANDLE = 0x303032, ESCUTCHEON = 0x4A4A4C;
+    /** The door skin's thickness, the stripe's inset from the door's edge and its width, the stiffener frame's width and depth behind the skin. */
+    private static final double SKIN = 0.6, STRIPE_INSET = 0.8, STRIPE_W = 0.35, STIFFENER_W = 0.8, STIFFENER_D = 0.5;
 
     /** Lettering sizes on the face: small, the device-label size; normal; large. */
     private static final float[] TEXT_SCALES = {1 / 192f, 1 / 128f, 1 / 88f};
@@ -141,6 +159,9 @@ public class ControlsCabinetRenderer extends SafeBlockEntityRenderer<ControlsCab
         var lo = block.sectionOffset(be.sections() - 1);
         // The console's far corner: down the extensions, or along them to the viewer's right, where a row's last section runs to the block's edge.
         double bottom = 1 + lo.y, edge = (block.extendsSideways() && be.sections() > 1 ? 0 : 2) + lo.x;
+        if(block.drawsPlate() && !block.fixedPanel())
+            for(double y : new double[] {bottom + 1.5, 12.0})
+                DeviceDraw.box(ms, buffer, light, 13.55, y, DOOR - 0.35, 14.25, y + 1.5, DOOR + 0.45, HINGE);
         ms.pushPose();
         if(be.coverOpen()) {
             ms.translate(14 / 16.0, 0, DOOR / 16);
@@ -148,13 +169,19 @@ public class ControlsCabinetRenderer extends SafeBlockEntityRenderer<ControlsCab
             ms.translate(-14 / 16.0, 0, -DOOR / 16);
         }
         if(block.drawsPlate()) {
-            DeviceDraw.box(ms, buffer, light, edge, bottom, DOOR, 14, 15, DOOR + 0.6, DOOR_FACE);
-            DeviceDraw.box(ms, buffer, light, edge, bottom, DOOR - 0.05, 14, bottom + 0.4, DOOR + 0.6, DOOR_EDGE);
-            DeviceDraw.box(ms, buffer, light, edge, 14.6, DOOR - 0.05, 14, 15, DOOR + 0.6, DOOR_EDGE);
-            DeviceDraw.box(ms, buffer, light, edge, bottom, DOOR - 0.05, edge + 0.4, 15, DOOR + 0.6, DOOR_EDGE);
-            DeviceDraw.box(ms, buffer, light, 13.6, bottom, DOOR - 0.05, 14, 15, DOOR + 0.6, DOOR_EDGE);
-            if(!block.fixedPanel())
-                DeviceDraw.box(ms, buffer, light, 2.8, 7.6, DOOR - 0.5, 3.4, 8.4, DOOR, HANDLE);
+            DeviceDraw.tbox(ms, buffer, light, edge, bottom, DOOR, 14, 15, DOOR + SKIN, DeviceDraw.PAINT);
+            DeviceDraw.frame(ms, buffer, light, edge + STRIPE_INSET, bottom + STRIPE_INSET, 14 - STRIPE_INSET, 15 - STRIPE_INSET, DOOR + 0.04, STRIPE_W, STRIPE);
+            if(!block.fixedPanel()) {
+                // The stiffener frame round the back of the door, seen when it stands open.
+                double in = DOOR + SKIN;
+                DeviceDraw.tbox(ms, buffer, light, edge, bottom, in, 14, bottom + STIFFENER_W, in + STIFFENER_D, DeviceDraw.PAINT);
+                DeviceDraw.tbox(ms, buffer, light, edge, 15 - STIFFENER_W, in, 14, 15, in + STIFFENER_D, DeviceDraw.PAINT);
+                DeviceDraw.tbox(ms, buffer, light, edge, bottom, in, edge + STIFFENER_W, 15, in + STIFFENER_D, DeviceDraw.PAINT);
+                DeviceDraw.tbox(ms, buffer, light, 14 - STIFFENER_W, bottom, in, 14, 15, in + STIFFENER_D, DeviceDraw.PAINT);
+                // The handle on the viewer's right: a dark bar on its escutcheon.
+                DeviceDraw.box(ms, buffer, light, edge + 1.1, 6.6, DOOR - 0.15, edge + 2.1, 9.8, DOOR, ESCUTCHEON);
+                DeviceDraw.box(ms, buffer, light, edge + 1.3, 6.9, DOOR - 0.6, edge + 1.9, 9.5, DOOR - 0.15, HANDLE);
+            }
         }
         if(!be.cabinetLabel().isEmpty())
             DeviceDraw.nameplate(ms, buffer, light, be.cabinetLabel(), 7.5, 15.0, 10, DOOR);

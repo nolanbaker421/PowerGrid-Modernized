@@ -3,6 +3,9 @@
   "textures": {
     "front": "powergrid_modernized:block/controls_cabinet_front",
     "side": "powergrid_modernized:block/controls_cabinet_side",
+    "plate": "powergrid_modernized:block/cabinet_plate",
+    "rail": "powergrid_modernized:block/cabinet_rail",
+    "duct": "powergrid_modernized:block/cabinet_duct",
     "terminal": "powergrid_modernized:block/panel_terminal",
     "knockout": "powergrid_modernized:block/knockout_one",
     "particle": "powergrid_modernized:block/controls_cabinet_side"

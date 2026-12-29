@@ -332,6 +332,43 @@ public final class DeviceDraw {
 
     private static final net.minecraft.resources.ResourceLocation WHITE = net.minecraft.resources.ResourceLocation.withDefaultNamespace("textures/misc/white.png");
 
+    /** The consoles' cream paint, the block models' own texture, so it is on the block atlas. */
+    public static final net.minecraft.resources.ResourceLocation PAINT = net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(com.nolanbaker.pgmodernized.PowerGridModernized.MOD_ID, "block/controls_cabinet_side");
+
+    public static net.minecraft.client.renderer.texture.TextureAtlasSprite sprite(net.minecraft.resources.ResourceLocation texture) {
+        return Minecraft.getInstance().getTextureAtlas(net.minecraft.world.inventory.InventoryMenu.BLOCK_ATLAS).apply(texture);
+    }
+
+    /**
+     * A box in 16ths of the north frame skinned in a block texture: each face shows the texture from
+     * its own corner, a pixel of face to a pixel of texture, stretched on a face wider than the texture.
+     */
+    public static void tbox(PoseStack ms, MultiBufferSource buffer, int light, double x1, double y1, double z1, double x2, double y2, double z2, net.minecraft.resources.ResourceLocation texture) {
+        var sprite = sprite(texture);
+        VertexConsumer c = buffer.getBuffer(net.minecraft.client.renderer.RenderType.entitySolid(net.minecraft.world.inventory.InventoryMenu.BLOCK_ATLAS));
+        float ax = (float) (x1 / 16), ay = (float) (y1 / 16), az = (float) (z1 / 16);
+        float bx = (float) (x2 / 16), by = (float) (y2 / 16), bz = (float) (z2 / 16);
+        float w = (float) (x2 - x1) / 16, h = (float) (y2 - y1) / 16, d = (float) (z2 - z1) / 16;
+        var pose = ms.last();
+        tquad(pose, c, light, sprite, w, h, ax, ay, az, ax, by, az, bx, by, az, bx, ay, az, 0, 0, -1);
+        tquad(pose, c, light, sprite, w, h, bx, ay, bz, bx, by, bz, ax, by, bz, ax, ay, bz, 0, 0, 1);
+        tquad(pose, c, light, sprite, d, h, ax, ay, bz, ax, by, bz, ax, by, az, ax, ay, az, -1, 0, 0);
+        tquad(pose, c, light, sprite, d, h, bx, ay, az, bx, by, az, bx, by, bz, bx, ay, bz, 1, 0, 0);
+        tquad(pose, c, light, sprite, w, d, ax, by, az, ax, by, bz, bx, by, bz, bx, by, az, 0, 1, 0);
+        tquad(pose, c, light, sprite, w, d, ax, ay, bz, ax, ay, az, bx, ay, az, bx, ay, bz, 0, -1, 0);
+    }
+
+    /** @param ue the face's extent along u in texture widths, {@code ve} along v; past 1 the texture is stretched */
+    private static void tquad(PoseStack.Pose pose, VertexConsumer c, int light, net.minecraft.client.renderer.texture.TextureAtlasSprite sprite, float ue, float ve,
+                              float x1, float y1, float z1, float x2, float y2, float z2, float x3, float y3, float z3, float x4, float y4, float z4,
+                              float nx, float ny, float nz) {
+        float u1 = sprite.getU(0), u2 = sprite.getU(Math.min(1, ue)), v1 = sprite.getV(0), v2 = sprite.getV(Math.min(1, ve));
+        vertex(pose, c, light, 255, 255, 255, x1, y1, z1, u1, v1, nx, ny, nz);
+        vertex(pose, c, light, 255, 255, 255, x2, y2, z2, u1, v2, nx, ny, nz);
+        vertex(pose, c, light, 255, 255, 255, x3, y3, z3, u2, v2, nx, ny, nz);
+        vertex(pose, c, light, 255, 255, 255, x4, y4, z4, u2, v1, nx, ny, nz);
+    }
+
     /**
      * A box in 16ths of the north frame, every face lit flat in one colour. The buffer is fetched
      * for every box: a text draw in between switches the immediate buffer source to another render
