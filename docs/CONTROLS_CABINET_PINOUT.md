@@ -225,7 +225,10 @@ the output module's channel to the supply's `-`.
 | Pilot light, Buzzer | `A1`, `A2` | lit, or sounding, at 5 V or more across them (5 kΩ) |
 | Lamp in a button's cap | `X1`, `X2` | on a momentary, up, down or toggle button whose backlight is set to *wired by hand*: lit at 5 V or more |
 | Speed dial | `+`, `W`, `-` | a 10 kΩ potentiometer: `W` is the knob's share of the volts between `+` and `-` |
-| Number display, Gauge, Bar gauge | `+`, `-` | a voltmeter: shows the volts across them scaled so 10 V is full scale (a wrench cycles 10, 100, 1000, 10000); or put on an analog output channel in its settings instead, with no terminals |
+| Number display, Gauge, Bar gauge | `+`, `-` | a voltmeter: shows the volts across them scaled so 10 V is full scale (a wrench cycles 10, 100, 1000, 10000) |
+
+The `<` `>` beside a device in the cabinet view lay these splices for a channel, or take them
+off: the splices are real and can be cut in the splice view.
 
 A pressed device still reads as `D<cell>` in rungs and to computers whichever way it is wired.
 

@@ -4,6 +4,34 @@ Every release of PowerGrid: Modernized, newest first. Versions follow the jar na
 `powergrid-modernized-mc1.21.1-<version>.jar`. The user guide in `docs/USER_GUIDE.md` describes
 each feature in full; this file says what changed and when.
 
+## 0.151.0 — 2026-12-28
+
+### Fixed
+- A Number Display taken off *terminals* in the cabinet view could not be put back on them, and
+  a Gauge or Bar Gauge had no `<` `>` at all. Every door device but the clock now has them.
+
+### Changed
+- **The cabinet view lays the wires.** The `<` `>` beside a door device no longer switch it
+  between a channel and its terminals: they pick a channel and the cabinet lays the splices
+  that put the device on it, the way you would by hand. A button goes from the supply's `+`
+  through its `1` and `2` into the input channel, and the module's `COM` goes to the supply's
+  `-` if nothing is on it yet; a selector's or rotary's second contact takes the next channel;
+  a light goes from the output channel through `A1` and `A2` to `-`; a dial sits across `+` and
+  `-` with `W` on the analog input, or across a drive's `+10` and `COM` with `W` on `AI`; a
+  button on a drive takes its `+24` and `DI` pin; a display goes across an analog output's
+  channel and `COM`. Picking another channel moves the splices; picking *not wired* takes them
+  off. The wires are real: they show in the splice view and run through the ducts, and cutting
+  them there unwires the device, which the view then reports. The name beside the arrows reads
+  what the splices say, so a device you wired by hand onto a channel shows that channel too.
+  A display still on an analog output channel from before keeps it until you touch its arrows,
+  which lay the splices and make it a voltmeter (10 V full scale, so set its scale with a
+  wrench if the program writes big numbers).
+  Needs testing: on a button, step to an input channel and see the three splices appear in the
+  splice view and the wire run through the ducts; step to *not wired* and see them go; splice a
+  light by hand to an output channel and see the view name that channel; cut one of its splices
+  and see the view fall back to *terminals A1, A2*; on a gauge, step to an analog output channel
+  and see `+` and `-` land on the channel and COM.
+
 ## 0.150.1 — 2026-12-28
 
 ### Fixed

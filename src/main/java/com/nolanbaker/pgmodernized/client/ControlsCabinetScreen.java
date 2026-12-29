@@ -135,6 +135,7 @@ public class ControlsCabinetScreen extends Screen {
         for(int cell = 0; cell < cabinet.cells(); ++cell) {
             k = k * 31 + (cabinet.device(cell) == null ? 0 : cabinet.device(cell).ordinal() + 1);
             k = k * 67 + cabinet.wireOf(cell) + 2;
+            k = k * 67 + cabinet.wiredTarget(cell) + 2;
             k = k * 11 + cabinet.colorOf(cell);
             k = k * 67 + cabinet.backlightOf(cell) + 2;
             k = k * 31 + cabinet.labelOf(cell).hashCode();
@@ -194,8 +195,17 @@ public class ControlsCabinetScreen extends Screen {
         return out;
     }
 
+    /** What a cell is wired to: for a device wired by hand, the channel its splices land it on, else its own terminals. */
+    private static int current(ControlsCabinetBlockEntity cabinet, int cell) {
+        int target = cabinet.wireOf(cell);
+        if(target != ControlsCabinetBlockEntity.MANUAL)
+            return target;
+        int laid = cabinet.wiredTarget(cell);
+        return laid >= 0 ? laid : ControlsCabinetBlockEntity.MANUAL;
+    }
+
     private static Component wireName(ControlsCabinetBlockEntity cabinet, int cell) {
-        return wireNameFor(cabinet, cabinet.device(cell), cabinet.wireOf(cell));
+        return wireNameFor(cabinet, cabinet.device(cell), current(cabinet, cell));
     }
 
     static Component wireNameFor(ControlsCabinetBlockEntity cabinet, @Nullable PanelDevice device, int target) {
@@ -230,7 +240,7 @@ public class ControlsCabinetScreen extends Screen {
         var targets = targets(cabinet, cell);
         if(targets.isEmpty())
             return;
-        int at = targets.indexOf(cabinet.wireOf(cell));
+        int at = targets.indexOf(current(cabinet, cell));
         int next = Math.floorMod((at < 0 ? targets.size() - 1 : at) + direction, targets.size());
         PacketDistributor.sendToServer(new ControlsPayload(pos, ControlsPayload.WIRE, cell, targets.get(next)));
     }
@@ -449,9 +459,10 @@ public class ControlsCabinetScreen extends Screen {
             if(device != null) {
                 int c = cell;
                 int x = left + 130;
-                if(device == PanelDevice.DISPLAY) {
+                if(device != PanelDevice.CLOCK) {
+                    // The arrows lay the splices for a channel, or take them off; the name reads what the splices say.
                     button(Component.literal("<"), x, y, 14, b -> step(cabinet, c, -1));
-                    lines.add(new Line(wireName(cabinet, cell), x + 18, y + 6, cabinet.wireOf(cell) < 0 ? DIM : WIRE));
+                    lines.add(new Line(wireName(cabinet, cell), x + 18, y + 6, current(cabinet, cell) < 0 && current(cabinet, cell) != ControlsCabinetBlockEntity.MANUAL ? DIM : WIRE));
                     button(Component.literal(">"), x + 110, y, 14, b -> step(cabinet, c, 1));
                 } else {
                     lines.add(new Line(wireName(cabinet, cell), x, y + 6, WIRE));

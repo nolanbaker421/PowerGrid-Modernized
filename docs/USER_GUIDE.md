@@ -2346,8 +2346,12 @@ the door off again once its cells are empty.
   they are, 100, 1000 or 10000). A button for the PLC goes from the supply's `+` through its contact into an input
   module's channel; a light on a PLC output goes from the output module's channel to the
   supply's `-`; a start button can just as well go straight into a contactor's coil or a drive's
-  `DI1`. A display or gauge may instead be put on an analog output channel in its settings, as
-  before, and then shows the written number itself and has no terminals. Every pin of
+  `DI1`. The `<` `>` beside a device in the cabinet view lay those splices for you: pick an input
+  channel and the button is spliced from the supply's `+` through its contact into the channel,
+  with the module's `COM` on the supply's `-`; pick an analog output channel for a display and
+  its `+` and `-` go across the channel and `COM`; pick *not wired* and its splices come off.
+  The wires are real: they show in the splice view and the ducts, and cutting them there unwires
+  the device, which the view then reports beside the arrows. Every pin of
   every module is listed in [docs/CONTROLS_CABINET_PINOUT.md](CONTROLS_CABINET_PINOUT.md). The
   **List view** link shows every slot and cell on one page.
 - **Computers** see `powergrid_controls`, with slots, channels and cells numbered from 1:

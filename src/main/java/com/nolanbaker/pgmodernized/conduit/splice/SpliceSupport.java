@@ -58,6 +58,33 @@ public final class SpliceSupport {
         return run != null && run.conductor(host.conductorOf(terminal)) != null;
     }
 
+    /** Adds the splice unless it is there already. Server side. */
+    public void add(int a, int b) {
+        if(a == b || !terminalUsable(a) || !terminalUsable(b))
+            return;
+        for(var s : splices)
+            if((s[0] == a && s[1] == b) || (s[0] == b && s[1] == a))
+                return;
+        splices.add(new int[] {Math.min(a, b), Math.max(a, b)});
+        changed();
+    }
+
+    /** Takes off every splice the test picks; true when any went. Server side. */
+    public boolean removeWhere(java.util.function.Predicate<int[]> which) {
+        if(!splices.removeIf(which))
+            return false;
+        changed();
+        return true;
+    }
+
+    /** Whether any splice lands on that terminal. */
+    public boolean touches(int terminal) {
+        for(var s : splices)
+            if(s[0] == terminal || s[1] == terminal)
+                return true;
+        return false;
+    }
+
     /** Adds the splice if absent, removes it if present. Server side. */
     public void toggle(int a, int b) {
         if(a == b || !terminalUsable(a) || !terminalUsable(b))

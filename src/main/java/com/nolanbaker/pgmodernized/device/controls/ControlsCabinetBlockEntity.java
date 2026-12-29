@@ -4680,16 +4680,152 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         return device.isOutput() && module == ControlModule.DIGITAL_OUT;
     }
 
-    /** Server side, from the screen: wire a cell to slot * CHANNELS + channel, or -1 for nothing. */
+    /**
+     * Server side, from the screen: wire a cell to slot * CHANNELS + channel, or -1 for nothing.
+     * For a device wired by hand this lays the splices: its old ones come off its terminals and
+     * the ones that put it on that channel go on, through the supply's + and - where the
+     * circuit needs them, so the wires are real and can be cut again. The clock, which has no
+     * terminals, just takes the channel.
+     */
     public void setWire(int cell, int target) {
         if(!canWire(cell, target))
             return;
-        boolean rebuild = wire[cell] == MANUAL || target == MANUAL;
-        wire[cell] = target;
-        if(rebuild)
-            rebuildCircuit();
+        var device = panel[cell];
+        var splices = splices();
+        if(!canWireManually(device) || splices == null || target == MANUAL) {
+            boolean rebuild = wire[cell] == MANUAL || target == MANUAL;
+            wire[cell] = target;
+            if(rebuild)
+                rebuildCircuit();
+            dirty = true;
+            syncTimer = 2;
+            return;
+        }
+        splices.removeWhere(s -> CabinetLayout.cellOfTerminal(s[0]) == cell || CabinetLayout.cellOfTerminal(s[1]) == cell);
+        if(target >= 0)
+            layWires(cell, device, target);
+        wire[cell] = MANUAL;
+        rebuildCircuit();
         dirty = true;
         syncTimer = 2;
+        setChanged();
+    }
+
+    /** The slot of the first power supply on the rail, or -1. */
+    private int supplySlot() {
+        for(int slot = 0; slot < MAX_RAIL; ++slot)
+            if(rail[slot] == ControlModule.POWER_SUPPLY)
+                return slot;
+        return -1;
+    }
+
+    private void splice(int a, int b) {
+        if(a >= 0 && b >= 0)
+            splices().add(a, b);
+    }
+
+    /** A splice a module needs once, its COM to the supply's -, laid only while nothing is on the terminal yet. */
+    private void spliceIfFree(int a, int b) {
+        if(a >= 0 && b >= 0 && !splices().touches(a))
+            splices().add(a, b);
+    }
+
+    /**
+     * The splices that put a hand-wired device on a channel: a button from the supply's + through
+     * its contact into an input channel (a selector's or rotary's second contact into the next
+     * channel), with the module's COM on the supply's - if it has nothing yet; a light from an
+     * output channel to the supply's -; a dial across + and - with its wiper on an analog input,
+     * or across a drive's +10 and COM with the wiper on AI; a button on a drive's +24 and DI pin;
+     * a display across an analog output's channel and COM.
+     */
+    private void layWires(int cell, PanelDevice device, int target) {
+        int slot = target / CHANNELS, ch = target % CHANNELS;
+        var module = rail[slot];
+        if(module == null)
+            return;
+        int psu = supplySlot();
+        int plus = psu < 0 ? -1 : CabinetLayout.ioTerminal(psu, SLOT_CONTACTS), minus = psu < 0 ? -1 : CabinetLayout.ioTerminal(psu, SLOT_CONTACTS + 1);
+        int t0 = CabinetLayout.cellTerminal(cell, 0), t1 = CabinetLayout.cellTerminal(cell, 1), t2 = CabinetLayout.cellTerminal(cell, 2);
+        int pins = module == ControlModule.DRIVE ? slot + 1 : slot;
+        if(device.isAnalogDisplay()) {
+            splice(t0, CabinetLayout.aiTerminal(slot, ch));
+            splice(t1, CabinetLayout.ioTerminal(slot, 0));
+        } else if(device.isContinuous()) {
+            if(module == ControlModule.ANALOG_IN) {
+                splice(t0, plus);
+                splice(t2, minus);
+                splice(t1, CabinetLayout.aiTerminal(slot, ch));
+                spliceIfFree(CabinetLayout.ioTerminal(slot, 0), minus);
+            } else {
+                splice(t0, CabinetLayout.ioTerminal(pins, CTL_P10));
+                splice(t2, CabinetLayout.ioTerminal(pins, CTL_COM));
+                splice(t1, CabinetLayout.ioTerminal(pins, CTL_AI));
+            }
+        } else if(device.isInput()) {
+            if(module == ControlModule.DIGITAL_IN) {
+                splice(t0, plus);
+                splice(t1, CabinetLayout.ioTerminal(slot, ch));
+                if(device.isPositional() && ch < CHANNELS - 1)
+                    splice(t2, CabinetLayout.ioTerminal(slot, ch + 1));
+                spliceIfFree(CabinetLayout.aiTerminal(slot, 0), minus);
+            } else {
+                splice(t0, CabinetLayout.ioTerminal(pins, CTL_P24));
+                splice(t1, CabinetLayout.ioTerminal(pins, CTL_DI1 + ch));
+            }
+        } else if(device.isOutput()) {
+            splice(t0, CabinetLayout.ioTerminal(slot, ch));
+            splice(t1, minus);
+        }
+    }
+
+    /**
+     * The channel index a hand-wired cell's splices put it on, read off the splice from its
+     * signal pin (a button's 2, a selector's L, a light's A1, a dial's W, a display's +) to a
+     * module's terminal; -1 when that pin lands nowhere a channel lives. Client and server.
+     */
+    public int wiredTarget(int cell) {
+        var device = cell >= 0 && cell < MAX_CELLS ? panel[cell] : null;
+        var splices = splices();
+        if(device == null || splices == null || wire[cell] != MANUAL)
+            return -1;
+        int pin = device.isAnalogDisplay() || device.isOutput() ? 0 : 1;
+        int term = CabinetLayout.cellTerminal(cell, pin);
+        for(var s : splices.list()) {
+            int other = s[0] == term ? s[1] : s[1] == term ? s[0] : -1;
+            if(other < 0)
+                continue;
+            int target = channelOfTerminal(other);
+            if(target >= 0 && canWire(cell, target))
+                return target;
+        }
+        return -1;
+    }
+
+    /** The channel index (slot * CHANNELS + channel) a module terminal stands for: an I/O channel, an analog channel, or a drive's or VFD module's DI or AI pin; -1 for any other terminal. */
+    private int channelOfTerminal(int terminal) {
+        int io = CabinetLayout.ioChannel(terminal);
+        if(io >= 0) {
+            int slot = io / CHANNELS, ch = io % CHANNELS;
+            var module = rail[slot];
+            if(module == ControlModule.DIGITAL_IN || module == ControlModule.DIGITAL_OUT)
+                return io;
+            int drive = module == ControlModule.VFD ? slot : module == null && isTail(slot) ? slot - 1 : -1;
+            if(drive >= 0) {
+                if(ch >= CTL_DI1 && ch <= CTL_DI3)
+                    return drive * CHANNELS + (ch - CTL_DI1);
+                if(ch == CTL_AI)
+                    return drive * CHANNELS + ControlModule.VFD_SPEED;
+            }
+            return -1;
+        }
+        int ai = CabinetLayout.aiIndex(terminal);
+        if(ai >= 0) {
+            int slot = ai / ANALOG_CHANNELS, ch = ai % ANALOG_CHANNELS;
+            var module = rail[slot];
+            if(module == ControlModule.ANALOG_IN || module == ControlModule.ANALOG_OUT)
+                return slot * CHANNELS + ch;
+        }
+        return -1;
     }
 
     public int psuVolts(int slot) {
