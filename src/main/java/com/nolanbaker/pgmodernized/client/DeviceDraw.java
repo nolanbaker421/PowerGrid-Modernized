@@ -423,6 +423,20 @@ public final class DeviceDraw {
         tquad(pose, c, light, sprite, w, d, ax, ay, bz, ax, ay, az, bx, ay, az, bx, ay, bz, 0, -1, 0);
     }
 
+    /**
+     * A whole texture on a rectangle facing out of the north frame at depth z, read as the viewer
+     * does: its left edge at x2, its top at y2. The texture is a file of its own, not an atlas sprite.
+     */
+    public static void face(PoseStack ms, MultiBufferSource buffer, int light, double x1, double y1, double x2, double y2, double z, net.minecraft.resources.ResourceLocation texture) {
+        VertexConsumer c = buffer.getBuffer(net.minecraft.client.renderer.RenderType.entitySolid(texture));
+        var pose = ms.last();
+        float ax = (float) (x1 / 16), ay = (float) (y1 / 16), bx = (float) (x2 / 16), by = (float) (y2 / 16), fz = (float) (z / 16);
+        vertex(pose, c, light, 255, 255, 255, ax, ay, fz, 1, 1, 0, 0, -1);
+        vertex(pose, c, light, 255, 255, 255, ax, by, fz, 1, 0, 0, 0, -1);
+        vertex(pose, c, light, 255, 255, 255, bx, by, fz, 0, 0, 0, 0, -1);
+        vertex(pose, c, light, 255, 255, 255, bx, ay, fz, 0, 1, 0, 0, -1);
+    }
+
     /** @param ue the face's extent along u in texture widths, {@code ve} along v; past 1 the texture is stretched */
     private static void tquad(PoseStack.Pose pose, VertexConsumer c, int light, net.minecraft.client.renderer.texture.TextureAtlasSprite sprite, float ue, float ve,
                               float x1, float y1, float z1, float x2, float y2, float z2, float x3, float y3, float z3, float x4, float y4, float z4,

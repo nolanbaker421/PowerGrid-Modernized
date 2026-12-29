@@ -6,7 +6,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from gen_breaker_panel_assets import ASSETS, DATA, MOD, canvas, dump, element, fill, shade, write_png, loot_table, recipe
+from gen_breaker_panel_assets import ASSETS, DATA, FONT, MOD, canvas, dump, element, fill, shade, write_png, loot_table, recipe
 
 NAME = "controls_cabinet"
 BODY = (2, 1, 10, 14, 15, 16)
@@ -42,6 +42,143 @@ def grain(img, rgb, amount=4, seed=0):
             h = (x * 73856093 ^ y * 19349663 ^ seed * 83492791) & 0xffff
             d = (h % (2 * amount + 1)) - amount
             img[y][x] = tuple(max(0, min(255, c + d)) for c in rgb) + (255,)
+
+
+# A 3x5 capital font for the modules' printed names; digits come from the breaker panel's FONT.
+GLYPHS = {
+    "A": ["010", "101", "111", "101", "101"], "B": ["110", "101", "110", "101", "110"], "C": ["011", "100", "100", "100", "011"],
+    "D": ["110", "101", "101", "101", "110"], "E": ["111", "100", "110", "100", "111"], "F": ["111", "100", "110", "100", "100"],
+    "I": ["111", "010", "010", "010", "111"], "K": ["101", "101", "110", "101", "101"], "L": ["100", "100", "100", "100", "111"],
+    "M": ["101", "111", "111", "101", "101"], "N": ["110", "101", "101", "101", "101"], "O": ["111", "101", "101", "101", "111"],
+    "P": ["111", "101", "111", "100", "100"], "R": ["110", "101", "110", "101", "101"], "S": ["011", "100", "010", "001", "110"],
+    "T": ["111", "010", "010", "010", "010"], "U": ["101", "101", "101", "101", "111"], "V": ["101", "101", "101", "101", "010"],
+    "X": ["101", "101", "010", "101", "101"], "Y": ["101", "101", "010", "010", "010"],
+}
+
+
+def glyph_text(img, x, y, s, rgb):
+    for ch in s:
+        glyph = GLYPHS.get(ch) or FONT[ch]
+        for dy, row in enumerate(glyph):
+            for dx, bit in enumerate(row):
+                if bit == "1":
+                    fill(img, x + dx, y + dy, x + dx + 1, y + dy + 1, rgb)
+        x += 4
+
+
+# What each module's face says, and which faces carry the status window the renderer lights.
+MODULE_LABELS = {"power_supply_module": "PSU", "digital_in_module": "DI8", "digital_out_module": "DO8", "relay_module": "RLY",
+                 "vfd_control_module": "VFD", "plc_module": "PLC", "analog_in_module": "AI4", "analog_out_module": "AO4",
+                 "contactor": "K", "control_relay": "CR", "timer_relay": "TR", "voltage_monitor": "VM", "drive_module": "DRIVE",
+                 "protective_relay": "PR", "ship_instrument_module": "NAV", "reactor_instrument_module": "RX"}
+LIT_MODULES = {"power_supply_module", "plc_module", "vfd_control_module", "contactor", "control_relay", "timer_relay",
+               "voltage_monitor", "drive_module", "protective_relay"}
+# Mirrors ControlsCabinetRenderer: a module is 2.35 units wide a slot (the drive takes two), 4.5 tall,
+# its status light 0.6..1.3 from its right edge and 1.6..2.3 up from its foot.
+MODULE_W, SLOT_PITCH, MODULE_H = 2.35, 2.75, 4.5
+
+
+def module_faces():
+    """Each module's printed face, 16 px wide (32 for the drive) by 32 tall over the renderer's 2.35 by
+    4.5 units, read as the viewer sees it: terminal strips top and bottom, the colour band, the name,
+    the status window where the renderer puts the light, and a detail that says what it is."""
+    folder = os.path.join(ASSETS, "textures", "block", "module_face")
+    os.makedirs(folder, exist_ok=True)
+    body = (0xc8, 0xca, 0xc6)
+    strip = (0xa8, 0xaa, 0xa6)
+    term = (0x3a, 0x3c, 0x40)
+    slot = (0x9a, 0x9c, 0xa0)
+    ink = (0x20, 0x22, 0x24)
+    window = (0x16, 0x18, 0x1a)
+    screen = (0x1c, 0x20, 0x24)
+    green = (0x40, 0xd0, 0x60)
+    for name, stripe in MODULES.items():
+        wide = name == "drive_module"
+        w = 32 if wide else 16
+        units = MODULE_W + (SLOT_PITCH if wide else 0)
+        img = canvas(w, 32)
+        grain(img, body, 3, sum(map(ord, name)))
+        fill(img, 0, 0, w, 6, strip)
+        fill(img, 0, 26, w, 32, strip)
+        for tx in range(1, w - 3, 5):
+            for ty in (1, 27):
+                fill(img, tx, ty, tx + 4, ty + 4, term)
+                fill(img, tx + 1, ty + 1, tx + 3, ty + 2, slot)
+        fill(img, 1, 7, w - 1, 10, stripe)
+        label = MODULE_LABELS[name]
+        glyph_text(img, (w - (len(label) * 4 - 1)) // 2, 11, label, ink)
+        if name in LIT_MODULES:
+            c1, c2 = round((units - 1.3) / units * w), round((units - 0.6) / units * w)
+            fill(img, c1, 16, c2, 21, window)
+
+        def leds(n, rgb, y=17):
+            pitch = (w - 2) // n
+            for i in range(n):
+                fill(img, 1 + i * pitch + (pitch - 1) // 2, y, 2 + i * pitch + (pitch - 1) // 2, y + 2, rgb)
+
+        def display(x1, y1, x2, y2, rgb=green):
+            fill(img, x1, y1, x2, y2, screen)
+            fill(img, x1 + 1, y1 + 1, x2 - 2, y1 + 2, rgb)
+
+        if name == "power_supply_module":
+            fill(img, 2, 22, 6, 26, term)                      # the voltage knob
+            fill(img, 4, 22, 5, 23, slot)
+            glyph_text(img, 8, 21, "24", ink)
+        elif name in ("digital_in_module", "digital_out_module"):
+            leds(8, (0x2a, 0x6a, 0x34) if name == "digital_in_module" else (0x9a, 0x5a, 0x20))
+            leds(8, (0x2a, 0x6a, 0x34) if name == "digital_in_module" else (0x9a, 0x5a, 0x20), 22)
+        elif name == "relay_module":
+            leds(2, (0x9a, 0x7a, 0x20))
+            fill(img, 2, 23, 6, 24, ink)                       # a contact: fixed blade, gap, the moving blade raised
+            fill(img, 10, 23, 14, 24, ink)
+            fill(img, 7, 21, 8, 22, ink)
+            fill(img, 8, 22, 9, 23, ink)
+        elif name == "vfd_control_module":
+            display(2, 22, 14, 26)
+        elif name == "plc_module":
+            display(2, 22, 14, 26)
+            fill(img, 2, 17, 4, 19, (0x30, 0x90, 0x40))         # RUN and ERR
+            fill(img, 5, 17, 7, 19, (0x70, 0x28, 0x28))
+        elif name in ("analog_in_module", "analog_out_module"):
+            leds(4, (0x30, 0x60, 0x90))
+            for x in range(2, 15, 4):                           # the trimmers
+                fill(img, x, 22, x + 2, 24, term)
+        elif name == "contactor":
+            for x in (3, 7, 11):                                # three poles
+                fill(img, x, 22, x + 2, 26, ink)
+            fill(img, 2, 23, 14, 24, slot)
+        elif name == "control_relay":
+            fill(img, 2, 23, 6, 24, ink)
+            fill(img, 10, 23, 14, 24, ink)
+            fill(img, 7, 21, 8, 22, ink)
+            fill(img, 8, 22, 9, 23, ink)
+        elif name == "timer_relay":
+            fill(img, 5, 21, 11, 26, term)                      # the time dial
+            fill(img, 6, 22, 10, 25, body)
+            fill(img, 8, 22, 9, 24, ink)
+        elif name == "voltage_monitor":
+            display(2, 22, 14, 26, (0xd0, 0xb0, 0x30))
+        elif name == "drive_module":
+            display(2, 16, 19, 21)
+            for x in range(21, 31, 4):                          # the keypad
+                for y in (17, 22):
+                    fill(img, x, y, x + 2, y + 2, term)
+            fill(img, 2, 22, 19, 26, screen)
+        elif name == "protective_relay":
+            display(2, 22, 14, 26)
+            fill(img, 2, 17, 4, 19, (0x90, 0x28, 0x28))         # TRIP
+        elif name == "ship_instrument_module":
+            fill(img, 7, 17, 9, 25, ink)                        # a compass rose, north in red
+            fill(img, 4, 20, 12, 22, ink)
+            fill(img, 7, 17, 9, 19, (0xd0, 0x30, 0x30))
+        elif name == "reactor_instrument_module":
+            yellow = (0xe8, 0xc0, 0x20)
+            fill(img, 4, 17, 12, 25, yellow)                    # a trefoil on yellow
+            fill(img, 7, 18, 9, 20, ink)
+            fill(img, 5, 22, 7, 24, ink)
+            fill(img, 9, 22, 11, 24, ink)
+            fill(img, 8, 21, 9, 22, ink)
+        write_png(os.path.join(folder, name + ".png"), img)
 
 
 def textures():
@@ -544,6 +681,7 @@ def data():
 
 def main():
     textures()
+    module_faces()
     model()
     extension_assets()
     desk_assets()

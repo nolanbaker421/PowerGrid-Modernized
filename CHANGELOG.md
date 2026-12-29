@@ -4,6 +4,24 @@ Every release of PowerGrid: Modernized, newest first. Versions follow the jar na
 `powergrid-modernized-mc1.21.1-<version>.jar`. The user guide in `docs/USER_GUIDE.md` describes
 each feature in full; this file says what changed and when.
 
+## 0.145.0 — 2026-12-28
+
+### Changed
+- **Rail modules with printed faces.** Every module on a cabinet rail now wears a face of its
+  own: terminal strips top and bottom with the screws standing off them, its colour band, its
+  name in print (PSU, DI8, DO8, RLY, VFD, PLC, AI4, AO4, K, CR, TR, VM, DRIVE, PR, NAV, RX), the
+  dark status window the light shows in, and a detail that says what it is: a voltage knob on the
+  supply, eight channel lamps on the I/O modules, a contact symbol on the relays, a display on the
+  PLC, VFD, drive, monitor and protective relay with RUN and TRIP lamps, three poles on the
+  contactor, a dial on the timer, a compass on the ship instrument and a trefoil on the reactor
+  instrument. A contactor with an overload relay fitted shows it clipped underneath, with its blue
+  reset button and amps dial. The faces are 16 by 32 textures from the generator, in
+  `textures/block/module_face`.
+  Needs testing: each module on a rail reads its name the right way round (not mirrored) with the
+  band at the top; the status light sits in the window on the supply, PLC, VFD, drive, relays,
+  monitor and protective relay; a contactor's overload block appears when one is fitted and the
+  fault light goes red when it trips; the drive's two-slot face is not stretched or doubled.
+
 ## 0.144.0 — 2026-12-28
 
 ### Changed

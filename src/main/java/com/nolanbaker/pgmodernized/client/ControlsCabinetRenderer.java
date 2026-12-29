@@ -17,8 +17,9 @@ import static com.nolanbaker.pgmodernized.device.controls.ControlsCabinetBlock.C
 /**
  * Draws the cabinet's insides and its door, in the block's north frame turned to its facing: the
  * fitted modules on the rails (the plate, rails and ducts are the block model's), each a light
- * grey block with its terminals, colour band and, for a relay device, a light that shows its
- * contacts; then the door in the shell's cream paint with its black trim stripe, flat on the front
+ * grey block wearing its printed face (name, colour band, terminals, a detail of its kind), with
+ * terminal screws standing off it and, for a relay device, a light that shows its contacts;
+ * then the door in the shell's cream paint with its black trim stripe, flat on the front
  * or swung open on a hinge at the viewer's left, with its devices and nameplate riding on it. The
  * devices themselves are {@link DeviceDraw}'s.
  */
@@ -73,13 +74,21 @@ public class ControlsCabinetRenderer extends SafeBlockEntityRenderer<ControlsCab
         ms.popPose();
     }
 
-    private static final int MODULE = 0xC8CAC6, MODULE_DARK = 0x3A3C40, TERMINAL = 0x44464A, LIGHT_ON = 0x40E060, LIGHT_OFF = 0x303236, LIGHT_FAULT = 0xE04040;
+    private static final int MODULE = 0xC8CAC6, TERMINAL = 0x44464A, OVERLOAD = 0x5A5E64, RESET = 0x3060E0, LIGHT_ON = 0x40E060, LIGHT_OFF = 0x303236, LIGHT_FAULT = 0xE04040;
     private static final double MODULE_Z1 = 12.4, MODULE_Z2 = 14.6, MODULE_W = ControlsCabinetBlock.RAIL_PITCH - 0.4;
+
+    /** Each module's printed face, a texture of its own under {@code textures/block/module_face}. */
+    private static final java.util.EnumMap<ControlModule, ResourceLocation> FACES = new java.util.EnumMap<>(ControlModule.class);
+
+    private static ResourceLocation face(ControlModule module) {
+        return FACES.computeIfAbsent(module, m -> ResourceLocation.fromNamespaceAndPath(com.nolanbaker.pgmodernized.PowerGridModernized.MOD_ID, "textures/block/module_face/" + m.id() + ".png"));
+    }
 
     /**
      * The modules on the rails, a section at a time, a block lower per extension: a light grey
-     * body with a row of terminal screws along its top and bottom, its colour band under the top
-     * row, and a status light.
+     * body wearing its printed face, with a row of terminal screws standing off its top and
+     * bottom, a status light in the face's window, and under a contactor its overload relay when
+     * one is fitted.
      */
     private static void interior(ControlsCabinetBlockEntity be, PoseStack ms, MultiBufferSource buffer, int light) {
         for(int section = 0; section < be.sections(); ++section) {
@@ -92,22 +101,28 @@ public class ControlsCabinetRenderer extends SafeBlockEntityRenderer<ControlsCab
                 double x1 = ControlsCabinetBlock.slotX(slot + module.width() - 1) + 0.2, x2 = ControlsCabinetBlock.slotX(slot) + ControlsCabinetBlock.RAIL_PITCH - 0.2;
                 double y1 = ControlsCabinetBlock.slotY(slot) + dy, y2 = y1 + ControlsCabinetBlock.MODULE_H;
                 DeviceDraw.box(ms, buffer, light, x1, y1, MODULE_Z1, x2, y2, MODULE_Z2, MODULE);
-                DeviceDraw.box(ms, buffer, light, x1, y2 - 1.35, MODULE_Z1 - 0.05, x2, y2 - 0.95, MODULE_Z1, moduleColor(module));
+                DeviceDraw.face(ms, buffer, light, x1, y1, x2, y2, MODULE_Z1 - 0.01, face(module));
                 terminals(ms, buffer, light, x1, x2, y2 - 0.75, y2 - 0.25);
                 terminals(ms, buffer, light, x1, x2, y1 + 0.25, y1 + 0.75);
+                if(module == ControlModule.CONTACTOR && be.overloadFitted(slot)) {
+                    // The overload relay clipped under the contactor: a darker block with its blue reset button and amps dial.
+                    DeviceDraw.box(ms, buffer, light, x1 + 0.2, y1 + 0.85, MODULE_Z1 - 0.3, x2 - 0.2, y1 + 1.55, MODULE_Z1 - 0.01, OVERLOAD);
+                    DeviceDraw.box(ms, buffer, light, x1 + 0.4, y1 + 1.0, MODULE_Z1 - 0.42, x1 + 0.8, y1 + 1.4, MODULE_Z1 - 0.3, RESET);
+                    DeviceDraw.box(ms, buffer, light, x2 - 0.9, y1 + 1.0, MODULE_Z1 - 0.36, x2 - 0.4, y1 + 1.4, MODULE_Z1 - 0.3, 0xF0EDE4);
+                }
                 if(module.isRelayDevice()) {
                     boolean fault = (module == ControlModule.CONTACTOR && be.overloadFitted(slot) && be.overload(slot).tripped)
                             || (module == ControlModule.VOLTAGE_MONITOR && be.monitor(slot).fault != 0);
-                    DeviceDraw.box(ms, buffer, fault || be.closed(slot) ? LightTexture.FULL_BRIGHT : light, x1 + 0.6, y1 + 1.6, MODULE_Z1 - 0.1, x1 + 1.3, y1 + 2.3, MODULE_Z1,
+                    DeviceDraw.box(ms, buffer, fault || be.closed(slot) ? LightTexture.FULL_BRIGHT : light, x1 + 0.6, y1 + 1.6, MODULE_Z1 - 0.12, x1 + 1.3, y1 + 2.3, MODULE_Z1 - 0.02,
                             fault ? LIGHT_FAULT : be.closed(slot) ? LIGHT_ON : LIGHT_OFF);
                 } else if(module == ControlModule.PROTECTIVE_RELAY) {
                     var p = be.protection(slot);
                     boolean lit = be.isPowered();
-                    DeviceDraw.box(ms, buffer, lit ? LightTexture.FULL_BRIGHT : light, x1 + 0.6, y1 + 1.6, MODULE_Z1 - 0.1, x1 + 1.3, y1 + 2.3, MODULE_Z1,
+                    DeviceDraw.box(ms, buffer, lit ? LightTexture.FULL_BRIGHT : light, x1 + 0.6, y1 + 1.6, MODULE_Z1 - 0.12, x1 + 1.3, y1 + 2.3, MODULE_Z1 - 0.02,
                             !lit ? LIGHT_OFF : p.tripped ? LIGHT_FAULT : p.picked ? 0xF0B020 : LIGHT_ON);
                 } else if(module == ControlModule.POWER_SUPPLY || module == ControlModule.PLC || module.commandsDrive()) {
                     boolean on = module.commandsDrive() ? be.vfdRunning(slot) : be.isPowered();
-                    DeviceDraw.box(ms, buffer, on ? LightTexture.FULL_BRIGHT : light, x1 + 0.6, y1 + 1.6, MODULE_Z1 - 0.1, x1 + 1.3, y1 + 2.3, MODULE_Z1, on ? LIGHT_ON : LIGHT_OFF);
+                    DeviceDraw.box(ms, buffer, on ? LightTexture.FULL_BRIGHT : light, x1 + 0.6, y1 + 1.6, MODULE_Z1 - 0.12, x1 + 1.3, y1 + 2.3, MODULE_Z1 - 0.02, on ? LIGHT_ON : LIGHT_OFF);
                 }
             }
         }
