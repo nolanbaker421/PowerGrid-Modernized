@@ -2185,7 +2185,9 @@ several remotes may be paired to the same base.
 
 A wall cabinet with DIN rails and wiring ducts inside, laid out as you like, and a door that takes devices anywhere on it, for the operator side of
 a machine: cream painted steel with a black trim stripe, an orange mounting plate carrying the rails and the
-ducts, with the wires of every splice you make showing from the terminals into the ducts. It mounts on a wall like the CT cabinet, has twelve conduit knockouts (four top, four
+ducts, with the wires of every splice you make showing from the terminals into the ducts and running
+on through them to wherever they go; the duct lids come off for a viewer in Engineer's Goggles (wall
+view on) or with wire cutters in hand. It mounts on a wall like the CT cabinet, has twelve conduit knockouts (four top, four
 bottom, two each side) and one Cat6 jack on the left side, as you face the door, that puts the whole cabinet on the
 computer network as `powergrid_controls`. The door is an item, a **Controls Cabinet Door**, hung
 on the front like a breaker panel's cover: until it is hung, and whenever it is swung open
@@ -2313,7 +2315,11 @@ the door off again once its cells are empty.
   the plate to take it back into your inventory (its settings are lost, as with cutters).
   Nothing may overlap, leave the plate or cross a section's wall, and a module must stand on a
   rail; the cabinet says why when it refuses. The wiring tails leave each module for the nearest
-  duct above or below it, so the ducts you lay are the ones the wires drop into. A module
+  duct above or below it, and a splice whose ends both reach a duct runs on inside the ducts from
+  the one to the other through every duct on the way, so the ducts you lay are the ones the wires
+  take: two ducts that do not touch carry no run between them until one joins them, and a duct
+  ending at a section's floor joins one starting at the roof of the section below. The Plate
+  tab draws the ducts open with the runs inside. A module
   clicked onto the open cabinet clips onto the rail under the click; through a shut door it takes
   the first clear place, rails from the top down. An extension added later brings the default
   rails and ducts for its section; one taken away takes its rails, ducts and modules with it.

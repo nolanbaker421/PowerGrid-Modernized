@@ -8,20 +8,25 @@ import com.nolanbaker.pgmodernized.device.controls.ControlsCabinetBlock;
 import com.nolanbaker.pgmodernized.device.controls.ControlsCabinetBlockEntity;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.world.phys.AABB;
+import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
 /**
- * The wiring a controls cabinet shows for the splices it really has: from every spliced module
- * terminal a tail drops into the duct under its row (or up into the top wall from the upper
- * rail), from a spliced knockout a tail comes into the box, and a hand-wired door device runs a
- * wire across the back of the door to a loom on the hinge. The runs inside the ducts are not
- * drawn; the ducts hide them. Wires take the colour of the pulled conductor they splice to, or
- * of the terminal they leave. Built once per change of the splices or the fit-out and kept on
- * the block entity, in the head's north frame.
+ * The wiring a controls cabinet shows for the splices it really has. From every spliced module
+ * terminal a tail leaves its row for the nearest duct that way and dives in; from a spliced
+ * knockout a tail comes into the box and into the duct it meets; and between two ends that both
+ * reached a duct the wire runs on inside the ducts, along their centre lines and round their
+ * junctions, through every duct on the way from the one to the other, in one of sixteen lanes
+ * across and deep so a bundle reads as one. The ducts' lids hide the runs unless the viewer sees
+ * through them. A hand-wired door device runs a wire across the back of the door to a loom on the
+ * hinge. Wires take the colour of the pulled conductor they splice to, or of the terminal they
+ * leave. Built once per change of the splices, the fit-out or the plate and kept on the block
+ * entity, in the head's north frame.
  */
 public final class CabinetWiring {
     private CabinetWiring() {}
@@ -36,16 +41,29 @@ public final class CabinetWiring {
     }
 
     private static final double THICK = 0.28;
-    /** Where wires run in front of the module faces, and where a tail dives into a duct. */
-    private static final double WIRE_Z = 12.2, DUCT_Z = 13.6;
+    /** Where wires run in front of the module faces. */
+    private static final double WIRE_Z = 12.2;
     private static final double TOP_WALL = 14.4, BOTTOM_WALL = 1.6;
     /** How far into a duct a tail runs before it dives. */
     private static final double DUCT_IN = 0.4;
+    /** Inside a duct, the lanes a run can lie in: across its width from the centre line, and in depth within the trough. */
+    private static final int LANES_ACROSS = 4, LANES_DEEP = 4;
+    private static final double LANE_ACROSS_0 = -0.3, LANE_ACROSS_STEP = 0.2, LANE_Z0 = 13.55, LANE_Z_STEP = 0.3;
+    /** How far a run keeps from a duct's end. */
+    private static final double MARGIN = 0.3;
     /** On the door's back, how far behind the skin the wires lie, and the trunk down the hinge edge where they gather. */
     private static final double DOOR_WIRE_Z = ControlsCabinetBlock.DOOR_Z + 0.85, TRUNK_X = 12.9, LOOM_Y = 8;
     private static final int DEFAULT_RGB = 0x9A9A9A;
 
-    /** The cabinet's wiring, rebuilt if its splices or fit-out changed since last time. */
+    private static double laneAcross(int lane) {
+        return LANE_ACROSS_0 + LANE_ACROSS_STEP * (lane % LANES_ACROSS);
+    }
+
+    private static double laneZ(int lane) {
+        return LANE_Z0 + LANE_Z_STEP * ((lane / LANES_ACROSS) % LANES_DEEP);
+    }
+
+    /** The cabinet's wiring, rebuilt if its splices, fit-out or plate changed since last time. */
     public static Cache of(ControlsCabinetBlockEntity be) {
         Cache cache;
         if(be.clientWires instanceof Cache have)
@@ -103,6 +121,9 @@ public final class CabinetWiring {
     /** A spliced module terminal: which slot and row it is on, and where along the row. */
     private record Pin(int slot, boolean top, int index, int count) {}
 
+    /** Where a wire's end entered the ducts: which duct, and the point inside it where its tail dived, at its lane's depth. */
+    private record Entry(int duct, double x, double y, double z) {}
+
     private static void build(ControlsCabinetBlockEntity be, Cache cache) {
         var splices = be.splices();
         if(splices == null)
@@ -120,14 +141,15 @@ public final class CabinetWiring {
         var colours = new HashMap<Integer, Integer>();
         for(var point : be.points())
             colours.put(point.terminal(), point.rgb());
-        int doorWires = 0;
+        int doorWires = 0, wires = 0;
         var doorPins = new HashMap<Integer, Integer>();   // cell -> wires drawn from it so far
         for(var splice : splices.list()) {
-            int rgb = colourOf(be, colours, splice);
+            int rgb = colourOf(be, colours, splice), lane = wires++;
+            var entries = new ArrayList<Entry>();
             for(int end : splice) {
                 var pin = pins.get(end);
                 if(pin != null) {
-                    moduleTail(be, cache, pin, rgb);
+                    entries.add(moduleTail(be, cache, pin, rgb, lane));
                     continue;
                 }
                 int cell = CabinetLayout.cellOfTerminal(end);
@@ -142,7 +164,14 @@ public final class CabinetWiring {
                 if(hub < 0)
                     hub = CabinetLayout.hubAt(end);
                 if(hub >= 0)
-                    hubTail(be, cache, hub, rgb);
+                    entries.add(hubTail(be, cache, hub, rgb, lane));
+            }
+            // Between ends that both reached a duct, the run through the ducts from the one to the other.
+            for(int i = 0; i + 1 < entries.size(); ++i) {
+                var a = entries.get(i);
+                var b = entries.get(i + 1);
+                if(a != null && b != null)
+                    route(be, cache, a, b, lane, rgb);
             }
         }
     }
@@ -162,104 +191,265 @@ public final class CabinetWiring {
         return DEFAULT_RGB;
     }
 
-    /** From a module's terminal screw straight out of its row to the nearest duct that way and a little into it, then back into the duct; with no duct that way, to the wall. */
-    private static void moduleTail(ControlsCabinetBlockEntity be, Cache cache, Pin pin, int rgb) {
-        var box = be.moduleBox(pin.slot);
-        if(box == null)
-            return;
-        double x1 = box[0], y1 = box[1], x2 = box[2], y2 = box[3];
-        double dy = -16 * sectionOf((y1 + y2) / 2);
-        double pitch = (x2 - x1) / pin.count;
-        double cx = x2 - pitch * (pin.index + 0.5);   // the first terminal is at the viewer's left, which is +x
-        if(pin.top) {
-            double from = y2 - 0.5;
-            var duct = ductAbove(be, cx, y2);
-            if(duct == null) {
-                cache.interior.add(new Seg(cx, from, WIRE_Z, cx, TOP_WALL + dy, WIRE_Z, rgb));
-            } else {
-                double to = duct[1] + DUCT_IN;
-                cache.interior.add(new Seg(cx, from, WIRE_Z, cx, to, WIRE_Z, rgb));
-                cache.interior.add(new Seg(cx, to, WIRE_Z, cx, to, DUCT_Z, rgb));
-            }
-        } else {
-            double from = y1 + 0.5;
-            var duct = ductBelow(be, cx, y1);
-            if(duct == null) {
-                cache.interior.add(new Seg(cx, from, WIRE_Z, cx, BOTTOM_WALL + dy, WIRE_Z, rgb));
-            } else {
-                double to = duct[3] - DUCT_IN;
-                cache.interior.add(new Seg(cx, from, WIRE_Z, cx, to, WIRE_Z, rgb));
-                cache.interior.add(new Seg(cx, to, WIRE_Z, cx, to, DUCT_Z, rgb));
-            }
-        }
-    }
-
     /** Which section a height in the north frame is on, for a cabinet whose extensions hang below: 0 for the head's 1..15. */
     private static int sectionOf(double y) {
         return (int) Math.floor((16 - y) / 16);
     }
 
-    /** The lowest duct whose span covers {@code x} and whose underside is at or above {@code y}, or null. */
-    private static double[] ductAbove(ControlsCabinetBlockEntity be, double x, double y) {
-        double[] best = null;
+    /**
+     * From a module's terminal screw straight out of its row to the nearest duct that way, a
+     * little into it, then down to its lane inside; with no duct that way, to the wall. Returns
+     * where it entered the ducts, or null when it reached none.
+     */
+    @Nullable
+    private static Entry moduleTail(ControlsCabinetBlockEntity be, Cache cache, Pin pin, int rgb, int lane) {
+        var box = be.moduleBox(pin.slot);
+        if(box == null)
+            return null;
+        double x1 = box[0], y1 = box[1], x2 = box[2], y2 = box[3];
+        double dy = -16 * sectionOf((y1 + y2) / 2);
+        double pitch = (x2 - x1) / pin.count;
+        double cx = x2 - pitch * (pin.index + 0.5);   // the first terminal is at the viewer's left, which is +x
+        double z = laneZ(lane);
+        if(pin.top) {
+            double from = y2 - 0.5;
+            int duct = ductAbove(be, cx, y2);
+            if(duct < 0) {
+                cache.interior.add(new Seg(cx, from, WIRE_Z, cx, TOP_WALL + dy, WIRE_Z, rgb));
+                return null;
+            }
+            double to = be.duct(duct)[1] + DUCT_IN;
+            cache.interior.add(new Seg(cx, from, WIRE_Z, cx, to, WIRE_Z, rgb));
+            cache.interior.add(new Seg(cx, to, WIRE_Z, cx, to, z, rgb));
+            return new Entry(duct, cx, to, z);
+        }
+        double from = y1 + 0.5;
+        int duct = ductBelow(be, cx, y1);
+        if(duct < 0) {
+            cache.interior.add(new Seg(cx, from, WIRE_Z, cx, BOTTOM_WALL + dy, WIRE_Z, rgb));
+            return null;
+        }
+        double to = be.duct(duct)[3] - DUCT_IN;
+        cache.interior.add(new Seg(cx, from, WIRE_Z, cx, to, WIRE_Z, rgb));
+        cache.interior.add(new Seg(cx, to, WIRE_Z, cx, to, z, rgb));
+        return new Entry(duct, cx, to, z);
+    }
+
+    /** The lowest duct whose span covers {@code x} and whose underside is at or above {@code y}, or -1. */
+    private static int ductAbove(ControlsCabinetBlockEntity be, double x, double y) {
+        int best = -1;
         for(int i = 0; i < be.ductCount(); ++i) {
             var d = be.duct(i);
             if(x < d[0] || x > d[2] || d[1] < y - 0.3)
                 continue;
-            if(best == null || d[1] < best[1])
-                best = d;
+            if(best < 0 || d[1] < be.duct(best)[1])
+                best = i;
         }
         return best;
     }
 
-    /** The highest duct whose span covers {@code x} and whose top is at or below {@code y}, or null. */
-    private static double[] ductBelow(ControlsCabinetBlockEntity be, double x, double y) {
-        double[] best = null;
+    /** The highest duct whose span covers {@code x} and whose top is at or below {@code y}, or -1. */
+    private static int ductBelow(ControlsCabinetBlockEntity be, double x, double y) {
+        int best = -1;
         for(int i = 0; i < be.ductCount(); ++i) {
             var d = be.duct(i);
             if(x < d[0] || x > d[2] || d[3] > y + 0.3)
                 continue;
-            if(best == null || d[3] > best[3])
-                best = d;
+            if(best < 0 || d[3] > be.duct(best)[3])
+                best = i;
         }
         return best;
     }
 
-    /** From a knockout's inner face a short way into the box: down from the roof, up out of the floor into the bottom duct, in from a side. */
-    private static void hubTail(ControlsCabinetBlockEntity be, Cache cache, int hub, int rgb) {
+    /** The nearest duct whose height covers {@code y} lying from {@code x} toward -x ({@code towardMinus}) or +x, or -1. */
+    private static int ductSideways(ControlsCabinetBlockEntity be, double y, double x, boolean towardMinus) {
+        int best = -1;
+        for(int i = 0; i < be.ductCount(); ++i) {
+            var d = be.duct(i);
+            if(y < d[1] || y > d[3])
+                continue;
+            if(towardMinus) {
+                if(d[2] > x + 0.3)
+                    continue;
+                if(best < 0 || d[2] > be.duct(best)[2])
+                    best = i;
+            } else {
+                if(d[0] < x - 0.3)
+                    continue;
+                if(best < 0 || d[0] < be.duct(best)[0])
+                    best = i;
+            }
+        }
+        return best;
+    }
+
+    /**
+     * From a knockout's inner face into the box and into the duct it meets: down from the roof,
+     * up out of the floor, in from a side; a short stub when no duct lies that way. Returns where
+     * it entered the ducts, or null.
+     */
+    @Nullable
+    private static Entry hubTail(ControlsCabinetBlockEntity be, Cache cache, int hub, int rgb, int lane) {
         int section = CabinetLayout.sectionOfHub(hub);
         AABB box;
         if(section == 0) {
             if(hub >= ControlsCabinetBlock.HUBS.length)
-                return;
+                return null;
             box = ControlsCabinetBlock.HUBS[hub];
         } else {
             var hubs = CabinetLayout.extHubs(-16 * section);
             int local = (hub - ControlsCabinetBlock.HUB_COUNT) % CabinetLayout.EXT_HUBS;
             if(local >= hubs.length)
-                return;
+                return null;
             box = hubs[local];
         }
         double dy = -16 * section;
         double cx = (box.minX + box.maxX) / 2, cy = (box.minY + box.maxY) / 2;
+        double z = laneZ(lane);
         if(box.minY >= TOP_WALL + dy) {
-            cache.interior.add(new Seg(cx, TOP_WALL + dy, WIRE_Z, cx, TOP_WALL + dy - 0.55, WIRE_Z, rgb));
-        } else if(box.maxY <= BOTTOM_WALL + dy + 0.05) {
-            // Up out of the floor into the duct over it, when the layout has one there; else a stub.
-            double z = WIRE_Z + 0.7;
-            var duct = ductAbove(be, cx, BOTTOM_WALL + dy);
-            if(duct == null) {
-                cache.interior.add(new Seg(cx, BOTTOM_WALL + dy, z, cx, BOTTOM_WALL + dy + 0.55, z, rgb));
-            } else {
-                double to = duct[1] + DUCT_IN;
-                cache.interior.add(new Seg(cx, BOTTOM_WALL + dy, z, cx, to, z, rgb));
-                cache.interior.add(new Seg(cx, to, z, cx, to, DUCT_Z, rgb));
+            double from = TOP_WALL + dy;
+            int duct = ductBelow(be, cx, from);
+            if(duct < 0) {
+                cache.interior.add(new Seg(cx, from, WIRE_Z, cx, from - 0.55, WIRE_Z, rgb));
+                return null;
             }
-        } else if(box.minX >= 13) {
-            cache.interior.add(new Seg(13.4, cy, WIRE_Z, 12.8, cy, WIRE_Z, rgb));
-        } else {
-            cache.interior.add(new Seg(2.6, cy, WIRE_Z, 3.2, cy, WIRE_Z, rgb));
+            double to = be.duct(duct)[3] - DUCT_IN;
+            cache.interior.add(new Seg(cx, from, WIRE_Z, cx, to, WIRE_Z, rgb));
+            cache.interior.add(new Seg(cx, to, WIRE_Z, cx, to, z, rgb));
+            return new Entry(duct, cx, to, z);
         }
+        if(box.maxY <= BOTTOM_WALL + dy + 0.05) {
+            // The floor knockouts sit deeper in the box than the rails, so their tails run deeper too.
+            double from = BOTTOM_WALL + dy, wz = WIRE_Z + 0.7;
+            int duct = ductAbove(be, cx, from);
+            if(duct < 0) {
+                cache.interior.add(new Seg(cx, from, wz, cx, from + 0.55, wz, rgb));
+                return null;
+            }
+            double to = be.duct(duct)[1] + DUCT_IN;
+            cache.interior.add(new Seg(cx, from, wz, cx, to, wz, rgb));
+            cache.interior.add(new Seg(cx, to, wz, cx, to, z, rgb));
+            return new Entry(duct, cx, to, z);
+        }
+        boolean left = box.minX >= 13;   // the viewer's left is +x
+        double from = left ? 13.4 : 2.6;
+        int duct = ductSideways(be, cy, from, left);
+        if(duct < 0) {
+            cache.interior.add(new Seg(from, cy, WIRE_Z, left ? from - 0.6 : from + 0.6, cy, WIRE_Z, rgb));
+            return null;
+        }
+        var d = be.duct(duct);
+        double to = left ? d[2] - DUCT_IN : d[0] + DUCT_IN;
+        cache.interior.add(new Seg(from, cy, WIRE_Z, to, cy, WIRE_Z, rgb));
+        cache.interior.add(new Seg(to, cy, WIRE_Z, to, cy, z, rgb));
+        return new Entry(duct, to, cy, z);
+    }
+
+    // ---- the runs inside the ducts
+
+    private static boolean across(double[] d) {
+        return d[2] - d[0] >= d[3] - d[1];
+    }
+
+    /**
+     * Whether two ducts join: they touch or all but touch, or one ends at the floor of a section
+     * and the other starts at the roof of the one below with their spans overlapping, the wall
+     * between them being where the cables pass.
+     */
+    private static boolean adjacent(double[] a, double[] b) {
+        double tol = 0.1;
+        if(a[0] <= b[2] + tol && b[0] <= a[2] + tol && a[1] <= b[3] + tol && b[1] <= a[3] + tol)
+            return true;
+        boolean spansOverlap = a[0] < b[2] && b[0] < a[2];
+        double gap = Math.max(a[1] - b[3], b[1] - a[3]);
+        return spansOverlap && gap > 3.0 && gap < 3.4 && sectionOf((a[1] + a[3]) / 2) != sectionOf((b[1] + b[3]) / 2);
+    }
+
+    /** The ducts from {@code from} to {@code to}, both ends included, by the fewest ducts; null when they do not join. */
+    @Nullable
+    private static List<Integer> path(ControlsCabinetBlockEntity be, int from, int to) {
+        int n = be.ductCount();
+        if(from < 0 || to < 0 || from >= n || to >= n)
+            return null;
+        var rects = new double[n][];
+        for(int i = 0; i < n; ++i)
+            rects[i] = be.duct(i);
+        var before = new int[n];
+        java.util.Arrays.fill(before, -2);
+        before[from] = -1;
+        var queue = new ArrayDeque<Integer>();
+        queue.add(from);
+        while(!queue.isEmpty() && before[to] == -2) {
+            int at = queue.poll();
+            for(int next = 0; next < n; ++next) {
+                if(next == at || before[next] != -2 || !adjacent(rects[at], rects[next]))
+                    continue;
+                before[next] = at;
+                queue.add(next);
+            }
+        }
+        if(before[to] == -2)
+            return null;
+        var path = new ArrayList<Integer>();
+        for(int at = to; at >= 0; at = before[at])
+            path.add(0, at);
+        return path;
+    }
+
+    /** The point on a duct's centre line, in this lane, nearest a point: the same way along, the lane's offset across. */
+    private static double[] axisPoint(double[] d, double x, double y, int lane) {
+        return across(d) ? new double[] {x, (d[1] + d[3]) / 2 + laneAcross(lane)} : new double[] {(d[0] + d[2]) / 2 + laneAcross(lane), y};
+    }
+
+    /** A point held within a duct, a margin from its ends. */
+    private static double[] within(double[] d, double[] p) {
+        return new double[] {Math.max(d[0] + MARGIN, Math.min(d[2] - MARGIN, p[0])), Math.max(d[1] + MARGIN, Math.min(d[3] - MARGIN, p[1]))};
+    }
+
+    /** The middle of where two ducts meet: of their overlap, or of the gap between them when a wall lies between. */
+    private static double[] junction(double[] a, double[] b) {
+        double xlo = Math.max(a[0], b[0]), xhi = Math.min(a[2], b[2]), ylo = Math.max(a[1], b[1]), yhi = Math.min(a[3], b[3]);
+        return new double[] {(xlo + xhi) / 2, (ylo + yhi) / 2};
+    }
+
+    /**
+     * The run from one entry to another through the ducts: into the first duct's centre line,
+     * along it to where the next duct joins, across the junction onto that duct's line, and so on
+     * to the last duct and out to the other entry, all in the wire's lane.
+     */
+    private static void route(ControlsCabinetBlockEntity be, Cache cache, Entry a, Entry b, int lane, int rgb) {
+        var path = path(be, a.duct, b.duct);
+        if(path == null)
+            return;
+        var pts = new ArrayList<double[]>();
+        pts.add(new double[] {a.x, a.y});
+        var first = be.duct(path.get(0));
+        pts.add(axisPoint(first, a.x, a.y, lane));
+        for(int i = 0; i + 1 < path.size(); ++i) {
+            var here = be.duct(path.get(i));
+            var next = be.duct(path.get(i + 1));
+            var c = junction(here, next);
+            var ch = within(here, c);
+            var cn = within(next, c);
+            var p = axisPoint(here, ch[0], ch[1], lane);
+            var q = axisPoint(next, cn[0], cn[1], lane);
+            pts.add(p);
+            pts.add(across(here) ? new double[] {q[0], p[1]} : new double[] {p[0], q[1]});
+            pts.add(q);
+        }
+        var last = be.duct(path.get(path.size() - 1));
+        pts.add(axisPoint(last, b.x, b.y, lane));
+        pts.add(new double[] {b.x, b.y});
+        double z = a.z;
+        for(int i = 0; i + 1 < pts.size(); ++i) {
+            var p = pts.get(i);
+            var q = pts.get(i + 1);
+            if(Math.abs(p[0] - q[0]) < 1e-6 && Math.abs(p[1] - q[1]) < 1e-6)
+                continue;
+            cache.interior.add(new Seg(p[0], p[1], z, q[0], q[1], z, rgb));
+        }
+        if(Math.abs(a.z - b.z) > 1e-6)
+            cache.interior.add(new Seg(b.x, b.y, a.z, b.x, b.y, b.z, rgb));
     }
 
     /**

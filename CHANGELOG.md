@@ -4,6 +4,31 @@ Every release of PowerGrid: Modernized, newest first. Versions follow the jar na
 `powergrid-modernized-mc1.21.1-<version>.jar`. The user guide in `docs/USER_GUIDE.md` describes
 each feature in full; this file says what changed and when.
 
+## 0.148.0 — 2026-12-28
+
+### Added
+- **Wires run through the ducts.** A splice whose two ends both reach a duct now shows its whole
+  run: from the one tail along the duct's centre line, round every junction with the next duct
+  on the way (a T, a corner, two ducts side by side, or down through the wall into an extension
+  where a duct ends at the floor and another starts at the roof below it), and out to the other
+  tail. Each wire takes one of sixteen lanes across and deep in the trough, so a bundle reads as
+  a bundle. Ducts that do not join carry no run between them; lay one that connects them. The
+  ducts are drawn as troughs now, a back and four walls under a slotted lid, and the lid comes
+  off for a viewer who sees through it: Engineer's Goggles with the wall view on, or wire
+  cutters in either hand. The layout screen's Plate tab draws the ducts open with the runs
+  inside, so a rail or duct can be laid where the wiring wants it.
+- A knockout's tail on the roof now drops into the duct under it when one lies there, and a
+  side knockout's tail runs in to the duct beside it, so pulled conductors join the runs too.
+  Needs testing: splice a supply's L to a top knockout's conductor and see, with cutters in
+  hand, the run along the middle duct from under the supply to the knockout's drop; splice two
+  modules on different rails and see the run take the vertical duct between their ducts (lay one
+  with the Plate tab if there is none); put a duct at the floor of the head and one at the roof
+  of an extension, splice across, and see the run pass the wall; take the cutters away and see
+  the lids back on; open the Plate tab and see the runs in the open troughs.
+
+### Changed
+- Wire tails that find no duct run to the wall as before; nothing else about the tails changed.
+
 ## 0.147.0 — 2026-12-28
 
 ### Added

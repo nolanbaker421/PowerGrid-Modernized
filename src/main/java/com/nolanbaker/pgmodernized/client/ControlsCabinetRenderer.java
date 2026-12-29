@@ -77,7 +77,9 @@ public class ControlsCabinetRenderer extends SafeBlockEntityRenderer<ControlsCab
     private static final int MODULE = 0xC8CAC6, TERMINAL = 0x44464A, OVERLOAD = 0x5A5E64, RESET = 0x3060E0, LIGHT_ON = 0x40E060, LIGHT_OFF = 0x303236, LIGHT_FAULT = 0xE04040;
     public static final double MODULE_Z1 = 12.4, MODULE_Z2 = 14.6;
     /** The plate furniture's colours: the rail's grey and its slots, the duct's grey and its slots. */
-    private static final int RAIL = 0xA8AAAE, RAIL_CROWN = 0xC4C6CA, RAIL_SLOT = 0x5A5C60, DUCT = 0x8E9298, DUCT_SLOT = 0x4A4E54;
+    private static final int RAIL = 0xA8AAAE, RAIL_CROWN = 0xC4C6CA, RAIL_SLOT = 0x5A5C60, DUCT = 0x8E9298, DUCT_SLOT = 0x4A4E54, DUCT_BACK = 0x6E7278;
+    /** The duct lid's thickness. */
+    private static final double LID = 0.22;
     /** How far the rail and the ducts stand off the plate, which sits at 14.8. */
     public static final double RAIL_Z1 = 14.55, RAIL_Z2 = 14.8, DUCT_Z1 = 13.2, DUCT_Z2 = 14.78;
 
@@ -94,9 +96,10 @@ public class ControlsCabinetRenderer extends SafeBlockEntityRenderer<ControlsCab
      * the ducts.
      */
     private static void interior(ControlsCabinetBlockEntity be, PoseStack ms, MultiBufferSource buffer, int light) {
+        boolean lids = !xray();
         for(int i = 0; i < be.ductCount(); ++i) {
             var d = be.duct(i);
-            duct(ms, buffer, light, d[0], d[1], d[2], d[3]);
+            duct(ms, buffer, light, d[0], d[1], d[2], d[3], lids);
         }
         for(int i = 0; i < be.railCount(); ++i) {
             var r = be.rail(i);
@@ -118,9 +121,21 @@ public class ControlsCabinetRenderer extends SafeBlockEntityRenderer<ControlsCab
             DeviceDraw.box(ms, buffer, light, x, y - 0.3, RAIL_Z1 - 0.07, x + 0.3, y + 0.3, RAIL_Z1 - 0.06, RAIL_SLOT);
     }
 
-    /** A wiring duct over {x1, y1, x2, y2}: a grey trough standing off the plate, its lid slotted across the way it runs. */
-    public static void duct(PoseStack ms, MultiBufferSource buffer, int light, double x1, double y1, double x2, double y2) {
-        DeviceDraw.box(ms, buffer, light, x1, y1, DUCT_Z1, x2, y2, DUCT_Z2, DUCT);
+    /**
+     * A wiring duct over {x1, y1, x2, y2}: a grey trough standing off the plate, a back and four
+     * walls open to the front, and over it when {@code lid} its lid, slotted across the way it
+     * runs. Without the lid the runs inside are in view.
+     */
+    public static void duct(PoseStack ms, MultiBufferSource buffer, int light, double x1, double y1, double x2, double y2, boolean lid) {
+        double t = 0.15, open = DUCT_Z1 + LID;
+        DeviceDraw.box(ms, buffer, light, x1, y1, DUCT_Z2 - 0.12, x2, y2, DUCT_Z2, DUCT_BACK);
+        DeviceDraw.box(ms, buffer, light, x1, y1, open, x1 + t, y2, DUCT_Z2, DUCT);
+        DeviceDraw.box(ms, buffer, light, x2 - t, y1, open, x2, y2, DUCT_Z2, DUCT);
+        DeviceDraw.box(ms, buffer, light, x1, y1, open, x2, y1 + t, DUCT_Z2, DUCT);
+        DeviceDraw.box(ms, buffer, light, x1, y2 - t, open, x2, y2, DUCT_Z2, DUCT);
+        if(!lid)
+            return;
+        DeviceDraw.box(ms, buffer, light, x1, y1, DUCT_Z1, x2, y2, open, DUCT);
         if(x2 - x1 >= y2 - y1) {
             for(double x = x1 + 0.45; x + 0.3 < x2 - 0.25; x += 0.75)
                 DeviceDraw.box(ms, buffer, light, x, y1 + 0.2, DUCT_Z1 - 0.04, x + 0.3, y2 - 0.2, DUCT_Z1, DUCT_SLOT);
@@ -128,6 +143,21 @@ public class ControlsCabinetRenderer extends SafeBlockEntityRenderer<ControlsCab
             for(double y = y1 + 0.45; y + 0.3 < y2 - 0.25; y += 0.75)
                 DeviceDraw.box(ms, buffer, light, x1 + 0.2, y, DUCT_Z1 - 0.04, x2 - 0.2, y + 0.3, DUCT_Z1, DUCT_SLOT);
         }
+    }
+
+    /**
+     * Whether this viewer sees into the ducts: the goggles' wall view on, or wire cutters in
+     * either hand. The lids come off and the runs inside show.
+     */
+    private static boolean xray() {
+        var player = net.minecraft.client.Minecraft.getInstance().player;
+        if(player == null)
+            return false;
+        if(WallView.visible(player))
+            return true;
+        var cutters = org.patryk3211.powergrid.collections.ModdedTags.Item.WIRE_CUTTERS.tag;
+        var bad = org.patryk3211.powergrid.collections.ModdedTags.Item.BAD_WIRE_CUTTERS.tag;
+        return player.getMainHandItem().is(cutters) || player.getMainHandItem().is(bad) || player.getOffhandItem().is(cutters) || player.getOffhandItem().is(bad);
     }
 
     /**

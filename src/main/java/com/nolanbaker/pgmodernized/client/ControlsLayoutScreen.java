@@ -45,7 +45,8 @@ import java.util.List;
  * steps its size, and copies the whole layout to a clipboard kept for the session. The
  * <b>Plate</b> tab is the mounting plate behind the door: DIN rails and wiring ducts laid by press
  * and drag, moved and stretched by their ends, and the modules from the inventory palette dragged
- * onto the rails and along them. Everything is sent to the server as it happens and drawn back
+ * onto the rails and along them, with the ducts open so the wiring runs show where they go.
+ * Everything is sent to the server as it happens and drawn back
  * from the cabinet's own data, so what the screen shows is what the cabinet shows.
  */
 public class ControlsLayoutScreen extends Screen {
@@ -1329,7 +1330,7 @@ public class ControlsLayoutScreen extends Screen {
             var duct = cabinet.duct(i);
             if(d != null && d.moved && d.index == i && (d.kind == DragKind.DUCT || d.kind == DragKind.DUCT_END))
                 duct = draggedDuct(duct, d);
-            ControlsCabinetRenderer.duct(ms, buffer, light, duct[0], duct[1], duct[2], duct[3]);
+            ControlsCabinetRenderer.duct(ms, buffer, light, duct[0], duct[1], duct[2], duct[3], false);
             if(i == selDuct) {
                 DeviceDraw.frame(ms, buffer, light, duct[0] - 0.2, duct[1] - 0.2, duct[2] + 0.2, duct[3] + 0.2, ControlsCabinetRenderer.DUCT_Z1 - 0.25, 0.15, accent);
                 handles(ms, buffer, light, duct, across(duct), ControlsCabinetRenderer.DUCT_Z1 - 0.3);
@@ -1361,6 +1362,8 @@ public class ControlsLayoutScreen extends Screen {
                 DeviceDraw.frame(ms, buffer, light, box[0] - 0.25, box[1] - 0.25, box[2] + 0.25, box[3] + 0.25, ControlsCabinetRenderer.MODULE_Z1 - 0.3, 0.2, accent);
             ControlsCabinetRenderer.module(cabinet, slot, ms, buffer, light, box[0], box[1], box[2], box[3]);
         }
+        // The wiring as the cabinet shows it, the ducts open so the runs inside are in view.
+        CabinetWiring.draw(ms, buffer, light, CabinetWiring.of(cabinet).interior);
         if(d != null && onFace(mouseX, mouseY)) {
             switch(d.kind) {
                 case NEW_MODULE -> {
@@ -1381,7 +1384,7 @@ public class ControlsLayoutScreen extends Screen {
                 case NEW_DUCT -> {
                     var rect = newDuct(d);
                     if(rect != null)
-                        ControlsCabinetRenderer.duct(ms, buffer, light, rect[0], rect[1], rect[2], rect[3]);
+                        ControlsCabinetRenderer.duct(ms, buffer, light, rect[0], rect[1], rect[2], rect[3], false);
                 }
                 default -> {}
             }
