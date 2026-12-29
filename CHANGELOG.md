@@ -4,6 +4,26 @@ Every release of PowerGrid: Modernized, newest first. Versions follow the jar na
 `powergrid-modernized-mc1.21.1-<version>.jar`. The user guide in `docs/USER_GUIDE.md` describes
 each feature in full; this file says what changed and when.
 
+## 0.144.0 — 2026-12-28
+
+### Changed
+- **Door devices as panel hardware.** Every device on a door, desk or panel is redrawn as 22 mm
+  gear: round black bezels and chrome rings built from twelve-sided prisms, a domed cap on the
+  push buttons and arrow buttons that sinks when pressed, a domed lens on the pilot light that
+  brightens when lit, a bat lever on the toggle that tips up when on, a yellow collar and black
+  ring under the E-stop's mushroom head, a pointer knob over tick marks on the selector, speed
+  dial, rotary knob and rotary switch, a chrome barrel on the key switch with a green light when
+  turned, a cream meter face with a red needle, major and minor ticks and a hub on the round
+  gauge, the same face with twelve marks on the clock, and recessed dark windows on the number
+  display, slider and linear gauge. A labelled device now carries a cream legend plate with dark
+  lettering under it instead of bare white text. The layout screen draws the same hardware.
+  Clicks, cells, rotation and sizes are unchanged.
+  Needs testing: each device reads right on a door and in the layout screen, the toggle lever
+  tips the right way, a pilot light lit in the dark glows, a pressed button sinks, a label sits
+  on a plate under its device and is clipped to the cell; a quarter-turned or 2x device still
+  draws whole; nothing shows see-through faces (a bezel or cap missing its front means the
+  prism's winding is backwards and I need a screenshot).
+
 ## 0.143.0 — 2026-12-28
 
 ### Changed
