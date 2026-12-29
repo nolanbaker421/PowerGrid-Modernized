@@ -4,6 +4,53 @@ Every release of PowerGrid: Modernized, newest first. Versions follow the jar na
 `powergrid-modernized-mc1.21.1-<version>.jar`. The user guide in `docs/USER_GUIDE.md` describes
 each feature in full; this file says what changed and when.
 
+## 0.150.0 — 2026-12-28
+
+### Added
+- **Module IDs.** Every module on the rail has an ID, 1 to 99, set in the cabinet view with the
+  `<` `>` beside it (shift steps by ten). The ID is the number in the module's tags: `X3.1` is
+  channel 1 of the input module whose ID is 3, `K3` the contactor with ID 3, `V3.RUN` the drive
+  with ID 3, wherever on the rail each sits. A module's ID is its slot number until you change
+  it, so every existing program still names what it did. Two modules of one kind with the same
+  ID: the lower slot answers, and the cabinet view says so in orange. The Scan screen and the
+  splice view's module tooltips show the IDs. ComputerCraft: `getIds()` lists slot to ID and
+  `getSlot(id)` finds a slot.
+- **The bus wire.** The PLC and the modules it runs over a bus (input, output, relay, analog in
+  and out, VFD and drive modules, the ship and reactor instruments) each have **IN** and **OUT**
+  terminals at the end of their bottom row. Splice the PLC's OUT to a module's IN, that module's
+  OUT to the next one's IN, and so on: the wire is drawn and routed through the ducts like any
+  other, in its own teal. A PLC runs only the modules chained to its bus, and a module on no
+  bus answers no PLC. Until a cabinet has any bus wire spliced at all, every PLC runs every
+  module, so nothing you built changes until you start wiring the bus; the PLC's row in the
+  cabinet view says which of the three states it is in and how many modules it has. Contactors,
+  relays, timers and monitors have no bus terminals: every PLC can see and drive them, as the
+  rungs can. Computers, HMIs and the rungs see every module whatever the bus.
+- **More than one PLC.** Each PLC module has its own program, opened with its own Program
+  button, and its own power sense, error and live values. Two PLCs on one rail each run their
+  chain; two PLCs chained to the same modules both run them. A program stays with its PLC: take
+  the module off the rail and the program waits for the next PLC fitted, so a PLC moved along
+  the rail keeps what it had. A cabinet's old single program becomes its first PLC's.
+- **Displays and gauges wired by hand.** The Number Display, Gauge and Bar Gauge have `+` and
+  `-` on their cells and are wired by hand like every other device: a voltmeter across the two,
+  showing the volts, scaled so its full scale is 10 V (a wrench on a gauge cycles the full
+  scale as before; a wrench on a display now does too, 10, 100, 1000 or 10000 at 10 V, 10 being
+  volts as they are). Splice `+` to an analog output's channel and `-` to its COM and the number
+  the program writes crosses as volts; splice it to a transformer's secondary or a meter and it
+  reads that. A display may still be put on an analog output channel in its settings instead,
+  which shows the written number itself, and displays already on a channel stay there.
+  Needs testing: fit two PLCs, give each a program, splice PLC 1's OUT to one input module's
+  IN and PLC 2's OUT to another's, and see each program read only its own module (the other's
+  tag shows NaN in the editor); cut the bus wires and see both PLCs run everything again; set
+  an input module's ID to 7 and read `X7.1`; place a Number Display, splice its `+` and `-`
+  across `AO` channel 1 and COM, write `AO1.1 = 12` and see 12 on the display, then wrench it
+  to 100 and see 120; take a PLC off the rail, fit it in another slot and see its program there;
+  see the bus wire in teal in the ducts with cutters in hand.
+
+### Changed
+- Tags name modules by ID, not slot; the two agree until an ID is changed.
+- A new Number Display, Gauge or Bar Gauge starts wired by hand; the cabinet view still offers
+  the analog output channels.
+
 ## 0.149.0 — 2026-12-28
 
 ### Fixed

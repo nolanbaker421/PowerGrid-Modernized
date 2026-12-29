@@ -56,9 +56,13 @@ public class PlcGraphScreen extends Screen {
     private String status = "";
     private int added;
 
-    public PlcGraphScreen(BlockPos pos) {
+    /** The slot of the PLC whose program this edits. */
+    private final int slot;
+
+    public PlcGraphScreen(BlockPos pos, int slot) {
         super(Component.translatable("powergrid.gui.controls.plc_editor"));
         this.pos = pos;
+        this.slot = slot;
     }
 
     @Nullable
@@ -94,7 +98,7 @@ public class PlcGraphScreen extends Screen {
         super.init();
         if(!loaded) {
             var cabinet = cabinet();
-            graph = cabinet == null ? new PlcGraph() : cabinet.graph().copy();
+            graph = cabinet == null ? new PlcGraph() : cabinet.graph(slot).copy();
             loaded = true;
         }
         int x = PALETTE_W + 6;
@@ -182,7 +186,7 @@ public class PlcGraphScreen extends Screen {
     }
 
     private void apply() {
-        PacketDistributor.sendToServer(new ControlsGraphPayload(pos, graph.save()));
+        PacketDistributor.sendToServer(new ControlsGraphPayload(pos, slot, graph.save()));
         modified = false;
         status = "";
     }
@@ -336,7 +340,7 @@ public class PlcGraphScreen extends Screen {
     }
 
     private int errorNode(ControlsCabinetBlockEntity cabinet) {
-        var error = cabinet.plcError();
+        var error = cabinet.plcError(slot);
         if(!error.startsWith("#"))
             return -1;
         int end = 1;
@@ -359,10 +363,10 @@ public class PlcGraphScreen extends Screen {
         // Live values and messages, by block id, from the program the cabinet is running.
         var values = new HashMap<Integer, float[]>();
         var messages = new HashMap<Integer, String>();
-        var live = cabinet.plcValues();
-        var notes = cabinet.plcMessages();
+        var live = cabinet.plcValues(slot);
+        var notes = cabinet.plcMessages(slot);
         int at = 0, index = 0;
-        for(var node : cabinet.graph().nodes) {
+        for(var node : cabinet.graph(slot).nodes) {
             int n = node.outputs();
             if(at + n <= live.length) {
                 var slice = new float[n];
@@ -460,7 +464,7 @@ public class PlcGraphScreen extends Screen {
         graphics.drawString(font, title, 6, 9, TEXT, false);
 
         int textX = PALETTE_W + 320;
-        var error = cabinet.plcError();
+        var error = cabinet.plcError(slot);
         String line;
         int color;
         if(!error.isEmpty()) {
@@ -473,8 +477,8 @@ public class PlcGraphScreen extends Screen {
             line = status;
             color = DIM;
         } else {
-            line = Component.translatable(cabinet.graph().isEmpty() ? "powergrid.gui.controls.plc_canvas_hint" : "powergrid.gui.controls.plc_ok").getString();
-            color = cabinet.graph().isEmpty() ? DIM : OK;
+            line = Component.translatable(cabinet.graph(slot).isEmpty() ? "powergrid.gui.controls.plc_canvas_hint" : "powergrid.gui.controls.plc_ok").getString();
+            color = cabinet.graph(slot).isEmpty() ? DIM : OK;
         }
         graphics.drawString(font, font.plainSubstrByWidth(line, width - textX - 6), textX, 9, color, false);
     }

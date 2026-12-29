@@ -100,6 +100,25 @@ public class ControlsCabinetPeripheral implements IPeripheral, ControlsCabinetBl
         return map;
     }
 
+    /** Each fitted slot's ID, the number in its tags. */
+    @LuaFunction
+    public Map<Integer, Integer> getIds() {
+        Map<Integer, Integer> map = new HashMap<>();
+        for(int slot = 0; slot < cabinet.slots(); ++slot)
+            if(cabinet.module(slot) != null)
+                map.put(slot + 1, cabinet.stationId(slot));
+        return map;
+    }
+
+    /** The first slot whose module has that ID, or nil. */
+    @LuaFunction
+    public @Nullable Integer getSlot(int id) {
+        for(int slot = 0; slot < cabinet.slots(); ++slot)
+            if(cabinet.module(slot) != null && cabinet.stationId(slot) == id)
+                return slot + 1;
+        return null;
+    }
+
     @LuaFunction
     public boolean getInput(int slot, int channel) {
         return cabinet.input(slot - 1, channel - 1);

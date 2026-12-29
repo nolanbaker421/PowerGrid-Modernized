@@ -11,11 +11,12 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 import static com.nolanbaker.pgmodernized.PowerGridModernized.asResource;
 
-/** Client sends a controls cabinet's whole PLC program, as the editor drew it. */
-public record ControlsGraphPayload(BlockPos pos, CompoundTag graph) implements CustomPacketPayload {
+/** Client sends the whole program of one PLC in a controls cabinet, by its slot, as the editor drew it. */
+public record ControlsGraphPayload(BlockPos pos, int slot, CompoundTag graph) implements CustomPacketPayload {
     public static final Type<ControlsGraphPayload> TYPE = new Type<>(asResource("controls_graph"));
     public static final StreamCodec<RegistryFriendlyByteBuf, ControlsGraphPayload> STREAM_CODEC = StreamCodec.composite(
             BlockPos.STREAM_CODEC, ControlsGraphPayload::pos,
+            ByteBufCodecs.VAR_INT, ControlsGraphPayload::slot,
             ByteBufCodecs.COMPOUND_TAG, ControlsGraphPayload::graph,
             ControlsGraphPayload::new);
 
@@ -30,6 +31,6 @@ public record ControlsGraphPayload(BlockPos pos, CompoundTag graph) implements C
         if(!level.isLoaded(payload.pos) || player.distanceToSqr(payload.pos.getCenter()) > 64)
             return;
         if(level.getBlockEntity(payload.pos) instanceof ControlsCabinetBlockEntity cabinet)
-            cabinet.setGraph(payload.graph);
+            cabinet.setGraph(payload.slot, payload.graph);
     }
 }

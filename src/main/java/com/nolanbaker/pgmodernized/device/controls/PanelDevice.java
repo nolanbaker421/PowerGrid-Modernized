@@ -97,7 +97,7 @@ public enum PanelDevice {
 
     /** Has a setting a wrench on it cycles. */
     public boolean isConfigurable() {
-        return this == ROTARY || this == HOOTER || this == GAUGE || this == BAR_GAUGE;
+        return this == ROTARY || this == HOOTER || this == GAUGE || this == BAR_GAUGE || this == DISPLAY;
     }
 
     /** A click's step on a continuous device, percent. */

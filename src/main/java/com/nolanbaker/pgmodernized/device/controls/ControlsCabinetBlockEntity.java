@@ -202,9 +202,7 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
     private org.patryk3211.powergrid.electricity.sim.node.TransformerCoupling psuCoupling;
     private float appliedPsuRatio = -1;
     private final int[] psuVolts = new int[MAX_RAIL];
-    private ElectricWire busSense, plcSense;
-    private AcReadings.Filter plcReading;
-    private boolean plcPowered;
+    private ElectricWire busSense;
     // Coils as loads across A1 and A2, a contactor's auxiliary contact, a monitor's line-to-line senses.
     private ElectricWire[] coilWires;
     private AcReadings.Filter[] coilReading;
@@ -276,16 +274,15 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
     /** Switchgear sections found over the Cat6, in position order: Q1, Q2.. for the PLC. */
     private List<BlockPos> breakers = new ArrayList<>();
     private boolean[] drivesHertz = new boolean[0];
-    // The PLC: its program, the compiled form, what it told the VFD modules, and the devices it can see.
-    private PlcGraph graph = new PlcGraph();
-    private CompoundTag graphTag = graph.save();
-    private int plcRevision;
-    @Nullable
-    private PlcRunner plc;
-    private float[] plcValues = new float[0];
-    private List<String> plcMessages = List.of();
-    private String plcError = "";
-    private boolean plcCompiled;
+    // The PLCs: each module's program and compiled form by slot, what they told the VFD modules, and the devices they can see.
+    private final java.util.TreeMap<Integer, Plc> plcs = new java.util.TreeMap<>();
+    /** The key of a program whose PLC module came off the rail, kept for the next one fitted. */
+    private static final int ORPHAN = -1;
+    /** Each slot's ID, the number in its module's tags; 0 for the slot number. */
+    private final int[] stationId = new int[MAX_RAIL];
+    /** Which bus wire each slot's module hangs on, by the splices between IN and OUT terminals; worked out again when they change. */
+    private final int[] busGroup = new int[MAX_RAIL];
+    private boolean busWired, busDirty = true;
     @Nullable
     private DeviceBridge bridge;
     private final boolean[] plcVfd = new boolean[MAX_RAIL * 3];
@@ -390,7 +387,8 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
             var behaviour = getBehaviour(ElectricBehaviour.TYPE);
             if(behaviour != null)
                 behaviour.rebuildCircuit(false);
-            plcCompiled = false;
+            for(var p : plcs.values())
+                p.compiled = false;
             recompileRungs();
             dirty = true;
             syncTimer = 2;
@@ -473,6 +471,14 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         for(int terminal : CabinetLayout.points(sections)) {
             if(terminal < RELAY_BASE)
                 continue;   // the cabinet's old Line and Neutral: the supply's own terminals took their place
+            int busSlot = CabinetLayout.busSlot(terminal);
+            if(busSlot >= 0) {
+                var module = rail[busSlot];
+                if(module != null && module.onBus())
+                    shown.add(new SplicePoint(terminal, Lang.builder().translate("controls.device_terminal", slotTitle(busSlot), CabinetLayout.busPin(terminal) == 0 ? "IN" : "OUT")
+                            .style(ChatFormatting.DARK_AQUA).component(), CabinetLayout.BUS_RGB));
+                continue;
+            }
             int relaySlot = CabinetLayout.relaySlot(terminal);
             if(relaySlot >= 0 && rail[relaySlot] != ControlModule.RELAY)
                 continue;
@@ -531,10 +537,142 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         return shown;
     }
 
-    /** K3, CR2, TR1, VM4: the tag a relay device in that slot answers to. */
+    /** K3, CR2, TR1, VM4: the tag a relay device in that slot answers to, by the slot's ID. */
     public String tagOf(int slot) {
         var module = slot >= 0 && slot < MAX_RAIL ? rail[slot] : null;
-        return module == null ? "" : module.prefix() + (slot + 1);
+        return module == null ? "" : module.prefix() + stationId(slot);
+    }
+
+    /** How a slot's module is named on its terminals: its tag, or "PLC 3", "Drive 4", "PSU 1", "Slot 2". */
+    private String slotTitle(int slot) {
+        var module = rail[slot];
+        return module.isRelayDevice() ? tagOf(slot) : module == ControlModule.DRIVE ? "Drive " + (slot + 1) : module == ControlModule.VFD ? "VFD " + (slot + 1) : module == ControlModule.POWER_SUPPLY ? "PSU " + (slot + 1) : module == ControlModule.PLC ? "PLC " + (slot + 1) : "Slot " + (slot + 1);
+    }
+
+    // ---- IDs and the bus wire ----
+
+    /** A module's ID, the number in its tags (X3.1, K3, V3.RUN): its slot number unless set otherwise. */
+    public int stationId(int slot) {
+        return slot < 0 || slot >= MAX_RAIL ? 0 : stationId[slot] > 0 ? stationId[slot] : slot + 1;
+    }
+
+    /** Server side, from the screen: a module's ID, 1 to 99. Every program and rung is compiled again, since the names moved. */
+    public void setStationId(int slot, int id) {
+        if(slot < 0 || slot >= MAX_RAIL || rail[slot] == null)
+            return;
+        id = Math.max(1, Math.min(99, id));
+        stationId[slot] = id == slot + 1 ? 0 : id;
+        recompileRungs();
+        for(var p : plcs.values())
+            p.compiled = false;
+        dirty = true;
+        syncTimer = 2;
+        setChanged();
+    }
+
+    /** The family of tags a module answers to by ID, so two modules clash only when both would answer the same name. */
+    private static String idFamily(ControlModule module) {
+        return switch(module) {
+            case DIGITAL_IN, VFD, DRIVE -> "X";
+            case DIGITAL_OUT -> "Y";
+            case RELAY -> "R";
+            case ANALOG_IN -> "AI";
+            case ANALOG_OUT -> "AO";
+            default -> module.prefix();
+        };
+    }
+
+    /** Another slot whose module answers to the same tags as this one's, the lower slot winning, or -1. */
+    public int idClash(int slot) {
+        var module = slot >= 0 && slot < MAX_RAIL ? rail[slot] : null;
+        if(module == null || idFamily(module).isEmpty())
+            return -1;
+        for(int other = 0; other < MAX_RAIL; ++other)
+            if(other != slot && rail[other] != null && idFamily(rail[other]).equals(idFamily(module)) && stationId(other) == stationId(slot))
+                return other;
+        return -1;
+    }
+
+    private static int busFind(int[] parent, int i) {
+        while(parent[i] != i)
+            i = parent[i] = parent[parent[i]];
+        return i;
+    }
+
+    /** Groups the slots by the splices between their IN and OUT terminals. */
+    private void computeBus() {
+        busDirty = false;
+        busWired = false;
+        var parent = new int[MAX_RAIL];
+        for(int i = 0; i < MAX_RAIL; ++i)
+            parent[i] = i;
+        var splices = splices();
+        if(splices != null)
+            for(var s : splices.list()) {
+                int a = CabinetLayout.busSlot(s[0]), b = CabinetLayout.busSlot(s[1]);
+                if(a < 0 && b < 0)
+                    continue;
+                busWired = true;
+                if(a >= 0 && b >= 0)
+                    parent[busFind(parent, a)] = busFind(parent, b);
+            }
+        for(int i = 0; i < MAX_RAIL; ++i)
+            busGroup[i] = busFind(parent, i);
+    }
+
+    /** Whether any bus wire is spliced in the cabinet; until one is, every PLC runs every module. */
+    public boolean busWired() {
+        if(busDirty)
+            computeBus();
+        return busWired;
+    }
+
+    /**
+     * Whether the PLC in one slot runs the module in another: anyone (-1) and a module off the
+     * bus (a contactor, a relay, a monitor) always; a bus module while no bus wire is spliced
+     * anywhere, else only when its IN or OUT chains to the PLC's.
+     */
+    public boolean busSees(int plc, int slot) {
+        if(plc < 0 || slot < 0 || slot >= MAX_RAIL || rail[slot] == null || !rail[slot].onBus())
+            return true;
+        if(busDirty)
+            computeBus();
+        return !busWired || busGroup[plc] == busGroup[slot];
+    }
+
+    /** How many bus modules a PLC in that slot runs. */
+    public int busCount(int plc) {
+        int n = 0;
+        for(int slot = 0; slot < MAX_RAIL; ++slot)
+            if(slot != plc && rail[slot] != null && rail[slot].onBus() && busSees(plc, slot))
+                ++n;
+        return n;
+    }
+
+    /** The lowest slot whose module is of that kind, answers to that ID and is on that PLC's bus (-1 for anyone), or -1. */
+    private int slotWithId(int id, java.util.function.Predicate<ControlModule> kind, int plc) {
+        for(int slot = 0; slot < MAX_RAIL; ++slot)
+            if(rail[slot] != null && kind.test(rail[slot]) && stationId(slot) == id && busSees(plc, slot))
+                return slot;
+        return -1;
+    }
+
+    /** The slot an X, Y or R tag with that ID names for that PLC, or -1. */
+    private int ioSlot(char kind, int id, int plc) {
+        return switch(kind) {
+            case 'X' -> slotWithId(id, m -> m == ControlModule.DIGITAL_IN || m.commandsDrive(), plc);
+            case 'Y' -> slotWithId(id, m -> m == ControlModule.DIGITAL_OUT, plc);
+            case 'R' -> slotWithId(id, m -> m == ControlModule.RELAY, plc);
+            default -> -1;
+        };
+    }
+
+    /** Whether that PLC has a module of that kind on its bus. */
+    private boolean seesAny(ControlModule module, int plc) {
+        for(int slot = 0; slot < MAX_RAIL; ++slot)
+            if(rail[slot] == module && busSees(plc, slot))
+                return true;
+        return false;
     }
 
     /**
@@ -563,7 +701,7 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         };
         if(label == null)
             return null;
-        var tag = module.isRelayDevice() ? tagOf(slot) : module == ControlModule.DRIVE ? "Drive " + (slot + 1) : module == ControlModule.VFD ? "VFD " + (slot + 1) : module == ControlModule.POWER_SUPPLY ? "PSU " + (slot + 1) : module == ControlModule.PLC ? "PLC " + (slot + 1) : "Slot " + (slot + 1);
+        var tag = slotTitle(slot);
         var style = module == ControlModule.CONTACTOR || module == ControlModule.DRIVE || module == ControlModule.POWER_SUPPLY ? ChatFormatting.RED
                 : module == ControlModule.DIGITAL_IN || module == ControlModule.DIGITAL_OUT ? ChatFormatting.AQUA : ChatFormatting.YELLOW;
         return Lang.builder().translate("controls.device_terminal", tag, label).style(style).component();
@@ -665,7 +803,9 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         psuLoad = null;
         psuCoupling = null;
         busSense = null;
-        plcSense = null;
+        for(var p : plcs.values())
+            p.sense = null;
+        busDirty = true;
         psuSlot = -1;
         for(int slot = 0; slot < MAX_RAIL; ++slot) {
             if(modules[slot] != ControlModule.POWER_SUPPLY)
@@ -811,8 +951,9 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
                     builder.add(source);
                 }
             } else if(module == ControlModule.PLC) {
-                plcSense = builder.connect(SENSE, builder.terminalNode(CabinetLayout.ioTerminal(slot, 0)), builder.terminalNode(CabinetLayout.ioTerminal(slot, 1)));
-                plcReading = new AcReadings.Filter();
+                var p = plc(slot);
+                p.sense = builder.connect(SENSE, builder.terminalNode(CabinetLayout.ioTerminal(slot, 0)), builder.terminalNode(CabinetLayout.ioTerminal(slot, 1)));
+                p.reading = new AcReadings.Filter();
             }
             if(module != null && module.hasRung()) {
                 // The coil as a load across A1 and A2, the slot's first two analog terminals; a contactor's auxiliary 13-14 on the next two.
@@ -845,6 +986,11 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
                 }
                 case LED, BUZZER, HOOTER -> {
                     cellLoad[cell] = builder.connect(INDICATOR_OHMS, t0, t1);
+                    cellReading[cell] = new AcReadings.Filter();
+                }
+                case DISPLAY, GAUGE, BAR_GAUGE -> {
+                    // A voltmeter across + and -: it shows the volts, scaled so its full scale is 10 V.
+                    cellLoad[cell] = builder.connect(SENSE, t0, t1);
                     cellReading[cell] = new AcReadings.Filter();
                 }
                 case DIAL, SLIDER, KNOB -> {
@@ -894,13 +1040,14 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
             case ROTARY -> new String[] {"C", "1", "2"}[pin];
             case LED, BUZZER, HOOTER -> pin < 2 ? "A" + (pin + 1) : null;
             case DIAL, SLIDER, KNOB -> new String[] {"+", "W", "-"}[pin];
+            case DISPLAY, GAUGE, BAR_GAUGE -> pin == 0 ? "+" : pin == 1 ? "-" : null;
             default -> null;
         };
     }
 
-    /** Whether a device is wired by hand onto its cell's terminals: everything but the displays and gauges, which a computer writes, and the clock. */
+    /** Whether a device may be wired by hand onto its cell's terminals: everything but the clock; a display may take an analog output channel instead. */
     public static boolean canWireManually(PanelDevice device) {
-        return !device.isAnalogDisplay() && device != PanelDevice.CLOCK;
+        return device != PanelDevice.CLOCK;
     }
 
     // ---- device settings ----
@@ -941,6 +1088,7 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
                     Lang.builder().translate(rotaryMomentary(config) ? "gui.controls.spring_return" : "gui.controls.latching").component()).component();
             case HOOTER -> Lang.builder().translate("message.controls.hooter_set", (config & 3) + 1).component();
             case GAUGE, BAR_GAUGE -> Lang.builder().translate("message.controls.gauge_set", gaugeFullScale(config)).component();
+            case DISPLAY -> Lang.builder().translate("message.controls.display_set", gaugeFullScale(config)).component();
             default -> Component.empty();
         };
     }
@@ -950,7 +1098,7 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         return switch(device) {
             case ROTARY -> sneaking ? config ^ ROTARY_MOMENTARY : (config & ~15) | (rotaryPositions(config) >= 8 ? 2 : rotaryPositions(config) + 1);
             case HOOTER -> (config + 1) & 3;
-            case GAUGE, BAR_GAUGE -> Math.floorMod(config + 1, GAUGE_SCALES.length);
+            case GAUGE, BAR_GAUGE, DISPLAY -> Math.floorMod(config + 1, GAUGE_SCALES.length);
             default -> config;
         };
     }
@@ -1692,14 +1840,17 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
                 ctlVolts[i] = (float) ctlReading[i].rmsVoltage();
             }
         }
-        boolean plcNow = false;
-        if(plcSense != null) {
-            plcReading.sample(plcSense);
-            plcNow = plcReading.rmsVoltage() >= PLC_VOLTS;
-        }
-        if(plcNow != plcPowered) {
-            plcPowered = plcNow;
-            dirty = true;
+        for(var entry : plcs.entrySet()) {
+            var p = entry.getValue();
+            boolean live = false;
+            if(p.sense != null && entry.getKey() >= 0 && rail[entry.getKey()] == ControlModule.PLC) {
+                p.reading.sample(p.sense);
+                live = p.reading.rmsVoltage() >= PLC_VOLTS;
+            }
+            if(live != p.powered) {
+                p.powered = live;
+                dirty = true;
+            }
         }
         for(int cell = 0; cell < MAX_CELLS; ++cell) {
             var device = panel[cell];
@@ -1737,10 +1888,19 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
             }
             if(cellLoad[cell] != null) {
                 cellReading[cell].sample(cellLoad[cell]);
-                boolean lit = cellReading[cell].rmsVoltage() >= INDICATOR_VOLTS;
-                if(lit != manualLit[cell]) {
-                    manualLit[cell] = lit;
-                    dirty = true;
+                if(device.isAnalogDisplay()) {
+                    int shown = Math.round((float) (cellReading[cell].signedRmsVoltage() * gaugeFullScale(config[cell]) / 10.0));
+                    shown = Math.max(-999, Math.min(9999, shown));
+                    if(display[cell] != shown) {
+                        display[cell] = shown;
+                        dirty = true;
+                    }
+                } else {
+                    boolean lit = cellReading[cell].rmsVoltage() >= INDICATOR_VOLTS;
+                    if(lit != manualLit[cell]) {
+                        manualLit[cell] = lit;
+                        dirty = true;
+                    }
                 }
             }
         }
@@ -1925,7 +2085,7 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         refreshAnalog();
         scanRelays();
         scanProtection();
-        scanPlc();
+        scanPlcs();
         commandDrives();
         boolean estop = isEStopped();
         if(estop != estopWas) {
@@ -2225,23 +2385,24 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         Arrays.fill(rungCompiled, false);
     }
 
-    /** Slot of a relay device's tag (K3, CR2.NC, VM1.V), or -1 for any other name or a slot without that device. */
-    private int relaySlot(String name) {
+    /** Slot of a relay device's tag (K3, CR2.NC, VM1.V) by its ID, for the PLC asking (-1 for anyone), or -1 for any other name or no such device. */
+    private int relaySlot(String name, int plc) {
         int letters = 0;
         while(letters < name.length() && Character.isLetter(name.charAt(letters)))
             ++letters;
         if(letters == 0 || letters > 2)
             return -1;
         int dot = name.indexOf('.');
-        int slot;
+        int id;
         try {
-            slot = Integer.parseInt(name.substring(letters, dot < 0 ? name.length() : dot)) - 1;
+            id = Integer.parseInt(name.substring(letters, dot < 0 ? name.length() : dot));
         } catch(NumberFormatException e) {
             return -1;
         }
-        if(slot < 0 || slot >= MAX_RAIL || rail[slot] == null || !rail[slot].prefix().equals(name.substring(0, letters)))
+        var prefix = name.substring(0, letters);
+        if(prefix.isEmpty())
             return -1;
-        return slot;
+        return slotWithId(id, m -> m.prefix().equals(prefix), plc);
     }
 
     private static String tagPart(String name) {
@@ -2747,55 +2908,175 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         this.bridge = bridge;
     }
 
-    /** The program as drawn; the editor copies it. */
+    /**
+     * One PLC module's program and what it is doing, kept by slot so two PLCs on one rail each
+     * run their own. A program outlives its module: taken off the rail it waits under ORPHAN for
+     * the next PLC fitted, so a PLC moved along the rail keeps its program.
+     */
+    private final class Plc {
+        int slot;
+        PlcGraph graph = new PlcGraph();
+        CompoundTag graphTag = graph.save();
+        int revision;
+        @Nullable
+        PlcRunner runner;
+        float[] values = new float[0];
+        List<String> messages = List.of();
+        String error = "";
+        boolean compiled, powered;
+        @Nullable
+        ElectricWire sense;
+        AcReadings.Filter reading;
+        final PlcIo io = new PlcIo(this);
+
+        Plc(int slot) {
+            this.slot = slot;
+        }
+    }
+
+    /** The record of the PLC in that slot, made when first asked for. */
+    private Plc plc(int slot) {
+        var p = plcs.get(slot);
+        if(p == null)
+            plcs.put(slot, p = new Plc(slot));
+        return p;
+    }
+
+    /** The slot of the first PLC module on the rail, or -1. */
+    public int primaryPlcSlot() {
+        for(int slot = 0; slot < MAX_RAIL; ++slot)
+            if(rail[slot] == ControlModule.PLC)
+                return slot;
+        return -1;
+    }
+
+    /** The slots that hold a PLC module, in rail order. */
+    public List<Integer> plcSlots() {
+        var out = new ArrayList<Integer>();
+        for(int slot = 0; slot < MAX_RAIL; ++slot)
+            if(rail[slot] == ControlModule.PLC)
+                out.add(slot);
+        return out;
+    }
+
+    /** The first PLC's record, or the waiting program's when no PLC is fitted: what the one-PLC calls and the external port mean by "the PLC". */
+    private Plc primaryPlc() {
+        int slot = primaryPlcSlot();
+        return plc(slot >= 0 ? slot : ORPHAN);
+    }
+
+    /** A PLC module fitted: a program left by one taken off the rail becomes its own, unless it has one of its own already. */
+    private void plcFitted(int slot) {
+        var waiting = plcs.get(ORPHAN);
+        if(waiting == null)
+            return;
+        var own = plcs.get(slot);
+        if(own != null && !own.graph.isEmpty())
+            return;
+        plcs.remove(ORPHAN);
+        waiting.slot = slot;
+        waiting.compiled = false;
+        plcs.put(slot, waiting);
+    }
+
+    /** A PLC module taken off: its program waits for the next one, unless another is waiting already, in which case it stays with the slot. */
+    private void plcRemoved(int slot) {
+        var p = plcs.get(slot);
+        if(p == null)
+            return;
+        p.runner = null;
+        p.powered = false;
+        p.sense = null;
+        if(p.graph.isEmpty()) {
+            plcs.remove(slot);
+            return;
+        }
+        if(!plcs.containsKey(ORPHAN)) {
+            plcs.remove(slot);
+            p.slot = ORPHAN;
+            plcs.put(ORPHAN, p);
+        }
+    }
+
+    /** The first PLC's program as drawn; the editor copies it. */
     public PlcGraph graph() {
-        return graph;
+        return primaryPlc().graph;
+    }
+
+    /** The program of the PLC in that slot. */
+    public PlcGraph graph(int slot) {
+        return plc(slot).graph;
     }
 
     public boolean graphEmpty() {
-        return graph.isEmpty();
+        return graph().isEmpty();
     }
 
-    /** Counts up whenever the program changes, so screens know to rebuild. */
+    public boolean graphEmpty(int slot) {
+        return graph(slot).isEmpty();
+    }
+
+    /** Counts up whenever any program changes, so screens know to rebuild. */
     public int plcRevision() {
-        return plcRevision;
+        int n = 0;
+        for(var p : plcs.values())
+            n += p.revision;
+        return n;
     }
 
-    /** Every block's output pins, in block order, as last synced. */
-    public float[] plcValues() {
-        return plcValues;
+    public int plcRevision(int slot) {
+        return plc(slot).revision;
     }
 
-    public List<String> plcMessages() {
-        return plcMessages;
+    /** Every block's output pins of that PLC's program, in block order, as last synced. */
+    public float[] plcValues(int slot) {
+        return plc(slot).values;
     }
 
-    /** The text of the first rung block, for computers on the external port. */
+    public List<String> plcMessages(int slot) {
+        return plc(slot).messages;
+    }
+
+    /** The text of the first PLC's first rung block, for computers on the external port. */
     public String rungsText() {
-        for(var node : graph.nodes)
+        for(var node : graph().nodes)
             if(node.type == NodeType.RUNGS)
                 return node.text;
         return "";
     }
 
-    /** Server side: writes the first rung block, adding one when there is none. */
+    /** Server side: writes the first PLC's first rung block, adding one when there is none. */
     public void setRungsText(String text) {
+        var p = primaryPlc();
         PlcGraph.Node rungs = null;
-        for(var node : graph.nodes)
+        for(var node : p.graph.nodes)
             if(node.type == NodeType.RUNGS) {
                 rungs = node;
                 break;
             }
         if(rungs == null)
-            rungs = graph.add(NodeType.RUNGS, 20, 20);
+            rungs = p.graph.add(NodeType.RUNGS, 20, 20);
         if(rungs == null)
             return;
         rungs.text = text == null ? "" : text;
-        setGraph(graph.save());
+        setGraph(p, p.graph.save());
     }
 
+    /** The first PLC's compile or scan error, or an empty string. */
     public String plcError() {
-        return plcError;
+        return primaryPlc().error;
+    }
+
+    public String plcError(int slot) {
+        return plc(slot).error;
+    }
+
+    public boolean plcPowered() {
+        return primaryPlc().powered;
+    }
+
+    public boolean plcPowered(int slot) {
+        return plc(slot).powered;
     }
 
     public boolean hasPlc() {
@@ -2818,58 +3099,89 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         return (kind == 'C' || kind == 'N' || kind == 'T') && name.substring(1).chars().allMatch(Character::isDigit);
     }
 
-    /** Server side: a new program, compiled now; the error is kept for the screen and the port. */
+    /** Server side: a new program for the first PLC, compiled now; the error is kept for the screen and the port. */
     public void setGraph(CompoundTag tag) {
-        graph = PlcGraph.load(tag);
-        graph.sanitise();
-        graphTag = graph.save();
-        ++plcRevision;
-        compilePlc();
+        setGraph(primaryPlc(), tag);
+    }
+
+    /** Server side, from the editor: a new program for the PLC in that slot. */
+    public void setGraph(int slot, CompoundTag tag) {
+        if(slot < 0 || slot >= MAX_RAIL || rail[slot] != ControlModule.PLC)
+            return;
+        setGraph(plc(slot), tag);
+    }
+
+    private void setGraph(Plc p, CompoundTag tag) {
+        p.graph = PlcGraph.load(tag);
+        p.graph.sanitise();
+        p.graphTag = p.graph.save();
+        ++p.revision;
+        Arrays.fill(plcVfd, false);
+        Arrays.fill(plcSpeed, -1);
+        compilePlc(p);
         dirty = true;
         syncTimer = 2;
     }
 
-    private void compilePlc() {
-        plcCompiled = true;
-        Arrays.fill(plcVfd, false);
-        Arrays.fill(plcSpeed, -1);
-        if(graph.isEmpty()) {
-            plc = null;
-            plcError = "";
+    /** A program read from a tag, the editor's or the save's: taken only when it differs, so a sync does not restart the scan. */
+    private void loadGraph(Plc p, CompoundTag newGraph) {
+        if(newGraph.equals(p.graphTag))
+            return;
+        p.graphTag = newGraph.copy();
+        p.graph = PlcGraph.load(newGraph);
+        ++p.revision;
+        p.compiled = false;
+    }
+
+    private void compilePlc(Plc p) {
+        p.compiled = true;
+        if(p.graph.isEmpty()) {
+            p.runner = null;
+            p.error = "";
             return;
         }
         try {
-            plc = PlcRunner.compile(graph, plcIo, () -> plcDevices, plcBits);
-            plcError = "";
+            p.runner = PlcRunner.compile(p.graph, p.io, () -> plcDevices, plcBits);
+            p.error = "";
         } catch(PlcRunner.CompileError e) {
-            plc = null;
-            var node = graph.node(e.node);
-            plcError = "#" + e.node + " " + (node == null ? "" : node.type.title) + ": " + e.getMessage();
+            p.runner = null;
+            var node = p.graph.node(e.node);
+            p.error = "#" + e.node + " " + (node == null ? "" : node.type.title) + ": " + e.getMessage();
         }
     }
 
-    private void scanPlc() {
-        if(!plcCompiled)
-            compilePlc();
-        if(plc == null || !hasPlc() || !plcPowered) {
-            Arrays.fill(plcVfd, false);
-            Arrays.fill(plcSpeed, -1);
-            return;
-        }
-        plc.scan();
-        var error = plc.lastError();
-        if(!error.equals(plcError)) {
-            plcError = error;
-            dirty = true;
-        }
-        if(level != null && level.getGameTime() % 10 == 0) {
-            var values = plc.values();
-            var messages = plc.messages();
-            if(!Arrays.equals(values, plcValues) || !messages.equals(plcMessages)) {
-                plcValues = values;
-                plcMessages = messages;
+    /** Every fitted, powered PLC scans its program once; with none running, what they told the drives is withdrawn. */
+    private void scanPlcs() {
+        boolean ran = false;
+        for(var entry : plcs.entrySet()) {
+            int slot = entry.getKey();
+            var p = entry.getValue();
+            if(slot < 0 || rail[slot] != ControlModule.PLC)
+                continue;
+            if(!p.compiled)
+                compilePlc(p);
+            if(p.runner == null || !p.powered)
+                continue;
+            ran = true;
+            p.runner.scan();
+            var error = p.runner.lastError();
+            if(!error.equals(p.error)) {
+                p.error = error;
                 dirty = true;
             }
+            if(level != null && level.getGameTime() % 10 == 0) {
+                var values = p.runner.values();
+                var messages = p.runner.messages();
+                if(!Arrays.equals(values, p.values) || !messages.equals(p.messages)) {
+                    p.values = values;
+                    p.messages = messages;
+                    dirty = true;
+                }
+            }
+        }
+        if(!ran) {
+            Arrays.fill(plcVfd, false);
+            Arrays.fill(plcSpeed, -1);
         }
     }
 
@@ -2918,27 +3230,29 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         return plcIo.write(name, value);
     }
 
-    /** Parses X1.1-style names: letter, slot, dot, channel. */
+    /** Parses X1.1-style names: letter, ID, dot, channel; the ID as written, the channel from 0. */
     private static int[] slotChannel(String name) {
         int dot = name.indexOf('.');
         if(dot < 2)
             return null;
         try {
-            return new int[] {Integer.parseInt(name.substring(1, dot)) - 1, Integer.parseInt(name.substring(dot + 1)) - 1};
+            return new int[] {Integer.parseInt(name.substring(1, dot)), Integer.parseInt(name.substring(dot + 1)) - 1};
         } catch(NumberFormatException e) {
             return null;
         }
     }
 
-    /** Index of an AI1.2-style analog name (slot * ANALOG_CHANNELS + channel), or -1. */
-    private static int analogIndex(String name) {
+    /** Index of an AI1.2-style analog name (slot * ANALOG_CHANNELS + channel) for the PLC asking, the module found by its ID, or -1. */
+    private int analogIndex(String name, int plc) {
         int dot = name.indexOf('.');
         if(dot < 3)
             return -1;
         try {
-            int slot = Integer.parseInt(name.substring(2, dot)) - 1;
+            int id = Integer.parseInt(name.substring(2, dot));
             int ch = Integer.parseInt(name.substring(dot + 1)) - 1;
-            return slot < 0 || slot >= MAX_RAIL || ch < 0 || ch >= ANALOG_CHANNELS ? -1 : slot * ANALOG_CHANNELS + ch;
+            boolean in = name.charAt(1) == 'I';
+            int slot = slotWithId(id, m -> m == (in ? ControlModule.ANALOG_IN : ControlModule.ANALOG_OUT), plc);
+            return slot < 0 || ch < 0 || ch >= ANALOG_CHANNELS ? -1 : slot * ANALOG_CHANNELS + ch;
         } catch(NumberFormatException e) {
             return -1;
         }
@@ -3003,6 +3317,22 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
     }
 
     private final class PlcIo implements PlcProgram.Io {
+        /** The PLC this view belongs to, or null for the cabinet's own: rungs, the external port, computers and HMIs, which see every module. */
+        @Nullable
+        private final Plc owner;
+
+        PlcIo() {
+            this(null);
+        }
+
+        PlcIo(@Nullable Plc owner) {
+            this.owner = owner;
+        }
+
+        private int me() {
+            return owner == null ? -1 : owner.slot;
+        }
+
         @Override
         public long dayTime() {
             return level == null ? 0 : level.getDayTime() % 24000;
@@ -3013,8 +3343,8 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
             if(name.equals("E"))
                 return isEStopped() ? 1 : 0;
             if(name.startsWith("SHIP"))
-                return readShipTag(name);
-            int relay = relaySlot(name);
+                return seesAny(ControlModule.SHIP_INSTRUMENT, me()) ? readShipTag(name) : Double.NaN;
+            int relay = relaySlot(name, me());
             if(relay >= 0)
                 return readRelayTag(relay, name);
             if(name.startsWith("FA"))
@@ -3038,7 +3368,7 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
                 }
             }
             if(name.startsWith("AI") || name.startsWith("AO")) {
-                int i = analogIndex(name);
+                int i = analogIndex(name, me());
                 if(i < 0)
                     return Double.NaN;
                 boolean in = name.charAt(1) == 'I';
@@ -3064,11 +3394,11 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
                     return Double.NaN;
                 int slot;
                 try {
-                    slot = Integer.parseInt(name.substring(1, dot)) - 1;
+                    slot = slotWithId(Integer.parseInt(name.substring(1, dot)), ControlModule::commandsDrive, me());
                 } catch(NumberFormatException e) {
                     return Double.NaN;
                 }
-                if(slot < 0 || slot >= MAX_RAIL || rail[slot] == null || !rail[slot].commandsDrive())
+                if(slot < 0)
                     return Double.NaN;
                 return switch(name.substring(dot + 1)) {
                     case "RUN" -> vfdRun[slot] ? 1 : 0;
@@ -3085,9 +3415,11 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
                 };
             }
             var sc = slotChannel(name);
-            if(sc == null || sc[0] < 0 || sc[0] >= MAX_RAIL || sc[1] < 0)
+            if(sc == null || sc[1] < 0)
                 return Double.NaN;
-            int slot = sc[0], ch = sc[1];
+            int slot = ioSlot(name.charAt(0), sc[0], me()), ch = sc[1];
+            if(slot < 0)
+                return Double.NaN;
             return switch(name.charAt(0)) {
                 case 'X' -> ch < CHANNELS && (rail[slot] == ControlModule.DIGITAL_IN || (rail[slot] != null && rail[slot].commandsDrive() && ch < ControlModule.VFD_SPEED)) ? (inputs[slot * CHANNELS + ch] ? 1 : 0) : Double.NaN;
                 case 'Y' -> ch < CHANNELS && rail[slot] == ControlModule.DIGITAL_OUT ? (outputs[slot * CHANNELS + ch] ? 1 : 0) : Double.NaN;
@@ -3105,7 +3437,7 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         @Override
         public boolean write(String name, double value) {
             boolean probe = Double.isNaN(value);
-            int relay = relaySlot(name);
+            int relay = relaySlot(name, me());
             if(relay >= 0)
                 return writeRelayTag(relay, name, value);
             if(name.startsWith("FA"))
@@ -3119,7 +3451,7 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
                 return true;
             }
             if(name.startsWith("AO")) {
-                int i = analogIndex(name);
+                int i = analogIndex(name, me());
                 if(i < 0 || rail[i / ANALOG_CHANNELS] != ControlModule.ANALOG_OUT)
                     return false;
                 if(!probe)
@@ -3134,11 +3466,11 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
                     return false;
                 int slot;
                 try {
-                    slot = Integer.parseInt(name.substring(1, dot)) - 1;
+                    slot = slotWithId(Integer.parseInt(name.substring(1, dot)), ControlModule::commandsDrive, me());
                 } catch(NumberFormatException e) {
                     return false;
                 }
-                if(slot < 0 || slot >= MAX_RAIL || rail[slot] == null || !rail[slot].commandsDrive())
+                if(slot < 0)
                     return false;
                 switch(name.substring(dot + 1)) {
                     case "START" -> { if(!probe) plcVfd[slot * 3] = value != 0; }
@@ -3150,9 +3482,11 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
                 return true;
             }
             var sc = slotChannel(name);
-            if(sc == null || sc[0] < 0 || sc[0] >= MAX_RAIL || sc[1] < 0)
+            if(sc == null || sc[1] < 0)
                 return false;
-            int slot = sc[0], ch = sc[1];
+            int slot = ioSlot(name.charAt(0), sc[0], me()), ch = sc[1];
+            if(slot < 0)
+                return false;
             switch(name.charAt(0)) {
                 case 'Y' -> {
                     if(ch >= CHANNELS || rail[slot] != ControlModule.DIGITAL_OUT)
@@ -3306,9 +3640,9 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
             var module = rail[slot];
             if(module == null)
                 continue;
-            int n = slot + 1;
+            int n = stationId(slot);
             String tag = tagOf(slot);
-            String title = ModItems.CONTROL_MODULES.get(module).asStack().getHoverName().getString() + ", slot " + n;
+            String title = ModItems.CONTROL_MODULES.get(module).asStack().getHoverName().getString() + ", slot " + (slot + 1) + (module == ControlModule.POWER_SUPPLY ? "" : ", ID " + n);
             var g = DeviceScan.group(cabinet, module.isRelayDevice() ? tag + "  " + title : title, "", null);
             switch(module) {
                 case DIGITAL_IN -> {
@@ -3459,8 +3793,9 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         if(!found.equals(plcDevices)) {
             plcDevices = found;
             dirty = true;
-            if(!plcError.isEmpty() && plc == null)
-                compilePlc();   // a device that was missing may be here now
+            for(var p : plcs.values())
+                if(!p.error.isEmpty() && p.runner == null)
+                    compilePlc(p);   // a device that was missing may be here now
         }
     }
 
@@ -4256,6 +4591,9 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
     /** The module goes into the slot and stands at ({@code cx}, {@code foot}) (eighths), fresh: settings cleared, devices wired to it where they were waiting. */
     private void fitModule(int slot, ControlModule module, int cx, int foot, net.minecraft.world.item.ItemStack stack) {
         rail[slot] = module;
+        stationId[slot] = 0;
+        if(module == ControlModule.PLC)
+            plcFitted(slot);
         slotX[slot] = cx;
         slotY[slot] = foot;
         driveSetting[slot] = 0;
@@ -4366,10 +4704,6 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         syncTimer = 2;
     }
 
-    public boolean plcPowered() {
-        return plcPowered;
-    }
-
     public int monitorMode(int slot) {
         return slot >= 0 && slot < MAX_RAIL ? vmMode[slot] : 0;
     }
@@ -4467,7 +4801,10 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         else
             drop(moduleStack);
         dropAccessories(slot);
+        if(rail[slot] == ControlModule.PLC)
+            plcRemoved(slot);
         rail[slot] = null;
+        stationId[slot] = 0;
         linkTarget[slot] = null;
         plantProbe[slot] = null;
         clearRelaySlot(slot);
@@ -4912,7 +5249,31 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
             aoBits[i] = Float.floatToIntBits(analogOut[i]);
         tag.putIntArray("AnalogOut", aoBits);
         writeRelays(tag, clientPacket);
-        tag.put("Graph", graphTag.copy());
+        var plcList = new net.minecraft.nbt.ListTag();
+        for(var entry : plcs.entrySet()) {
+            int slot = entry.getKey();
+            var p = entry.getValue();
+            if((slot < 0 || rail[slot] != ControlModule.PLC) && p.graph.isEmpty())
+                continue;
+            var t = new CompoundTag();
+            t.putInt("Slot", slot);
+            t.put("Graph", p.graphTag.copy());
+            if(clientPacket) {
+                t.putString("Error", p.error);
+                var valueBits = new int[p.values.length];
+                for(int i = 0; i < valueBits.length; ++i)
+                    valueBits[i] = Float.floatToIntBits(p.values[i]);
+                t.putIntArray("Values", valueBits);
+                var messageList = new net.minecraft.nbt.ListTag();
+                for(var message : p.messages)
+                    messageList.add(net.minecraft.nbt.StringTag.valueOf(message));
+                t.put("Messages", messageList);
+                t.putBoolean("Powered", p.powered);
+            }
+            plcList.add(t);
+        }
+        tag.put("Plcs", plcList);
+        tag.putIntArray("StationIds", stationId);
         if(!clientPacket) {
             var bitsTag = new CompoundTag();
             for(var entry : plcBits.entrySet())
@@ -4926,15 +5287,6 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
             tag.put("PlcText", textTag);
         }
         if(clientPacket) {
-            tag.putString("PlcError", plcError);
-            var valueBits = new int[plcValues.length];
-            for(int i = 0; i < valueBits.length; ++i)
-                valueBits[i] = Float.floatToIntBits(plcValues[i]);
-            tag.putIntArray("PlcValues", valueBits);
-            var messageList = new net.minecraft.nbt.ListTag();
-            for(var message : plcMessages)
-                messageList.add(net.minecraft.nbt.StringTag.valueOf(message));
-            tag.put("PlcMessages", messageList);
             var deviceList = new net.minecraft.nbt.ListTag();
             for(var device : plcDevices)
                 deviceList.add(net.minecraft.nbt.StringTag.valueOf(String.join("|", device)));
@@ -5040,7 +5392,7 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
                 var device = panel[cell];
                 if(device == null)
                     continue;
-                if(canWireManually(device) && wire[cell] != MANUAL) {
+                if(canWireManually(device) && !device.isAnalogDisplay() && wire[cell] != MANUAL) {
                     wire[cell] = MANUAL;
                     moved = true;
                 }
@@ -5068,35 +5420,46 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
             for(var key : bitsTag.getAllKeys())
                 plcBits.put(key, bitsTag.getDouble(key));
         }
-        if(tag.contains("Graph")) {
-            var newGraph = tag.getCompound("Graph");
-            if(!newGraph.equals(graphTag)) {
-                graphTag = newGraph.copy();
-                graph = PlcGraph.load(newGraph);
-                ++plcRevision;
-                plcCompiled = false;
+        fill(stationId, tag.getIntArray("StationIds"), 0);
+        busDirty = true;
+        if(tag.contains("Plcs")) {
+            var plcList = tag.getList("Plcs", net.minecraft.nbt.Tag.TAG_COMPOUND);
+            var kept = new java.util.HashSet<Integer>();
+            for(int i = 0; i < plcList.size(); ++i) {
+                var t = plcList.getCompound(i);
+                int slot = t.getInt("Slot");
+                if(slot < ORPHAN || slot >= MAX_RAIL)
+                    continue;
+                kept.add(slot);
+                var p = plc(slot);
+                loadGraph(p, t.getCompound("Graph"));
+                if(clientPacket) {
+                    p.error = t.getString("Error");
+                    var valueBits = t.getIntArray("Values");
+                    p.values = new float[valueBits.length];
+                    for(int k = 0; k < valueBits.length; ++k)
+                        p.values[k] = Float.intBitsToFloat(valueBits[k]);
+                    var messageList = t.getList("Messages", net.minecraft.nbt.Tag.TAG_STRING);
+                    var messages = new ArrayList<String>(messageList.size());
+                    for(int k = 0; k < messageList.size(); ++k)
+                        messages.add(messageList.getString(k));
+                    p.messages = messages;
+                    p.powered = t.getBoolean("Powered");
+                }
             }
+            plcs.keySet().retainAll(kept);
+        } else if(tag.contains("Graph")) {
+            // Before 0.150 a cabinet had one program: it is the first PLC's now, or waits for one to be fitted.
+            loadGraph(primaryPlc(), tag.getCompound("Graph"));
         } else if(!tag.getString("Program").isBlank()) {
             // A 0.20 text program becomes one rung block.
-            graph = new PlcGraph();
+            var graph = new PlcGraph();
             var rungs = graph.add(NodeType.RUNGS, 20, 20);
             if(rungs != null)
                 rungs.text = tag.getString("Program");
-            graphTag = graph.save();
-            ++plcRevision;
-            plcCompiled = false;
+            loadGraph(primaryPlc(), graph.save());
         }
         if(clientPacket) {
-            plcError = tag.getString("PlcError");
-            var valueBits = tag.getIntArray("PlcValues");
-            plcValues = new float[valueBits.length];
-            for(int i = 0; i < valueBits.length; ++i)
-                plcValues[i] = Float.intBitsToFloat(valueBits[i]);
-            var messageList = tag.getList("PlcMessages", net.minecraft.nbt.Tag.TAG_STRING);
-            var messages = new ArrayList<String>(messageList.size());
-            for(int i = 0; i < messageList.size(); ++i)
-                messages.add(messageList.getString(i));
-            plcMessages = messages;
             var deviceList = tag.getList("PlcDevices", net.minecraft.nbt.Tag.TAG_STRING);
             var foundDevices = new ArrayList<List<String>>();
             for(int i = 0; i < deviceList.size(); ++i)
@@ -5198,7 +5561,8 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         }
         splices().read(new CompoundTag());
         Arrays.fill(rungCompiled, false);
-        plcCompiled = false;
+        for(var p : plcs.values())
+            p.compiled = false;
         railDirty = true;
         dirty = true;
         syncTimer = 2;
@@ -5296,7 +5660,6 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         }
         tag.putByteArray("PlcHolds", bytes(plcHolds));
         if(clientPacket) {
-            tag.putBoolean("PlcPowered", plcPowered);
             tag.putByteArray("ManualLit", bytes(manualLit));
             tag.putByteArray("ManualBacklit", bytes(manualBacklit));
             var cv = new int[MAX_RAIL];
@@ -5410,7 +5773,6 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         }
         fill(plcHolds, tag.getByteArray("PlcHolds"));
         if(clientPacket) {
-            plcPowered = tag.getBoolean("PlcPowered");
             fill(manualLit, tag.getByteArray("ManualLit"));
             fill(manualBacklit, tag.getByteArray("ManualBacklit"));
             var cv = tag.getIntArray("CoilVolts");
@@ -5456,9 +5818,11 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         if(isEStopped())
             Lang.builder().translate("gui.controls.estopped").style(ChatFormatting.RED).forGoggles(tooltip, 1);
         Lang.builder().translate("gui.controls.modules", moduleCount(), slots()).style(ChatFormatting.WHITE).forGoggles(tooltip, 1);
-        if(hasPlc())
-            Lang.builder().translate(!plcPowered ? "gui.controls.plc_unpowered" : plcError.isEmpty() ? (graph.isEmpty() ? "gui.controls.plc_empty" : "gui.controls.plc_ok") : "gui.controls.plc_error_short")
-                    .style(plcPowered && plcError.isEmpty() ? ChatFormatting.AQUA : ChatFormatting.RED).forGoggles(tooltip, 1);
+        for(int slot : plcSlots()) {
+            var p = plc(slot);
+            Lang.builder().translate(!p.powered ? "gui.controls.plc_unpowered" : p.error.isEmpty() ? (p.graph.isEmpty() ? "gui.controls.plc_empty" : "gui.controls.plc_ok") : "gui.controls.plc_error_short")
+                    .style(p.powered && p.error.isEmpty() ? ChatFormatting.AQUA : ChatFormatting.RED).forGoggles(tooltip, 1);
+        }
         for(int slot = 0; slot < MAX_RAIL; ++slot) {
             if(rail[slot] == ControlModule.VFD)
                 Lang.builder().translate(vfdRun[slot] ? "gui.controls.vfd_running" : "gui.controls.vfd_stopped", slot + 1)

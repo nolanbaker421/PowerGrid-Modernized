@@ -36,7 +36,7 @@ monitors and the drive module are fed by their own terminals and work without on
       5   6   7   8  COM
 ```
 
-A door device wired to a channel takes that pin. `X<slot>.<channel>` reads it.
+A door device wired to a channel takes that pin. `X<id>.<channel>` reads it.
 
 ## 8-Channel Output Module (DO)
 
@@ -48,14 +48,14 @@ A door device wired to a channel takes that pin. `X<slot>.<channel>` reads it.
       5   6   7   8
 ```
 
-`Y<slot>.<channel>` writes it. A pilot light wired to a channel takes that pin.
+`Y<id>.<channel>` writes it. A pilot light wired to a channel takes that pin.
 
 ## 2-Channel Relay Module (RLY)
 
 ```
       C1  C2
     +--------+
-    |  RLY   |          two dry contacts a computer or the PLC closes: R<slot>.1, R<slot>.2
+    |  RLY   |          two dry contacts a computer or the PLC closes: R<id>.1, R<id>.2
     +--------+
       N1  N2
 ```
@@ -67,14 +67,23 @@ A door device wired to a channel takes that pin. `X<slot>.<channel>` reads it.
 ```
       1   2
     +--------+
-    |   AI   |          volts on a channel against COM, or a wired dial's percent: AI<slot>.<channel>
+    |   AI   |          volts on a channel against COM, or a wired dial's percent: AI<id>.<channel>
     +--------+
       3   4  COM
 ```
 
 ## 4-Channel Analog Output Module (AO)
 
-No terminals. Its values show on number displays wired to it.
+```
+      1   2
+    +--------+
+    |   AO   |    each channel puts out the written value as volts against COM, within 24 either way
+    +--------+
+      3   4  COM
+```
+
+`AO<id>.<channel>` writes it. A number display spliced across a channel and `COM` shows the
+volts; one put on the channel in its settings shows the number itself.
 
 ## VFD Control Module (VFD)
 
@@ -87,7 +96,7 @@ No terminals. Its values show on number displays wired to it.
 ```
 
 `+24` and `COM` are the cabinet bus; `+10` is made from it. In **PLC / Modbus** mode (its
-settings) the pins are ignored and `V<slot>.start`, `.stop`, `.reverse` and `.speed` from the
+settings) the pins are ignored and `V<id>.start`, `.stop`, `.reverse` and `.speed` from the
 PLC or a computer run it. A rising DI1 starts, a rising DI2 stops.
 
 ## PLC Module (PLC)
@@ -177,12 +186,31 @@ The lines and the motor are on its first slot, the control pins on its second. `
 `+10` are made from the drive's own line input, so a dead drive has dead controls. Start is a
 contact from `+24` to `DI1`, stop to `DI2`, reverse to `DI3`; speed is 0 to 10 V on `AI`
 against `COM`, so a Speed Dial goes `+` to `+10`, `-` to `COM`, `W` to `AI`. In **PLC /
-Modbus** mode the pins are ignored and the PLC or a computer runs it. Tags `V<slot>.run`,
+Modbus** mode the pins are ignored and the PLC or a computer runs it. Tags `V<id>.run`,
 `.start`, `.stop`, `.reverse`, `.speed`, `.mode`, `.hz`, `.out`, `.amps`, `.in`.
+
+## The bus wire and module IDs
+
+Every module has an ID, 1 to 99, set in the cabinet view: the number in its tags (`X3.1`, `K3`,
+`V3.RUN`), its slot number until changed. The PLC and every module it runs over a bus (DI, DO,
+RLY, AI, AO, VFD, DRV, the ship and reactor instruments) have `IN` and `OUT` at the end of
+their bottom row:
+
+```
+    +--------+
+    |  PLC   |
+    +--------+
+             IN  OUT      <- splice OUT to the first module's IN, its OUT to the next one's IN
+```
+
+A PLC runs only the modules chained to its bus; a module on no bus answers no PLC. Until any bus
+wire is spliced in the cabinet every PLC runs every module. Contactors, relays, timers and
+monitors have no bus terminals and answer every PLC, as they do the rungs. Two PLCs each have
+their own program.
 
 ## Door devices
 
-Every door device but the number display is wired by hand: it has terminals on its own cell,
+Every door device but the clock is wired by hand: it has terminals on its own cell,
 listed along the top of the cell in the cabinet view, and splices into any circuit. A button
 that should reach the PLC goes from the supply's `+` through its contact into an input module's
 channel, with the module's `COM` on the supply's `-`; a pilot light on a PLC output goes from
@@ -197,7 +225,7 @@ the output module's channel to the supply's `-`.
 | Pilot light, Buzzer | `A1`, `A2` | lit, or sounding, at 5 V or more across them (5 kΩ) |
 | Lamp in a button's cap | `X1`, `X2` | on a momentary, up, down or toggle button whose backlight is set to *wired by hand*: lit at 5 V or more |
 | Speed dial | `+`, `W`, `-` | a 10 kΩ potentiometer: `W` is the knob's share of the volts between `+` and `-` |
-| Number display | none | always wired to an analog output channel |
+| Number display, Gauge, Bar gauge | `+`, `-` | a voltmeter: shows the volts across them scaled so 10 V is full scale (a wrench cycles 10, 100, 1000, 10000); or put on an analog output channel in its settings instead, with no terminals |
 
 A pressed device still reads as `D<cell>` in rungs and to computers whichever way it is wired.
 

@@ -107,7 +107,10 @@ public class ControlsCabinetScreen extends Screen {
                 for(int pin = 0; pin < 4; ++pin)
                     k = k * 31 + Math.round(cabinet.controlVolts(slot, pin) * 2);
             }
-            k = k * 31 + cabinet.psuVolts(slot) + cabinet.monitorMode(slot) * 7 + cabinet.monitorCriteria(slot) * 13 + (cabinet.plcPowered() ? 1 : 0) + (int) cabinet.coilVolts(slot) * 3;
+            k = k * 31 + cabinet.psuVolts(slot) + cabinet.monitorMode(slot) * 7 + cabinet.monitorCriteria(slot) * 13 + (cabinet.plcPowered(slot) ? 1 : 0) + (int) cabinet.coilVolts(slot) * 3;
+            k = k * 31 + cabinet.stationId(slot) * 3 + cabinet.idClash(slot) + (module == ControlModule.PLC ? cabinet.busCount(slot) * 7 + (cabinet.busWired() ? 1 : 0) : 0);
+            if(module == ControlModule.PLC)
+                k = k * 31 + cabinet.plcError(slot).hashCode();
             if(module == ControlModule.PROTECTIVE_RELAY) {
                 var p = cabinet.protection(slot);
                 k = k * 31 + p.function + p.unit * 5 + p.pickup * 11 + p.delayTenths * 13 + (p.tripped ? 1 : 0) + (p.picked ? 2 : 0) + (int) Math.round(p.reading * 10) * 17 + cabinet.breakerCount() * 19;
@@ -138,7 +141,6 @@ public class ControlsCabinetScreen extends Screen {
         }
         for(var drive : cabinet.drives())
             k = k * 31 + drive.asLong();
-        k = k * 31 + cabinet.plcError().hashCode();
         k = k * 31 + cabinet.plcRevision();
         return k;
     }
@@ -303,12 +305,14 @@ public class ControlsCabinetScreen extends Screen {
         super.init();
         lines.clear();
         var cabinet = cabinet();
-        int vfds = 0, plcs = 0, drivesOnRail = 0, psus = 0, slotsShown = 0, cellsShown = 0, protectiveRelays = 0;
+        int vfds = 0, plcs = 0, drivesOnRail = 0, psus = 0, slotsShown = 0, cellsShown = 0, protectiveRelays = 0, idRows = 0;
         if(cabinet != null) {
             for(int slot = 0; slot < cabinet.slots(); ++slot) {
                 if(!showSlot(slot))
                     continue;
                 ++slotsShown;
+                if(cabinet.module(slot) != null && cabinet.module(slot) != ControlModule.POWER_SUPPLY)
+                    ++idRows;
                 if(cabinet.module(slot) == ControlModule.VFD)
                     ++vfds;
                 if(cabinet.module(slot) == ControlModule.DRIVE)
@@ -340,7 +344,7 @@ public class ControlsCabinetScreen extends Screen {
                 if(!cabinet.rungError(slot).isEmpty())
                     ++relayRows;
             }
-        int rows = 1 + (focusCell < 0 ? 1 : 0) + (cabinet == null ? RAIL : slotsShown) + vfds * 3 + drivesOnRail * 4 + plcs + psus + protectiveRelays * 2 + relayRows
+        int rows = 1 + (focusCell < 0 ? 1 : 0) + (cabinet == null ? RAIL : slotsShown) + vfds * 3 + drivesOnRail * 4 + plcs * 2 + psus + protectiveRelays * 2 + relayRows + idRows
                 + (focusSlot < 0 ? 1 : 0) + (cabinet == null ? CELLS : cellsShown) + fitted + (focused() ? 1 : 0);
         contentFull = rows * ROW;
         panelH = Math.min(height - 8, PADDING * 2 + HEADER + contentFull + FOOTER);
@@ -375,6 +379,15 @@ public class ControlsCabinetScreen extends Screen {
                         b -> PacketDistributor.sendToServer(new ControlsPayload(pos, ControlsPayload.REMOVE_MODULE, s, 0)));
             }
             y += ROW;
+            if(module != null && module != ControlModule.POWER_SUPPLY) {
+                int s = slot, id = cabinet.stationId(slot), clash = cabinet.idClash(slot);
+                lines.add(new Line(clash < 0 ? Component.translatable("powergrid.gui.controls.station_id", id) : Component.translatable("powergrid.gui.controls.station_id_clash", id, clash + 1),
+                        left + 12, y + 6, clash < 0 ? TEXT : 0xFFE0A040));
+                button(Component.literal("<"), left + 120, y, 14, b -> send(ControlsPayload.STATION_ID, s, cabinet.stationId(s) - step(1)));
+                button(Component.literal(">"), left + 136, y, 14, b -> send(ControlsPayload.STATION_ID, s, cabinet.stationId(s) + step(1)));
+                lines.add(new Line(Component.translatable(module.onBus() ? "powergrid.gui.controls.station_id_bus" : "powergrid.gui.controls.station_id_hint"), left + 160, y + 6, DIM));
+                y += ROW;
+            }
             if(module == ControlModule.POWER_SUPPLY) {
                 int s = slot;
                 lines.add(new Line(Component.translatable("powergrid.gui.controls.psu_volts", cabinet.psuVolts(slot)), left + 12, y + 6, TEXT));
@@ -384,11 +397,16 @@ public class ControlsCabinetScreen extends Screen {
                 y += ROW;
             }
             if(module == ControlModule.PLC) {
-                var error = cabinet.plcError();
-                lines.add(new Line(!cabinet.plcPowered() ? Component.translatable("powergrid.gui.controls.plc_unpowered")
-                                : error.isEmpty() ? Component.translatable(cabinet.graphEmpty() ? "powergrid.gui.controls.plc_empty" : "powergrid.gui.controls.plc_ok") : Component.literal(error),
-                        left + 12, y + 6, cabinet.plcPowered() && error.isEmpty() ? 0xFF60E060 : 0xFFE06060));
-                button(Component.translatable("powergrid.gui.controls.program"), right - 80, y, 80, b -> Minecraft.getInstance().setScreen(new PlcGraphScreen(pos)));
+                int s = slot;
+                var error = cabinet.plcError(slot);
+                lines.add(new Line(!cabinet.plcPowered(slot) ? Component.translatable("powergrid.gui.controls.plc_unpowered")
+                                : error.isEmpty() ? Component.translatable(cabinet.graphEmpty(slot) ? "powergrid.gui.controls.plc_empty" : "powergrid.gui.controls.plc_ok") : Component.literal(error),
+                        left + 12, y + 6, cabinet.plcPowered(slot) && error.isEmpty() ? 0xFF60E060 : 0xFFE06060));
+                button(Component.translatable("powergrid.gui.controls.program"), right - 80, y, 80, b -> Minecraft.getInstance().setScreen(new PlcGraphScreen(pos, s)));
+                y += ROW;
+                int onBus = cabinet.busCount(slot);
+                lines.add(new Line(Component.translatable(!cabinet.busWired() ? "powergrid.gui.controls.plc_bus_all" : onBus == 0 ? "powergrid.gui.controls.plc_bus_none" : "powergrid.gui.controls.plc_bus", onBus),
+                        left + 12, y + 6, cabinet.busWired() && onBus == 0 ? 0xFFE0A040 : DIM));
                 y += ROW;
             }
             if(module == ControlModule.VFD) {

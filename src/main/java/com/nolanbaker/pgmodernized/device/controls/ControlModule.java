@@ -108,6 +108,14 @@ public enum ControlModule {
         };
     }
 
+    /** Talks to a PLC over the bus wire: has IN and OUT terminals, and once any bus wire is spliced a PLC runs it only when chained to it. */
+    public boolean onBus() {
+        return switch(this) {
+            case DIGITAL_IN, DIGITAL_OUT, RELAY, VFD, DRIVE, ANALOG_IN, ANALOG_OUT, PLC, SHIP_INSTRUMENT, REACTOR_INSTRUMENT -> true;
+            default -> false;
+        };
+    }
+
     public static ControlModule fromOrdinal(int ordinal) {
         var values = values();
         return ordinal >= 0 && ordinal < values.length ? values[ordinal] : null;

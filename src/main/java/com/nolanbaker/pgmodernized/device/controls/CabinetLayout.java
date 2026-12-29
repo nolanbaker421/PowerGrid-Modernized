@@ -21,6 +21,8 @@ import static com.nolanbaker.pgmodernized.device.controls.ControlsCabinetBlock.*
  * the head's frame, a block lower per section; the extension block moves its own back up.
  */
 public final class CabinetLayout {
+    /** The bus wire's colour on terminals and in the ducts. */
+    public static final int BUS_RGB = 0x50C8B0;
     public static final int EXT_HUBS = 8;
     public static final int PER_HUB = DeviceHubs.PER_HUB;
     private static final int EXT_RELAYS = RAIL * RELAY_CHANNELS * 2;
@@ -45,7 +47,25 @@ public final class CabinetLayout {
     public static final int LAMP_END = LAMP_BASE + LEGACY_CELLS * LAMP_TERMINALS;
     private static final int EXTRA_PER_CELL = CELL_TERMINALS + LAMP_TERMINALS;
     public static final int EXTRA_BASE = LAMP_END;
-    public static final int TERMINAL_COUNT = EXTRA_BASE + (MAX_CELLS - LEGACY_CELLS) * EXTRA_PER_CELL;
+    public static final int EXTRA_END = EXTRA_BASE + (MAX_CELLS - LEGACY_CELLS) * EXTRA_PER_CELL;
+    /** Each slot's IN and OUT for the bus wire that chains a PLC to the modules it runs, numbered last of all. */
+    public static final int BUS_TERMINALS = 2;
+    public static final int BUS_BASE = EXTRA_END;
+    public static final int TERMINAL_COUNT = BUS_BASE + MAX_RAIL * BUS_TERMINALS;
+
+    public static int busTerminal(int slot, int pin) {
+        return BUS_BASE + slot * BUS_TERMINALS + pin;
+    }
+
+    /** The slot whose bus terminal this is, or -1. */
+    public static int busSlot(int terminal) {
+        return terminal >= BUS_BASE && terminal < TERMINAL_COUNT ? (terminal - BUS_BASE) / BUS_TERMINALS : -1;
+    }
+
+    /** 0 for IN, 1 for OUT. */
+    public static int busPin(int terminal) {
+        return (terminal - BUS_BASE) % BUS_TERMINALS;
+    }
 
     public static int lampTerminal(int cell, int pin) {
         return cell < LEGACY_CELLS ? LAMP_BASE + cell * LAMP_TERMINALS + pin : EXTRA_BASE + (cell - LEGACY_CELLS) * EXTRA_PER_CELL + CELL_TERMINALS + pin;
@@ -55,7 +75,7 @@ public final class CabinetLayout {
     public static int cellOfLamp(int terminal) {
         if(terminal >= LAMP_BASE && terminal < LAMP_END)
             return (terminal - LAMP_BASE) / LAMP_TERMINALS;
-        if(terminal >= EXTRA_BASE && terminal < TERMINAL_COUNT && (terminal - EXTRA_BASE) % EXTRA_PER_CELL >= CELL_TERMINALS)
+        if(terminal >= EXTRA_BASE && terminal < EXTRA_END && (terminal - EXTRA_BASE) % EXTRA_PER_CELL >= CELL_TERMINALS)
             return LEGACY_CELLS + (terminal - EXTRA_BASE) / EXTRA_PER_CELL;
         return -1;
     }
@@ -72,7 +92,7 @@ public final class CabinetLayout {
     public static int cellOfTerminal(int terminal) {
         if(terminal >= CELL_BASE && terminal < CELL_END)
             return (terminal - CELL_BASE) / CELL_TERMINALS;
-        if(terminal >= EXTRA_BASE && terminal < TERMINAL_COUNT && (terminal - EXTRA_BASE) % EXTRA_PER_CELL < CELL_TERMINALS)
+        if(terminal >= EXTRA_BASE && terminal < EXTRA_END && (terminal - EXTRA_BASE) % EXTRA_PER_CELL < CELL_TERMINALS)
             return LEGACY_CELLS + (terminal - EXTRA_BASE) / EXTRA_PER_CELL;
         return -1;
     }
@@ -205,7 +225,7 @@ public final class CabinetLayout {
     /** Every splice point a cabinet with that many sections has: the head's, then each extension's. */
     public static int[] points(int sections) {
         var head = LAYOUT.points();
-        var out = Arrays.copyOf(head, head.length + (sections - 1) * EXT_HUB_OFF + MAX_CELLS * (CELL_TERMINALS + LAMP_TERMINALS));
+        var out = Arrays.copyOf(head, head.length + (sections - 1) * EXT_HUB_OFF + MAX_CELLS * (CELL_TERMINALS + LAMP_TERMINALS) + MAX_RAIL * BUS_TERMINALS);
         int at = head.length;
         for(int section = 1; section < sections; ++section)
             for(int local = 0; local < EXT_HUB_OFF; ++local)
@@ -216,6 +236,9 @@ public final class CabinetLayout {
         for(int cell = 0; cell < MAX_CELLS; ++cell)
             for(int pin = 0; pin < LAMP_TERMINALS; ++pin)
                 out[at++] = lampTerminal(cell, pin);
+        for(int slot = 0; slot < MAX_RAIL; ++slot)
+            for(int pin = 0; pin < BUS_TERMINALS; ++pin)
+                out[at++] = busTerminal(slot, pin);
         return out;
     }
 
@@ -298,6 +321,10 @@ public final class CabinetLayout {
             for(int pin = 0; pin < LAMP_TERMINALS; ++pin)
                 terminals[lampTerminal(cell, pin)] = terminal(Lang.builder().translate("controls.device_terminal", "D" + (cell + 1), "X" + (pin + 1)).style(ChatFormatting.LIGHT_PURPLE).component(), HIDDEN)
                         .withColor(0xF0D060);
+        for(int slot = 0; slot < MAX_RAIL; ++slot)
+            for(int pin = 0; pin < BUS_TERMINALS; ++pin)
+                terminals[busTerminal(slot, pin)] = terminal(Lang.builder().translate("controls.device_terminal", "Slot " + (slot + 1), pin == 0 ? "IN" : "OUT").style(ChatFormatting.DARK_AQUA).component(), HIDDEN)
+                        .withColor(BUS_RGB);
         return terminals;
     }
 }

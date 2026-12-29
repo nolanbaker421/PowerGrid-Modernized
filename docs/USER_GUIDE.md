@@ -2221,8 +2221,8 @@ the door off again once its cells are empty.
 5. Right-click the cabinet with a **PLC Module** and splice its **+** and **-** to the supply's
    **+** and **-**: a PLC with nothing across those two pins does not run. Click it in the
    cabinet and open the PLC. Put
-   down a **Tag** block and set its name to `X2.1` (input module in slot 2, channel 1), a **Set
-   tag** block set to `Y3.1` (output module in slot 3, channel 1), and drag a wire from the
+   down a **Tag** block and set its name to `X2.1` (the input module, whose ID is 2, channel
+   1), a **Set tag** block set to `Y3.1` (the output module, ID 3, channel 1), and drag a wire from the
    Tag's output pin to the Set tag's input pin. Press **Apply**. The top bar says "PLC running";
    if it says "PLC: no blocks", the program did not apply.
 6. Press the button on the door. The light comes on while it is held. That is the whole loop:
@@ -2336,15 +2336,18 @@ the door off again once its cells are empty.
   bottom edges, numbered as on the device (`L1`..`T1`.. on a contactor, `13`/`14` on a relay, `1`
   to `8` on an I/O module), the supply's `L` and `N` at the left end, a wireway between one rail
   and the next, the conduit knockouts in two columns either side, and the door's cells below.
-  Click a pin and another to splice, as in any box. Every door device but the number display is
+  Click a pin and another to splice, as in any box. Every door device but the clock is
   wired by hand, with terminals of its own on its cell in the cabinet view: `1` and `2` of a
   button's or toggle's contact, an E-stop's contact that opens when it is pressed, `C`, `L`, `R`
   of a selector, `+`, `W`, `-` of a speed dial (a potentiometer), `A1` and `A2` of a pilot light
-  or buzzer, which light or sound on 5 V or more across them, and `X1` and `X2` of a lit button's
-  lamp. A button for the PLC goes from the supply's `+` through its contact into an input
+  or buzzer, which light or sound on 5 V or more across them, `X1` and `X2` of a lit button's
+  lamp, and `+` and `-` of a number display or gauge, a voltmeter that shows the volts across
+  them scaled so 10 V is its full scale (a wrench cycles the full scale: 10, which is volts as
+  they are, 100, 1000 or 10000). A button for the PLC goes from the supply's `+` through its contact into an input
   module's channel; a light on a PLC output goes from the output module's channel to the
   supply's `-`; a start button can just as well go straight into a contactor's coil or a drive's
-  `DI1`. The number display is wired to an analog output channel in its settings. Every pin of
+  `DI1`. A display or gauge may instead be put on an analog output channel in its settings, as
+  before, and then shows the written number itself and has no terminals. Every pin of
   every module is listed in [docs/CONTROLS_CABINET_PINOUT.md](CONTROLS_CABINET_PINOUT.md). The
   **List view** link shows every slot and cell on one page.
 - **Computers** see `powergrid_controls`, with slots, channels and cells numbered from 1:
@@ -2489,18 +2492,34 @@ the door off again once its cells are empty.
   reads 0 to 100. The PLC sees them as `AI1.1` and so on, a computer through `getAnalog`.
   Scale blocks turn volts into whatever the program wants.
 - **Analog Output Module.** Four channels the PLC writes as `AO1.1` and a computer with
-  `setAnalog`. A Number Display wired to a channel shows it, and the values are read back with
+  `setAnalog`. A Number Display spliced across a channel and COM shows its volts; one put on
+  the channel in its settings shows the number itself; the values are read back with
   `AO1.1` and `getAnalogOut`. Each channel is also a terminal in the splices, 1 to 4 against
   the module's COM, that puts out the written value as volts (within 24 either way, nothing
   while the bus is dead): wire one to another cabinet's Analog Input, an Analog I/O module's
   input or a meter and the number travels as a voltage.
+- **Module IDs and the bus wire.** Every module has an **ID**, 1 to 99, set in the cabinet view
+  with the `<` `>` beside it: the number in its tags, so `X3.1` is channel 1 of the input module
+  with ID 3 and `K3` the contactor with ID 3, wherever on the rail each stands. A module's ID is
+  its slot number until you change it. Two modules of one kind with one ID: the lower slot
+  answers, and the view says so. The PLC and the modules it runs over a bus (input, output,
+  relay, analog in and out, VFD and drive modules, the ship and reactor instruments) each have
+  **IN** and **OUT** at the end of their bottom row: splice the PLC's OUT to a module's IN, that
+  module's OUT to the next one's IN and so on, and the chain is the PLC's bus, drawn through the
+  ducts in teal like any wire. A PLC runs only the modules on its bus, and a module on no bus
+  answers no PLC; until a cabinet has any bus wire at all, every PLC runs every module, so an
+  old cabinet changes nothing until you start wiring. Contactors, relays, timers and monitors
+  have no bus terminals: every PLC sees and drives them, as the rungs do, and computers, HMIs
+  and the rungs see every module whatever the bus. Two PLCs on one rail each have their own
+  program, Program button, power sense and error; a program stays with its PLC, waiting while
+  the module is off the rail for the next PLC fitted.
 - **PLC Module.** A block-diagram PLC, drawn in the cabinet's screen the way a Q-SYS or
   function-block program is: blocks from a palette, wires from output pins to input pins, and
   the live value of every pin shown while it runs. The program scans every tick while the bus
   is live. No computer is needed anywhere. Blocks:
 
-  - **Tag / Set tag / Constant.** A Tag block reads any cabinet name: `X1.1` an input (slot 1,
-    channel 1), `Y1.1` an output, `R1.1` a relay, `V1.run` / `V1.start` / `V1.stop` /
+  - **Tag / Set tag / Constant.** A Tag block reads any cabinet name: `X1.1` an input (the
+    input module with ID 1, channel 1), `Y1.1` an output, `R1.1` a relay, `V1.run` / `V1.start` / `V1.stop` /
     `V1.reverse` / `V1.speed` a VFD module, `D3` the device in door cell 3, `E` the E-stop,
     `P` the power, `C1` a coil, `N1` a network bit, `RS1` a redstone port's level. Set tag writes one.
   - **Logic.** And, Or (2 to 8 inputs), Not, Xor, Rising edge, Falling edge, SR latch,

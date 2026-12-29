@@ -575,6 +575,10 @@ public class SpliceScreen extends Screen {
             case VFD -> controlPins(out, slot, top);
             default -> {}
         }
+        if(!top && module.onBus()) {
+            out.add(new Term(CabinetLayout.busTerminal(slot, 0), "IN"));
+            out.add(new Term(CabinetLayout.busTerminal(slot, 1), "OUT"));
+        }
         return out;
     }
 
@@ -678,6 +682,8 @@ public class SpliceScreen extends Screen {
                 var tooltip = new ArrayList<Component>();
                 tooltip.add(module == null ? Component.translatable("powergrid.gui.splice.empty_module", slot + 1)
                         : Component.literal((slot + 1) + " ").append(Component.translatable("item.powergrid_modernized." + module.id())));
+                if(module != null && module != ControlModule.POWER_SUPPLY)
+                    tooltip.add(Component.translatable("powergrid.gui.controls.station_id", cabinet.stationId(slot)).withStyle(ChatFormatting.GRAY));
                 if(module != null && module.isRelayDevice())
                     tooltip.add(ControlsCabinetScreen.status(cabinet, slot, module).copy().withStyle(ChatFormatting.GRAY));
                 if(module != null && module.commandsDrive())
