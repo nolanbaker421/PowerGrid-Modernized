@@ -4,6 +4,12 @@ Every release of PowerGrid: Modernized, newest first. Versions follow the jar na
 `powergrid-modernized-mc1.21.1-<version>.jar`. The user guide in `docs/USER_GUIDE.md` describes
 each feature in full; this file says what changed and when.
 
+## 0.150.1 — 2026-12-28
+
+### Fixed
+- 0.150.0 crashed on loading a world: the cabinet's first circuit build runs before its PLC
+  records exist. Needs testing: the world loads and the controls cabinets in it work.
+
 ## 0.150.0 — 2026-12-28
 
 ### Added

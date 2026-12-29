@@ -803,8 +803,9 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
         psuLoad = null;
         psuCoupling = null;
         busSense = null;
-        for(var p : plcs.values())
-            p.sense = null;
+        if(plcs != null)   // the first build runs from the superclass constructor, before the fields are set
+            for(var p : plcs.values())
+                p.sense = null;
         busDirty = true;
         psuSlot = -1;
         for(int slot = 0; slot < MAX_RAIL; ++slot) {
