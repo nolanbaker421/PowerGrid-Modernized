@@ -2318,8 +2318,10 @@ the door off again once its cells are empty.
   duct above or below it, and a splice whose ends both reach a duct runs on inside the ducts from
   the one to the other through every duct on the way, so the ducts you lay are the ones the wires
   take: two ducts that do not touch carry no run between them until one joins them, and a duct
-  ending at a section's floor joins one starting at the roof of the section below. The Plate
-  tab draws the ducts open with the runs inside. A module
+  ending at a section's floor joins one starting at the roof of the section below. A hand-wired
+  door device's wire crosses the back of its own door section to a loom on the hinge, through
+  the loom into the box and in to the duct beside the hinge, where it runs on like any other
+  end. The Plate tab draws the ducts open with the runs inside. A module
   clicked onto the open cabinet clips onto the rail under the click; through a shut door it takes
   the first clear place, rails from the top down. An extension added later brings the default
   rails and ducts for its section; one taken away takes its rails, ducts and modules with it.

@@ -13,8 +13,10 @@ import org.jetbrains.annotations.Nullable;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * The wiring a controls cabinet shows for the splices it really has. From every spliced module
@@ -23,8 +25,9 @@ import java.util.Map;
  * reached a duct the wire runs on inside the ducts, along their centre lines and round their
  * junctions, through every duct on the way from the one to the other, in one of sixteen lanes
  * across and deep so a bundle reads as one. The ducts' lids hide the runs unless the viewer sees
- * through them. A hand-wired door device runs a wire across the back of the door to a loom on the
- * hinge. Wires take the colour of the pulled conductor they splice to, or of the terminal they
+ * through them. A hand-wired door device runs a wire across the back of its own door section to a
+ * loom on the hinge, through the loom into the box and in to the duct beside the hinge, where it
+ * joins the runs like any other end. Wires take the colour of the pulled conductor they splice to, or of the terminal they
  * leave. Built once per change of the splices, the fit-out or the plate and kept on the block
  * entity, in the head's north frame.
  */
@@ -38,6 +41,8 @@ public final class CabinetWiring {
         long key = Long.MIN_VALUE;
         final List<Seg> interior = new ArrayList<>();
         final List<Seg> door = new ArrayList<>();
+        /** The sections whose door carries wires, each with a loom on its hinge. */
+        final Set<Integer> looms = new HashSet<>();
     }
 
     private static final double THICK = 0.28;
@@ -51,8 +56,12 @@ public final class CabinetWiring {
     private static final double LANE_ACROSS_0 = -0.3, LANE_ACROSS_STEP = 0.2, LANE_Z0 = 13.55, LANE_Z_STEP = 0.3;
     /** How far a run keeps from a duct's end. */
     private static final double MARGIN = 0.3;
-    /** On the door's back, how far behind the skin the wires lie, and the trunk down the hinge edge where they gather. */
-    private static final double DOOR_WIRE_Z = ControlsCabinetBlock.DOOR_Z + 0.85, TRUNK_X = 12.9, LOOM_Y = 8;
+    /** On the door's back, how far behind the skin the wires lie, the trunk down the hinge edge where they gather, and where they turn into the loom. */
+    private static final double DOOR_WIRE_Z = ControlsCabinetBlock.DOOR_Z + 0.85, TRUNK_X = 12.9, LOOM_X = 13.5;
+    /** The loom's height on each section's hinge, the middle of the duct every section starts with, and where the wires run just inside the hinge wall. */
+    static final double LOOM_Y = 8.875, WALL_X = 13.25;
+    /** How deep in the door, from its face, the wires pass through the loom. */
+    private static final double LOOM_Z = ControlsCabinetBlock.DOOR_Z + 0.3;
     private static final int DEFAULT_RGB = 0x9A9A9A;
 
     private static double laneAcross(int lane) {
@@ -75,6 +84,7 @@ public final class CabinetWiring {
             cache.key = key;
             cache.interior.clear();
             cache.door.clear();
+            cache.looms.clear();
             try {
                 build(be, cache);
             } catch(RuntimeException e) {
@@ -82,10 +92,6 @@ public final class CabinetWiring {
             }
         }
         return cache;
-    }
-
-    public static boolean hasDoorWires(ControlsCabinetBlockEntity be) {
-        return !of(be).door.isEmpty();
     }
 
     private static long key(ControlsCabinetBlockEntity be) {
@@ -157,7 +163,7 @@ public final class CabinetWiring {
                     cell = CabinetLayout.cellOfLamp(end);
                 if(cell >= 0 && cell < be.cells() && be.device(cell) != null) {
                     int nth = doorPins.merge(cell, 1, Integer::sum) - 1;
-                    doorWire(be, cache, cell, nth, doorWires++, rgb);
+                    entries.add(doorWire(be, cache, cell, nth, doorWires++, rgb, lane));
                     continue;
                 }
                 int hub = CabinetLayout.hubOf(end);
@@ -453,15 +459,50 @@ public final class CabinetWiring {
     }
 
     /**
-     * On the back of the door, from a device out to a trunk down the hinge edge and along it to
-     * the loom's height: {@code nth} wire of this device sits a little below the one before,
-     * {@code index} spreads the trunks so they do not all lie on one line.
+     * A hand-wired door device's wire. On the back of the door, from the device out to a trunk
+     * down the hinge edge, along it to the loom of the device's own section and into the loom;
+     * then on the box's side of the hinge, out of the loom, just inside the hinge wall, and in to
+     * the duct beside the hinge: the one at the loom's height, else the nearest duct of the
+     * section that reaches the wall, by a run up or down the wall to it; a stub when there is
+     * none. {@code nth} wire of this device sits a little below the one before, {@code index}
+     * spreads the trunks so they do not all lie on one line. Returns where it entered the ducts,
+     * or null.
      */
-    private static void doorWire(ControlsCabinetBlockEntity be, Cache cache, int cell, int nth, int index, int rgb) {
+    @Nullable
+    private static Entry doorWire(ControlsCabinetBlockEntity be, Cache cache, int cell, int nth, int index, int rgb, int lane) {
         double x = be.cellX(cell), y = be.cellY(cell) - 0.35 * nth;
+        int section = sectionOf(be.cellY(cell));
+        double ly = LOOM_Y - 16 * section + 0.3 * (index % 3) - 0.3;
         double trunk = TRUNK_X - 0.32 * (index % 3), z = DOOR_WIRE_Z + 0.3 * (index % 2);
+        cache.looms.add(section);
         cache.door.add(new Seg(x, y, z, trunk, y, z, rgb));
-        cache.door.add(new Seg(trunk, y, z, trunk, LOOM_Y + 0.35 * (index % 3) - 0.35, z, rgb));
+        cache.door.add(new Seg(trunk, y, z, trunk, ly, z, rgb));
+        cache.door.add(new Seg(trunk, ly, z, LOOM_X, ly, z, rgb));
+        cache.door.add(new Seg(LOOM_X, ly, z, LOOM_X, ly, LOOM_Z, rgb));
+        cache.interior.add(new Seg(WALL_X, ly, LOOM_Z, WALL_X, ly, WIRE_Z, rgb));
+        int duct = ductSideways(be, ly, 13.4, true);
+        if(duct < 0)
+            for(int i = 0; i < be.ductCount(); ++i) {
+                var d = be.duct(i);
+                if(d[2] < 11.5 || sectionOf((d[1] + d[3]) / 2) != section)
+                    continue;
+                if(duct < 0 || Math.abs((d[1] + d[3]) / 2 - ly) < Math.abs((be.duct(duct)[1] + be.duct(duct)[3]) / 2 - ly))
+                    duct = i;
+            }
+        if(duct < 0) {
+            cache.interior.add(new Seg(WALL_X, ly, WIRE_Z, WALL_X - 0.6, ly, WIRE_Z, rgb));
+            return null;
+        }
+        var d = be.duct(duct);
+        double xin = Math.min(WALL_X, d[2] - DUCT_IN);
+        double yin = ly > d[3] ? d[3] - DUCT_IN : ly < d[1] ? d[1] + DUCT_IN : ly;
+        double zz = laneZ(lane);
+        if(xin < WALL_X - 1e-6)
+            cache.interior.add(new Seg(WALL_X, ly, WIRE_Z, xin, ly, WIRE_Z, rgb));
+        if(Math.abs(yin - ly) > 1e-6)
+            cache.interior.add(new Seg(xin, ly, WIRE_Z, xin, yin, WIRE_Z, rgb));
+        cache.interior.add(new Seg(xin, yin, WIRE_Z, xin, yin, zz, rgb));
+        return new Entry(duct, xin, yin, zz);
     }
 
     public static void draw(PoseStack ms, MultiBufferSource buffer, int light, List<Seg> segs) {

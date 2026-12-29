@@ -246,9 +246,11 @@ public class ControlsCabinetRenderer extends SafeBlockEntityRenderer<ControlsCab
         if(block.drawsPlate() && !block.fixedPanel()) {
             for(double y : new double[] {bottom + 1.5, 12.0})
                 DeviceDraw.box(ms, buffer, light, 13.55, y, DOOR - 0.35, 14.25, y + 1.5, DOOR + 0.45, HINGE);
-            // The loom between the knuckles, carrying the door's wires across the hinge, once there are any.
-            if(CabinetWiring.hasDoorWires(be))
-                DeviceDraw.box(ms, buffer, light, 13.5, bottom + 3.3, DOOR - 0.25, 14.0, 11.8, DOOR + 0.25, LOOM);
+            // A loom on the hinge of every section whose door carries wires, taking them across into the box.
+            for(int section : CabinetWiring.of(be).looms) {
+                double ly = CabinetWiring.LOOM_Y - 16 * section;
+                DeviceDraw.box(ms, buffer, light, 13.3, ly - 0.6, DOOR - 0.3, 14.05, ly + 0.6, DOOR + 0.45, LOOM);
+            }
         }
         ms.pushPose();
         if(be.coverOpen()) {

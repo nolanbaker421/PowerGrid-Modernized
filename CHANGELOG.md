@@ -4,6 +4,31 @@ Every release of PowerGrid: Modernized, newest first. Versions follow the jar na
 `powergrid-modernized-mc1.21.1-<version>.jar`. The user guide in `docs/USER_GUIDE.md` describes
 each feature in full; this file says what changed and when.
 
+## 0.149.0 — 2026-12-28
+
+### Fixed
+- **Door wires stay on their own section.** A hand-wired device on an extension's door ran its
+  wire the whole height of the door up to one loom on the head. Each section now has a loom of
+  its own on the hinge, at the height of the middle duct every section starts with, and a door
+  device's wire runs along its door to the trunk on the hinge edge, along the trunk only as far
+  as its own section's loom, and into it. The long loom is gone; a loom appears on a section
+  only while its door carries wires.
+
+### Added
+- **Door wires go through the ducts.** On the box's side of the hinge a door wire comes out of
+  the loom, runs just inside the hinge wall and in to the duct beside it, the one at the loom's
+  height if there is one, else up or down the wall to the nearest duct of the section that
+  reaches the wall, and dives into its lane; from there its run to the module terminal, knockout
+  or other door device it is spliced to follows the ducts like any other, so a start button
+  wired to an input channel shows the whole run from the button to the module. With no duct that
+  reaches the hinge wall the wire ends in a stub inside the wall.
+  Needs testing: hand-wire a button on the head's door to an input module and, with the door
+  open, see the wire run along the door to the hinge, into a short loom at mid-height, and (with
+  cutters in hand) out of the loom along the middle duct to the module's tail; wire a device on
+  an extension's door and see its own loom on that section with no wire climbing to the head;
+  move the middle duct down with the Plate tab and see the wire step down the wall to it; take
+  the only duct that reaches the hinge wall away and see the wire end in a stub.
+
 ## 0.148.0 — 2026-12-28
 
 ### Added
