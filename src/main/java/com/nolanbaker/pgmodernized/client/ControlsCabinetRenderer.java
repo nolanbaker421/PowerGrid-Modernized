@@ -18,8 +18,8 @@ import static com.nolanbaker.pgmodernized.device.controls.ControlsCabinetBlock.C
  * Draws the cabinet's insides and its door, in the block's north frame turned to its facing: the
  * fitted modules on the rails (the plate, rails and ducts are the block model's), each a light
  * grey block wearing its printed face (name, colour band, terminals, a detail of its kind), with
- * terminal screws standing off it and, for a relay device, a light that shows its contacts;
- * then the door in the shell's cream paint with its black trim stripe, flat on the front
+ * terminal screws standing off it (one a real terminal), the wiring of its splices dropping
+ * into the ducts and, for a relay device, a light that shows its contacts; then the door in the shell's cream paint with its black trim stripe, flat on the front
  * or swung open on a hinge at the viewer's left, with its devices and nameplate riding on it. The
  * devices themselves are {@link DeviceDraw}'s.
  */
@@ -102,8 +102,8 @@ public class ControlsCabinetRenderer extends SafeBlockEntityRenderer<ControlsCab
                 double y1 = ControlsCabinetBlock.slotY(slot) + dy, y2 = y1 + ControlsCabinetBlock.MODULE_H;
                 DeviceDraw.box(ms, buffer, light, x1, y1, MODULE_Z1, x2, y2, MODULE_Z2, MODULE);
                 DeviceDraw.face(ms, buffer, light, x1, y1, x2, y2, MODULE_Z1 - 0.01, face(module));
-                terminals(ms, buffer, light, x1, x2, y2 - 0.75, y2 - 0.25);
-                terminals(ms, buffer, light, x1, x2, y1 + 0.25, y1 + 0.75);
+                terminals(ms, buffer, light, x1, x2, y2 - 0.75, y2 - 0.25, SpliceScreen.railTerminals(be, slot, true).size());
+                terminals(ms, buffer, light, x1, x2, y1 + 0.25, y1 + 0.75, SpliceScreen.railTerminals(be, slot, false).size());
                 if(module == ControlModule.CONTACTOR && be.overloadFitted(slot)) {
                     // The overload relay clipped under the contactor: a darker block with its blue reset button and amps dial.
                     DeviceDraw.box(ms, buffer, light, x1 + 0.2, y1 + 0.85, MODULE_Z1 - 0.3, x2 - 0.2, y1 + 1.55, MODULE_Z1 - 0.01, OVERLOAD);
@@ -126,11 +126,13 @@ public class ControlsCabinetRenderer extends SafeBlockEntityRenderer<ControlsCab
                 }
             }
         }
+        CabinetWiring.draw(ms, buffer, light, CabinetWiring.of(be).interior);
     }
 
-    /** A row of terminal screws across a module's face between y1 and y2: one every pixel or so, a dark square standing just proud. */
-    private static void terminals(PoseStack ms, MultiBufferSource buffer, int light, double x1, double x2, double y1, double y2) {
-        int n = Math.max(2, (int) Math.round((x2 - x1) / 1.1));
+    /** A row of {@code n} terminal screws across a module's face between y1 and y2, one per real terminal: a dark square standing just proud, its slot lighter. */
+    private static void terminals(PoseStack ms, MultiBufferSource buffer, int light, double x1, double x2, double y1, double y2, int n) {
+        if(n <= 0)
+            return;
         double pitch = (x2 - x1) / n, w = Math.min(0.55, pitch * 0.6);
         for(int i = 0; i < n; ++i) {
             double cx = x1 + pitch * (i + 0.5);
@@ -162,7 +164,7 @@ public class ControlsCabinetRenderer extends SafeBlockEntityRenderer<ControlsCab
     }
 
     /** The door's trim stripe, hinge knuckles and handle; the skin itself is the shell's paint texture. */
-    private static final int STRIPE = 0x202022, HINGE = 0x2C2C2E, HANDLE = 0x303032, ESCUTCHEON = 0x4A4A4C;
+    private static final int STRIPE = 0x202022, HINGE = 0x2C2C2E, HANDLE = 0x303032, ESCUTCHEON = 0x4A4A4C, LOOM = 0x2A2A2C;
     /** The door skin's thickness, the stripe's inset from the door's edge and its width, the stiffener frame's width and depth behind the skin. */
     private static final double SKIN = 0.6, STRIPE_INSET = 0.8, STRIPE_W = 0.35, STIFFENER_W = 0.8, STIFFENER_D = 0.5;
 
@@ -174,9 +176,13 @@ public class ControlsCabinetRenderer extends SafeBlockEntityRenderer<ControlsCab
         var lo = block.sectionOffset(be.sections() - 1);
         // The console's far corner: down the extensions, or along them to the viewer's right, where a row's last section runs to the block's edge.
         double bottom = 1 + lo.y, edge = (block.extendsSideways() && be.sections() > 1 ? 0 : 2) + lo.x;
-        if(block.drawsPlate() && !block.fixedPanel())
+        if(block.drawsPlate() && !block.fixedPanel()) {
             for(double y : new double[] {bottom + 1.5, 12.0})
                 DeviceDraw.box(ms, buffer, light, 13.55, y, DOOR - 0.35, 14.25, y + 1.5, DOOR + 0.45, HINGE);
+            // The loom between the knuckles, carrying the door's wires across the hinge, once there are any.
+            if(CabinetWiring.hasDoorWires(be))
+                DeviceDraw.box(ms, buffer, light, 13.5, bottom + 3.3, DOOR - 0.25, 14.0, 11.8, DOOR + 0.25, LOOM);
+        }
         ms.pushPose();
         if(be.coverOpen()) {
             ms.translate(14 / 16.0, 0, DOOR / 16);
@@ -196,6 +202,9 @@ public class ControlsCabinetRenderer extends SafeBlockEntityRenderer<ControlsCab
                 // The handle on the viewer's right: a dark bar on its escutcheon.
                 DeviceDraw.box(ms, buffer, light, edge + 1.1, 6.6, DOOR - 0.15, edge + 2.1, 9.8, DOOR, ESCUTCHEON);
                 DeviceDraw.box(ms, buffer, light, edge + 1.3, 6.9, DOOR - 0.6, edge + 1.9, 9.5, DOOR - 0.15, HANDLE);
+                // The hand-wired devices' wires across the back of the door to the hinge, seen when it stands open.
+                if(be.coverOpen())
+                    CabinetWiring.draw(ms, buffer, light, CabinetWiring.of(be).door);
             }
         }
         if(!be.cabinetLabel().isEmpty())

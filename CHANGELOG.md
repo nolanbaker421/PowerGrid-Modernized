@@ -4,6 +4,29 @@ Every release of PowerGrid: Modernized, newest first. Versions follow the jar na
 `powergrid-modernized-mc1.21.1-<version>.jar`. The user guide in `docs/USER_GUIDE.md` describes
 each feature in full; this file says what changed and when.
 
+## 0.146.0 — 2026-12-28
+
+### Added
+- **Wiring you can see.** A cabinet with its door open now shows the wires of the splices it
+  really has. From every spliced module terminal a tail leaves its row: the upper rail's top
+  terminals run up into the roof, everything else drops or rises into the duct beside its row and
+  dives in. A splice onto a pulled conductor shows a tail of that conductor's colour coming in at
+  its knockout: down from the roof, up out of the floor into the bottom duct, or in from a side.
+  A hand-wired door device runs a wire across the back of the door to a trunk down the hinge
+  edge, and a black loom appears between the hinge knuckles once the door carries any. Wires take
+  the pulled conductor's colour where there is one, else the colour the splice editor gives the
+  terminal they leave (L black, N white, + red, I/O aqua, analog green, relay contacts gold and
+  yellow, device pins violet, lamps amber). The runs inside the ducts are not drawn. The wiring is
+  built once per change of the splices or the fit-out and kept client side; nothing is saved.
+- A module's terminal screws are now one per real terminal, where the splice editor shows them,
+  so the wires leave the screws they are spliced to.
+  Needs testing: splice a supply's L and N to a conduit's hot and neutral and see black and white
+  tails from the top knockout and the supply's top screws; splice + and - to an input module and
+  see red and black drop into the middle duct from the supply and rise into it from the module;
+  hand-wire a door button and see its wire across the door's back to the hinge and the loom
+  appear; a cabinet with an extension shows its lower section's tails in the right place; a
+  cabinet with no splices shows no wires and no loom.
+
 ## 0.145.0 — 2026-12-28
 
 ### Changed

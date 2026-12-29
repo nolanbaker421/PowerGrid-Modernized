@@ -2185,7 +2185,7 @@ several remotes may be paired to the same base.
 
 A wall cabinet with two DIN rails inside and a door that takes devices anywhere on it, for the operator side of
 a machine: cream painted steel with a black trim stripe, an orange mounting plate behind the rails and a wiring
-duct under each row. It mounts on a wall like the CT cabinet, has twelve conduit knockouts (four top, four
+duct under each row, with the wires of every splice you make showing from the terminals into the ducts. It mounts on a wall like the CT cabinet, has twelve conduit knockouts (four top, four
 bottom, two each side) and one Cat6 jack on the left side, as you face the door, that puts the whole cabinet on the
 computer network as `powergrid_controls`. The door is an item, a **Controls Cabinet Door**, hung
 on the front like a breaker panel's cover: until it is hung, and whenever it is swung open

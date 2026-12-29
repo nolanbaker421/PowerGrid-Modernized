@@ -481,10 +481,11 @@ public class SpliceScreen extends Screen {
     }
 
     /** A rail terminal as laid out: which terminal, and the short number printed by it. */
-    private record Term(int terminal, String label) {}
+    /** A module's terminal as the splice editor and the cabinet renderer lay it out: along the top or bottom of the module, left to right. */
+    record Term(int terminal, String label) {}
 
     /** The terminals along the top or the bottom of a module, left to right, as on the device. */
-    private static List<Term> railTerminals(ControlsCabinetBlockEntity cabinet, int slot, boolean top) {
+    static List<Term> railTerminals(ControlsCabinetBlockEntity cabinet, int slot, boolean top) {
         var module = cabinet.module(slot);
         var out = new ArrayList<Term>();
         if(module == null)

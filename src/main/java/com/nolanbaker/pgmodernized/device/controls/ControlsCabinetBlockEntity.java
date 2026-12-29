@@ -101,6 +101,9 @@ public class ControlsCabinetBlockEntity extends ElectricBlockEntity implements I
     public static final int DIAL_STEP = 10;
     public static final int[] LED_COLORS = {0x30E040, 0xE03030, 0xF0B020, 0x3070F0, 0xF0F0F0};
 
+    /** Client side: the renderer's wiring, built from the splices and kept here between frames (see CabinetWiring). Not saved. */
+    public transient Object clientWires;
+
     /** What the computer bindings subscribe to. */
     public interface Listener {
         void input(int slot, int channel, boolean state);
